@@ -20,7 +20,7 @@ export function getExistingPlatformUrl() {
   if (configured) {
     return configured.replace(/\/$/, "");
   }
-  return "https://thechronicyogini.com";
+  return "https://shrutiturner.co.uk";
 }
 
 export function isHoldingAllowedPathname(pathname: string) {

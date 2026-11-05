@@ -29,6 +29,6 @@ describe("site stage helpers", () => {
 
   it("falls back to the existing platform homepage when no env var is set", () => {
     delete process.env.EXISTING_PLATFORM_URL;
-    expect(getExistingPlatformUrl()).toBe("https://thechronicyogini.com");
+    expect(getExistingPlatformUrl()).toBe("https://shrutiturner.co.uk");
   });
 });
