@@ -21,6 +21,19 @@ import {
 } from "@/components/ui/dialog";
 
 type Booking = AdminRetreatDetailDto["bookings"][number];
+type Gift = AdminRetreatDetailDto["gifts"][number];
+
+function reservedRetreatGifts(gifts: Gift[]) {
+  // Redemption creates a booking. Only gifts still holding their own places belong here.
+  return gifts.filter((gift) => gift.status === "purchased");
+}
+
+function giftGuests(gift: Gift) {
+  return Array.from({ length: gift.guestCount }, (_, index) => ({
+    name: index === 0 ? gift.recipientName : `Guest ${index + 1} — details needed`,
+    email: index === 0 ? gift.recipientEmail : "",
+  }));
+}
 const money = (pence: number) =>
   new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" }).format(pence / 100);
 export function bookingGuests(booking: Booking): AdminRetreatAttendeeDto[] {
@@ -61,14 +74,19 @@ export function RetreatOperationsOverview({
     isConfirmedRetreatBooking(booking.bookingStatus)
   );
   const guests = confirmed.flatMap(bookingGuests);
-  const missing = guests.filter((guest) => !guest.complete).length;
+  const giftGuestCount = reservedRetreatGifts(retreat.gifts).reduce(
+    (sum, gift) => sum + gift.guestCount,
+    0
+  );
+  const guestCount = guests.length + giftGuestCount;
+  const missing = guests.filter((guest) => !guest.complete).length + giftGuestCount;
   const balances = confirmed.map((booking) => getBookingBalance(booking));
   const usesLiveRoom = retreat.eventKind === "online_workshop";
   const requiresAccommodation = retreat.eventKind === "residential_retreat";
   const metrics = [
     {
       label: "Confirmed guests",
-      value: `${guests.length} / ${retreat.capacity}`,
+      value: `${guestCount} / ${retreat.capacity}`,
       section: "attendees",
     },
     { label: "Confirmed bookings", value: String(confirmed.length), section: "attendees" },
@@ -90,7 +108,7 @@ export function RetreatOperationsOverview({
           : "Not prepared"
         : requiresAccommodation
           ? String(confirmed.filter((booking) => !booking.roomUnitId).length)
-          : `${guests.length - missing} / ${guests.length}`,
+          : `${guestCount - missing} / ${guestCount}`,
       section: usesLiveRoom || requiresAccommodation ? "delivery" : "attendees",
       filter: requiresAccommodation ? "unassigned" : missing ? "incomplete" : "confirmed",
     },
@@ -373,6 +391,15 @@ export function RetreatAttendeeWorkspace({
       .toLowerCase()
       .includes(search.toLowerCase());
   });
+  const selectedGifts =
+    !roomsOnly && !paymentsOnly && ["confirmed", "incomplete", "all"].includes(filter)
+      ? reservedRetreatGifts(retreat.gifts).filter((gift) =>
+          `${gift.id} ${gift.recipientName} ${gift.recipientEmail} ${gift.purchaserName} ${gift.purchaserEmail}`
+            .toLowerCase()
+            .includes(search.toLowerCase())
+        )
+      : [];
+  const giftGuestCount = selectedGifts.reduce((sum, gift) => sum + gift.guestCount, 0);
   async function sendInvite() {
     if (!invite) return;
     setBusy(true);
@@ -430,6 +457,14 @@ export function RetreatAttendeeWorkspace({
               money(getBookingBalance(booking).outstandingPence),
               money(getBookingBalance(booking).overduePence),
             ]),
+            ...selectedGifts.map((gift) => [
+              `Gift ${gift.id}`,
+              gift.purchaserName,
+              String(gift.guestCount),
+              money(gift.totalPaidPence - gift.refundedAmountPence),
+              money(0),
+              money(0),
+            ]),
           ]
         : [
             [
@@ -460,6 +495,17 @@ export function RetreatAttendeeWorkspace({
                         guest.complete ? "Complete" : "Incomplete",
                         booking.purchaserName,
                       ]),
+              ])
+            ),
+            ...selectedGifts.flatMap((gift) =>
+              giftGuests(gift).map((guest) => [
+                `Gift ${gift.id}`,
+                guest.name,
+                ...(exportKind === "catering"
+                  ? ["None recorded", "Not confirmed"]
+                  : exportKind === "rooms"
+                    ? ["Unassigned", ""]
+                    : [guest.email, "Awaiting gift redemption", gift.purchaserName]),
               ])
             ),
           ];
@@ -626,7 +672,10 @@ export function RetreatAttendeeWorkspace({
         </Button>
         <p className="text-muted-foreground text-sm">
           {selected.length} bookings ·{" "}
-          {selected.reduce((sum, booking) => sum + booking.attendeeCount, 0)} guests
+          {selectedGifts.length > 0
+            ? `${selectedGifts.length} ${selectedGifts.length === 1 ? "gift" : "gifts"} · `
+            : null}
+          {selected.reduce((sum, booking) => sum + booking.attendeeCount, giftGuestCount)} guests
         </p>
       </div>
       {notice ? <p role="status">{notice}</p> : null}
@@ -635,9 +684,29 @@ export function RetreatAttendeeWorkspace({
           {error}
         </p>
       ) : null}
-      {!selected.length ? (
+      {!selected.length && !selectedGifts.length ? (
         <p className="rounded-xl border p-5">No bookings match these filters.</p>
       ) : null}
+      {selectedGifts.map((gift) => (
+        <article key={gift.id} className="marketing-panel space-y-3 rounded-2xl border p-5">
+          <header>
+            <h3 className="text-lg font-medium">
+              Gift {gift.id.slice(-8)} · {gift.guestCount}{" "}
+              {gift.guestCount === 1 ? "guest" : "guests"}
+            </h3>
+            <p className="text-muted-foreground text-sm">
+              Purchased by {gift.purchaserName} · {gift.purchaserEmail} · paid in full
+            </p>
+          </header>
+          {giftGuests(gift).map((guest, index) => (
+            <div key={index} className="rounded-xl border p-4">
+              <p className="font-medium">{guest.name}</p>
+              {guest.email ? <p className="text-muted-foreground text-sm">{guest.email}</p> : null}
+              <p className="text-sm">Awaiting gift redemption</p>
+            </div>
+          ))}
+        </article>
+      ))}
       {roomsOnly ? (
         <div className="grid gap-3 md:grid-cols-2" aria-label="Room occupancy">
           {retreat.roomUnits.map((room) => {
@@ -756,7 +825,9 @@ export function RetreatAttendeeWorkspace({
                     <p className="text-sm">
                       {booking.liveAccessEnabled ? "Live access active" : "Live access inactive"}
                     </p>
-                  ) : <p className="text-sm">In-person admission</p>}
+                  ) : (
+                    <p className="text-sm">In-person admission</p>
+                  )}
                 </div>
                 <div hidden={roomsOnly}>
                   <p>
