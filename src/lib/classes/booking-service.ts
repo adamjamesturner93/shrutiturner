@@ -16,9 +16,8 @@ import {
   sendClassReminder,
   sendInstructorNotification,
   sendWaitlistJoinedEmail,
-  sendWaitlistPromotedEmail,
 } from "@/lib/email";
-import { getFirstWaiting, joinWaitlist, removeFromWaitlist } from "@/lib/classes/waitlist-service";
+import { joinWaitlist, removeFromWaitlist } from "@/lib/classes/waitlist-service";
 import type { BookSessionResultDto } from "@/lib/classes/types";
 import {
   consumeOneCreditForBooking,
@@ -434,140 +433,6 @@ async function autoCancelClassSessionForNoAttendance(sessionId: string, now = ne
   return { alreadyCancelled: false, removedWaitlist: session.waitlist.length };
 }
 
-async function promoteFirstWaitlisted(sessionId: string) {
-  const promotion = await db.$transaction(async (tx) => {
-    await acquireBookingLock(tx, `class_session:${sessionId}`);
-
-    const session = await tx.classSession.findUnique({
-      where: { id: sessionId },
-      select: { capacity: true },
-    });
-    if (!session) {
-      throw new Error("SESSION_NOT_FOUND");
-    }
-
-    const waiting = await getFirstWaiting(sessionId, tx);
-    if (!waiting) {
-      return null;
-    }
-
-    await acquireBookingLock(tx, `class_user:${waiting.userId}`);
-
-    const bookedCountBeforePromotion = await getActiveBookedCount(sessionId, tx);
-    if (bookedCountBeforePromotion >= session.capacity) {
-      return null;
-    }
-
-    const existingBooking = await tx.classBooking.findFirst({
-      where: {
-        sessionId,
-        userId: waiting.userId,
-        status: ClassBookingStatus.booked,
-      },
-    });
-    if (existingBooking) {
-      await tx.classWaitlistEntry.update({
-        where: { id: waiting.id },
-        data: {
-          status: ClassWaitlistStatus.promoted,
-          promotedAt: new Date(),
-        },
-      });
-      return { booking: existingBooking, waiting, bookedCountBeforePromotion };
-    }
-
-    let entitlement: {
-      entitlementType: BookingEntitlementType;
-      membershipId: string | null;
-      weeklyUsage: number;
-    } | null = null;
-    try {
-      entitlement = await decideEntitlement(waiting.userId, new Date(), tx);
-    } catch {
-      return null;
-    }
-
-    const bookingRef = `class_booking_waitlist:${sessionId}:${waiting.userId}:${new Date().toISOString()}`;
-    const creditLedger =
-      entitlement.entitlementType === BookingEntitlementType.credit
-        ? await consumeOneCreditForBooking({ userId: waiting.userId, bookingRef, tx })
-        : null;
-
-    await tx.classWaitlistEntry.update({
-      where: { id: waiting.id },
-      data: {
-        status: ClassWaitlistStatus.promoted,
-        promotedAt: new Date(),
-      },
-    });
-
-    const booking = await tx.classBooking.upsert({
-      where: { sessionId_userId: { sessionId, userId: waiting.userId } },
-      create: {
-        sessionId,
-        userId: waiting.userId,
-        status: ClassBookingStatus.booked,
-        entitlementType: entitlement.entitlementType,
-        creditLedgerEntryId: creditLedger?.id || null,
-      },
-      update: {
-        status: ClassBookingStatus.booked,
-        cancelledAt: null,
-        entitlementType: entitlement.entitlementType,
-        creditLedgerEntryId: creditLedger?.id || null,
-      },
-    });
-
-    if (entitlement.membershipId) {
-      await tx.membershipSubscription.update({
-        where: { id: entitlement.membershipId },
-        data: {
-          classesUsedThisWeek:
-            entitlement.entitlementType === BookingEntitlementType.membership
-              ? entitlement.weeklyUsage + 1
-              : undefined,
-        },
-      });
-    }
-
-    return { booking, waiting, bookedCountBeforePromotion };
-  });
-
-  if (!promotion) return null;
-
-  await logEvent(sessionId, "waitlist_promoted", "Waitlist promoted", {
-    userId: promotion.waiting.userId,
-    bookingId: promotion.booking.id,
-  });
-
-  const [user, session] = await Promise.all([
-    db.user.findUnique({ where: { id: promotion.waiting.userId } }),
-    db.classSession.findUnique({ where: { id: sessionId } }),
-  ]);
-
-  if (user?.email && session) {
-    void sendWaitlistPromotedEmail(
-      user.email,
-      user.firstName || user.name || "there",
-      session.titleSnapshot,
-      session.startsAtUtc.toISOString().slice(0, 10),
-      session.startsAtUtc.toISOString().slice(11, 16),
-      session.startsAtUtc,
-      session.durationMinutes,
-      {
-        timezone: user.timezone || "Europe/London",
-        dateFormat: toDateFormatPreference(user.dateFormat),
-      }
-    );
-  }
-
-  if (promotion.bookedCountBeforePromotion === 0) {
-    await handleFirstBookedAttendee(sessionId, promotion.waiting.userId);
-  }
-
-  return promotion.booking;
-}
-
 export async function bookClassSession(
   sessionId: string,
   userId: string
@@ -887,7 +752,6 @@ async function cancelBookingForUser(
     await resetFirstSignupInstructorNotification(sessionId);
   }
 
-  let promoted = null as Awaited<ReturnType<typeof promoteFirstWaitlisted>> | null;
   let autoCancelledForNoAttendance = false;
 
   if (
@@ -898,12 +762,6 @@ async function cancelBookingForUser(
   ) {
     await autoCancelClassSessionForNoAttendance(sessionId, now);
     autoCancelledForNoAttendance = true;
-  } else if (
-    session &&
-    session.status === ClassSessionStatus.scheduled &&
-    !isInsideEmptyClassAutoCancelWindow(session.startsAtUtc, settings, now)
-  ) {
-    promoted = await promoteFirstWaitlisted(sessionId);
   }
 
   const user = await db.user.findUnique({
@@ -937,7 +795,7 @@ async function cancelBookingForUser(
 
   return {
     cancelled: true,
-    promotedUserId: promoted?.userId || null,
+    promotedUserId: null,
     refundedCredit,
     autoCancelledForNoAttendance,
   };

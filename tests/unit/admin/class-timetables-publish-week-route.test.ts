@@ -1,60 +1,27 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
+import { auth } from "@/lib/auth";
+import { POST } from "@/app/api/admin/classes/timetables/publish-week/route";
 
-const requireStaffAdminUserMock = vi.fn();
-const publishActiveClassTimetablesForWeekMock = vi.fn();
+vi.mock("@/lib/auth", () => ({ auth: vi.fn() }));
 
-vi.mock("@/lib/api/auth-user", () => ({
-  requireStaffAdminUser: requireStaffAdminUserMock,
-}));
+it("closes the retired action to authenticated callers", async () => {
+  vi.mocked(auth).mockResolvedValueOnce({ user: { id: "owner", role: "admin" } } as never);
+  const response = await POST(
+    new Request("http://localhost/api/admin/classes/timetables/publish-week", { method: "POST" })
+  );
+  expect(response.status).toBe(410);
+  expect(await response.json()).toMatchObject({ error: { code: "CLASS_OFFER_RETIRED" } });
+});
 
-vi.mock("@/lib/classes/timetable-service", () => ({
-  publishActiveClassTimetablesForWeek: publishActiveClassTimetablesForWeekMock,
-}));
-
-const route = await import("@/app/api/admin/classes/timetables/publish-week/route");
-
-describe("POST /api/admin/classes/timetables/publish-week", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    requireStaffAdminUserMock.mockResolvedValue({ id: "admin_123", role: "admin" });
-    publishActiveClassTimetablesForWeekMock.mockResolvedValue({
-      weekStart: "2026-04-06",
-      publishUntil: "2026-04-12",
-      timetableCount: 2,
-      publishedCount: 3,
-      createdDraftCount: 1,
-      results: [],
-    });
-  });
-
-  it("publishes a single grouped week", async () => {
-    const response = await route.POST(
-      new Request("http://localhost/api/admin/classes/timetables/publish-week", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ weekStart: "2026-04-06" }),
-      })
-    );
-
-    expect(response.status).toBe(200);
-    expect(publishActiveClassTimetablesForWeekMock).toHaveBeenCalledWith({
-      weekStart: "2026-04-06",
-      actorUserId: "admin_123",
-    });
-  });
-
-  it("rejects requests without a week start", async () => {
-    const response = await route.POST(
-      new Request("http://localhost/api/admin/classes/timetables/publish-week", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({}),
-      })
-    );
-
-    expect(response.status).toBe(400);
-    await expect(response.json()).resolves.toEqual({
-      message: "Week start is required",
-    });
-  });
+it("requires a session", async () => {
+  vi.mocked(auth).mockResolvedValueOnce(null as never);
+  expect(
+    (
+      await POST(
+        new Request("http://localhost/api/admin/classes/timetables/publish-week", {
+          method: "POST",
+        })
+      )
+    ).status
+  ).toBe(401);
 });

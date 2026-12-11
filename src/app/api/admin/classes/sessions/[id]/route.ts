@@ -44,6 +44,13 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
         ? (body.status as ClassSessionStatus)
         : undefined;
 
+    if (status === "scheduled" || status === "live") {
+      return NextResponse.json(
+        { code: "CLASS_OFFER_RETIRED", message: "Recurring classes have ended." },
+        { status: 410 }
+      );
+    }
+
     const updated = await updateClassSession(id, {
       startsAtUtc: body.startsAtUtc ? new Date(body.startsAtUtc) : undefined,
       endsAtUtc: body.endsAtUtc ? new Date(body.endsAtUtc) : undefined,

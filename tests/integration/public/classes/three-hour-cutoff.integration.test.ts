@@ -240,7 +240,7 @@ describe("three-hour cutoff booking flows", () => {
     expect(refreshedSession.firstSignupInstructorEmailSentAt).not.toBeNull();
   });
 
-  it("sends dedicated waitlist joined and promoted emails", async () => {
+  it("keeps legacy waitlist entries unpromoted after cancellation", async () => {
     const instructor = await createUser("waitlist-instructor", "Shruti", "admin");
     const attendee = await createUser("waitlist-attendee", "Ava");
     const waitlisted = await createUser("waitlist-member", "Joel");
@@ -308,20 +308,8 @@ describe("three-hour cutoff booking flows", () => {
     vi.clearAllMocks();
     const cancellation = await cancelOwnBooking(session.id, attendee.id);
 
-    expect(cancellation.promotedUserId).toBe(waitlisted.id);
-    expect(sendWaitlistPromotedEmailMock).toHaveBeenCalledWith(
-      waitlisted.email,
-      "Joel",
-      "Integration Waitlist Emails",
-      expect.any(String),
-      expect.any(String),
-      startsAt,
-      45,
-      {
-        timezone: "Europe/London",
-        dateFormat: "DD/MM/YYYY",
-      }
-    );
+    expect(cancellation.promotedUserId).toBeNull();
+    expect(sendWaitlistPromotedEmailMock).not.toHaveBeenCalled();
     expect(sendBookingConfirmationMock).not.toHaveBeenCalled();
   });
 

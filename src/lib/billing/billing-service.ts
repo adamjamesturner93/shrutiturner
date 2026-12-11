@@ -35,7 +35,6 @@ import {
   consumeReferralDiscount,
 } from "@/lib/referrals/referral-discount-service";
 import { addCredits } from "@/lib/credits/credit-service";
-import { bookClassSession } from "@/lib/classes/booking-service";
 import { startOrSwitchMembership } from "@/lib/membership/membership-service";
 import { qualifyReferral } from "@/lib/referrals/referral-service";
 import { processGiftPurchaseCheckoutCompleted } from "@/lib/gifts/service";
@@ -1125,18 +1124,6 @@ async function processCheckoutCompleted(event: Stripe.Event, session: Stripe.Che
           stripeCheckoutSessionId: session.id,
         });
       }
-    }
-
-    const bookingSessionId = session.metadata?.bookingSessionId;
-    if (bookingSessionId) {
-      await bookClassSession(bookingSessionId, userId).catch((error) => {
-        console.error("[billing] failed to complete post-credit class booking", {
-          checkoutSessionId: session.id,
-          userId,
-          bookingSessionId,
-          error,
-        });
-      });
     }
   }
 

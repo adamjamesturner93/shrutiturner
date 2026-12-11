@@ -1201,7 +1201,7 @@ describe("billing-service Stripe integration", () => {
         stripeCheckoutSessionId: "cs_credits_booking",
       })
     );
-    expect(bookClassSessionMock).toHaveBeenCalledWith("session_123", "user_123");
+    expect(bookClassSessionMock).not.toHaveBeenCalled();
   });
 
   it("converts an approved coaching application after coaching checkout payment", async () => {

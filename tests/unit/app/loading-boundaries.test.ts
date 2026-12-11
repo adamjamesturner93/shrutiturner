@@ -20,6 +20,7 @@ const RUNTIME_PAGE_FILES = [
   "(app)/admin/retreats/[id]/page.tsx",
   "(app)/dashboard/page.tsx",
   "(app)/dashboard/account/page.tsx",
+  "(app)/dashboard/membership/page.tsx",
   "(app)/dashboard/coaching/page.tsx",
   "(app)/dashboard/health/page.tsx",
   "(app)/dashboard/retreats/page.tsx",
@@ -30,7 +31,6 @@ const RUNTIME_PAGE_FILES = [
 
 const RETIRED_REDIRECT_FILES = [
   "(app)/admin/classes/page.tsx",
-  "(app)/dashboard/membership/page.tsx",
   "(app)/dashboard/referrals/page.tsx",
   "(app)/dashboard/replays/page.tsx",
   "(app)/dashboard/schedule/page.tsx",
