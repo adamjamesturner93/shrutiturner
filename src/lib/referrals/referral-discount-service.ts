@@ -31,16 +31,20 @@ export async function consumeReferralDiscount({
 }) {
   if (amountPence <= 0) return null;
 
-  return db.referralLedgerEntry.create({
-    data: {
-      userId,
-      amountPence: -Math.abs(amountPence),
-      currency: "GBP",
-      type: ReferralLedgerType.applied,
-      description,
-      appliedToBillingEventId: billingEventId,
-      stripeInvoiceId,
-      stripeCheckoutSessionId,
-    },
-  });
+  const data = {
+    userId,
+    amountPence: -Math.abs(amountPence),
+    currency: "GBP",
+    type: ReferralLedgerType.applied,
+    description,
+    appliedToBillingEventId: billingEventId,
+    stripeInvoiceId,
+    stripeCheckoutSessionId,
+  };
+  const source = stripeInvoiceId || stripeCheckoutSessionId;
+  if (source) {
+    const id = "discount_" + source;
+    return db.referralLedgerEntry.upsert({ where: { id }, create: { id, ...data }, update: {} });
+  }
+  return db.referralLedgerEntry.create({ data });
 }

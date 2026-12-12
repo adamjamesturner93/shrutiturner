@@ -4,6 +4,12 @@ const constructEventMock = vi.fn();
 const processStripeWebhookEventMock = vi.fn();
 const revalidateTagMock = vi.fn();
 
+const afterMock = vi.hoisted(() => vi.fn());
+vi.mock("next/server", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/server")>()),
+  after: afterMock,
+}));
+
 vi.mock("next/cache", () => ({
   revalidateTag: revalidateTagMock,
 }));
@@ -62,7 +68,16 @@ describe("POST /api/webhooks/stripe", () => {
     });
   });
 
-  it("returns 400 when signature verification or processing fails", async () => {
+  it("returns a retryable failure while another delivery holds the claim", async () => {
+    processStripeWebhookEventMock.mockRejectedValueOnce(new Error("BILLING_EVENT_BUSY"));
+    const response = await route.POST(
+      new Request("http://localhost/api/webhooks/stripe", { method: "POST", body: "{}" })
+    );
+    expect(response.status).toBe(503);
+    expect(afterMock).not.toHaveBeenCalled();
+  });
+
+  it("returns 400 when signature verification fails", async () => {
     constructEventMock.mockImplementation(() => {
       throw new Error("Invalid signature");
     });

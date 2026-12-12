@@ -77,6 +77,7 @@ vi.mock("@/lib/db", () => ({
       findUnique: billingEventFindUniqueMock,
       create: billingEventCreateMock,
       update: billingEventUpdateMock,
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       findMany: billingEventFindManyMock,
       count: billingEventCountMock,
     },
@@ -665,8 +666,12 @@ describe("billing-service Stripe integration", () => {
       },
     });
     expect(billingEventUpdateMock).toHaveBeenLastCalledWith({
-      where: { id: "billing_event_123" },
-      data: { status: BillingEventStatus.processed, processedAt: expect.any(Date) },
+      where: { providerEventId: expect.any(String), processingToken: expect.any(String) },
+      data: expect.objectContaining({
+        status: BillingEventStatus.processed,
+        processedAt: expect.any(Date),
+        metricsPending: true,
+      }),
     });
   });
 
@@ -727,8 +732,12 @@ describe("billing-service Stripe integration", () => {
       })
     );
     expect(billingEventUpdateMock).toHaveBeenLastCalledWith({
-      where: { id: "billing_event_123" },
-      data: { status: BillingEventStatus.processed, processedAt: expect.any(Date) },
+      where: { providerEventId: expect.any(String), processingToken: expect.any(String) },
+      data: expect.objectContaining({
+        status: BillingEventStatus.processed,
+        processedAt: expect.any(Date),
+        metricsPending: true,
+      }),
     });
   });
 

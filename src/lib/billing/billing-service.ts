@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import { stripeDeliveryContext } from "@/lib/billing/stripe-delivery-context";
 import {
   fulfilProgrammeCheckout,
   reconcileProgrammeRefund,
@@ -1906,43 +1908,94 @@ export async function processStripeWebhookEvent(event: Stripe.Event) {
     return { idempotent: true };
   }
 
-  const billingEvent = existing
-    ? await db.billingEvent.update({
-        where: { providerEventId: event.id },
+  const processingToken = randomUUID();
+  const now = new Date();
+  const processingUntil = new Date(now.getTime() + 30 * 60_000);
+  const claim = {
+    processingToken,
+    processingUntil,
+    status: BillingEventStatus.received,
+    errorMessage: null,
+    userId: userId || undefined,
+  };
+  if (existing) {
+    const acquired = await db.billingEvent.updateMany({
+      where: {
+        id: existing.id,
+        status: { in: [BillingEventStatus.received, BillingEventStatus.failed] },
+        OR: [{ processingUntil: null }, { processingUntil: { lt: now } }],
+      },
+      data: claim,
+    });
+    if (!acquired.count) throw new Error("BILLING_EVENT_BUSY");
+  } else {
+    try {
+      await db.billingEvent.create({
         data: {
-          status: BillingEventStatus.received,
-          payloadJson: event as unknown as Prisma.JsonObject,
-          errorMessage: null,
-          userId: userId || undefined,
-        },
-      })
-    : await db.billingEvent.create({
-        data: {
+          ...claim,
           provider: "stripe",
           providerEventId: event.id,
           type: event.type,
-          status: BillingEventStatus.received,
           payloadJson: event as unknown as Prisma.JsonObject,
-          userId: userId || undefined,
         },
       });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        throw new Error("BILLING_EVENT_BUSY");
+      }
+      throw error;
+    }
+  }
 
+  const where = { providerEventId: event.id, processingToken };
   try {
-    await handleStripeEvent(event);
+    await stripeDeliveryContext.run(event.id, () => handleStripeEvent(event));
     await db.billingEvent.update({
-      where: { id: billingEvent.id },
-      data: { status: BillingEventStatus.processed, processedAt: new Date() },
+      where,
+      data: {
+        status: BillingEventStatus.processed,
+        processedAt: new Date(),
+        metricsPending: true,
+        processingToken: null,
+        processingUntil: null,
+      },
     });
-    await recomputeBillingMetricDaily(new Date());
-    return { idempotent: false };
   } catch (error) {
-    await db.billingEvent.update({
-      where: { id: billingEvent.id },
+    await db.billingEvent.updateMany({
+      where,
       data: {
         status: BillingEventStatus.failed,
         errorMessage: error instanceof Error ? error.message : "Unknown webhook processing error",
+        processingToken: null,
+        processingUntil: null,
       },
     });
     throw error;
   }
+  return { idempotent: false };
+}
+
+export async function refreshPendingBillingMetrics() {
+  const events = await db.billingEvent.findMany({
+    where: { metricsPending: true },
+    orderBy: { processedAt: "asc" },
+    select: { id: true, processedAt: true },
+    take: 500,
+  });
+  const days = new Map<string, string[]>();
+  for (const event of events) {
+    if (!event.processedAt) throw new Error("MISSING_PROCESSED_AT");
+    const day = event.processedAt.toISOString().slice(0, 10);
+    const ids = days.get(day) || [];
+    ids.push(event.id);
+    days.set(day, ids);
+  }
+  for (const [day, ids] of days) {
+    await recomputeBillingMetricDaily(new Date(day));
+    await db.billingEvent.updateMany({
+      where: { id: { in: ids } },
+      data: { metricsPending: false },
+    });
+  }
+  return { days: days.size, events: events.length };
 }

@@ -65,20 +65,23 @@ export async function addCredits({
   tx?: Prisma.TransactionClient | typeof db;
 }) {
   if (amount <= 0) throw new Error("CREDIT_AMOUNT_MUST_BE_POSITIVE");
-  return tx.creditLedgerEntry.create({
-    data: {
-      userId,
-      amount,
-      type,
-      description,
-      sourceRef,
-      expiresAt,
-      stripeCheckoutSessionId,
-      stripePaymentIntentId,
-      stripeInvoiceId,
-      createdByUserId,
-    },
-  });
+  const data = {
+    userId,
+    amount,
+    type,
+    description,
+    sourceRef,
+    expiresAt,
+    stripeCheckoutSessionId,
+    stripePaymentIntentId,
+    stripeInvoiceId,
+    createdByUserId,
+  };
+  if (stripeCheckoutSessionId && type === CreditEntryType.purchase) {
+    const id = "purchase_" + stripeCheckoutSessionId;
+    return tx.creditLedgerEntry.upsert({ where: { id }, create: { id, ...data }, update: {} });
+  }
+  return tx.creditLedgerEntry.create({ data });
 }
 
 export async function adjustCredits({

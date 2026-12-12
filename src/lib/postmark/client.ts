@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { stripeDeliveryContext } from "@/lib/billing/stripe-delivery-context";
 import { programmeTestRuntime } from "@/lib/programmes/test-runtime";
 import "server-only";
 
@@ -412,28 +414,44 @@ export async function sendPostmarkReactEmail(input: {
   const html = await render(input.react);
   const category = input.category || "transactional";
   const dispatchMode = input.dispatchMode || "immediate_required";
-  const delivery = await db.emailDelivery.create({
-    data: {
-      toEmail: input.to,
-      userId: input.userId || null,
-      campaignId: input.campaignId || null,
-      templateKey: input.templateKey || input.tag,
-      category,
-      provider: "postmark",
-      subject: input.subject,
-      tag: input.tag,
-      messageStream: input.messageStream || getPostmarkMessageStream(category),
-      retryable: input.retryable ?? true,
-      maxAttempts: input.maxAttempts ?? 5,
-      payloadJson: {
-        htmlBody: html,
-        textBody: input.textBody,
-        replyTo: input.replyTo,
-        attachments: input.attachments,
-      } satisfies StoredEmailPayload as Prisma.InputJsonValue,
-      metadataJson: toJsonValue(input.metadata),
-    },
-  });
+  const eventId = stripeDeliveryContext.getStore();
+  const deliveryId = eventId
+    ? "stripe_" +
+      createHash("sha256")
+        .update(
+          JSON.stringify([
+            eventId,
+            input.templateKey || input.tag,
+            input.to.trim().toLowerCase(),
+            Object.entries(input.metadata || {}).sort(([a], [b]) => a.localeCompare(b)),
+          ])
+        )
+        .digest("hex")
+    : undefined;
+  const data = {
+    id: deliveryId,
+    toEmail: input.to,
+    userId: input.userId || null,
+    campaignId: input.campaignId || null,
+    templateKey: input.templateKey || input.tag,
+    category,
+    provider: "postmark",
+    subject: input.subject,
+    tag: input.tag,
+    messageStream: input.messageStream || getPostmarkMessageStream(category),
+    retryable: input.retryable ?? true,
+    maxAttempts: input.maxAttempts ?? 5,
+    payloadJson: {
+      htmlBody: html,
+      textBody: input.textBody,
+      replyTo: input.replyTo,
+      attachments: input.attachments,
+    } satisfies StoredEmailPayload as Prisma.InputJsonValue,
+    metadataJson: toJsonValue(input.metadata),
+  };
+  const delivery = deliveryId
+    ? await db.emailDelivery.upsert({ where: { id: deliveryId }, create: data, update: {} })
+    : await db.emailDelivery.create({ data });
 
   try {
     return await attemptEmailDelivery(delivery.id);

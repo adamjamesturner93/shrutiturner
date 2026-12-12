@@ -1204,6 +1204,9 @@ model BillingEvent {
   status          BillingEventStatus @default(received)
   payloadJson     Json
   errorMessage    String?
+  processingToken String?
+  processingUntil DateTime?
+  metricsPending Boolean @default(false)
   processedAt     DateTime?
   userId          String?
   createdAt       DateTime           @default(now())
