@@ -95,6 +95,7 @@ export async function getWorkshopBookingSetupState(bookingId: string, userId: st
       id: bookingId,
       retreatDate: { retreatType: "online" },
       OR: [
+        { attendees: { some: { userId, status: "claimed" } } },
         { attendeeUserId: userId },
         { attendeeUserId: null, purchaserUserId: userId, giftPurchaseId: null },
       ],
@@ -102,6 +103,7 @@ export async function getWorkshopBookingSetupState(bookingId: string, userId: st
     select: {
       id: true,
       attendeeUserId: true,
+      purchaserUserId: true,
       retreatDate: {
         select: { retreatTitleSnapshot: true, startsAt: true, timezone: true },
       },
@@ -109,7 +111,7 @@ export async function getWorkshopBookingSetupState(bookingId: string, userId: st
   });
   if (!booking) throw new Error("NOT_FOUND");
 
-  if (!booking.attendeeUserId) {
+  if (!booking.attendeeUserId && booking.purchaserUserId === userId) {
     await db.retreatBooking.update({
       where: { id: booking.id },
       data: { attendeeUserId: userId },

@@ -391,3 +391,74 @@ describe("discounted workshop gift settlement", () => {
     expect(db.giftPurchase.update).not.toHaveBeenCalled();
   });
 });
+
+describe("online pair tickets", () => {
+  const details = {
+    ...input,
+    guestTwoFirstName: "Sam",
+    guestTwoLastName: "Lee",
+    guestTwoEmail: "sam@example.com",
+    deliveryTarget: "buyer" as const,
+  };
+  beforeEach(() => {
+    const ticket = {
+      ...room,
+      bookingUnit: "online_live_place",
+      ratePlans: room.ratePlans.map((rate) => ({
+        ...rate,
+        totalPricePence: rate.guestCount === 1 ? 3500 : 5000,
+      })),
+    };
+    const workshop = {
+      ...date,
+      eventKind: "online_workshop",
+      retreatType: "online",
+      roomOptions: [ticket],
+      depositRules: [{ active: true, depositType: "full_payment" }],
+    };
+    db.retreatDate.findFirstOrThrow.mockResolvedValue(workshop);
+    db.retreatDate.findUnique.mockResolvedValue(workshop);
+    db.retreatRoomOption.findUnique.mockResolvedValue(ticket);
+    promotionResolve.mockResolvedValue("prod_workshop");
+  });
+  it("reserves both places and charges the pair total once with promo codes enabled", async () => {
+    await createRetreatCheckout(details);
+    expect(stripeCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        allow_promotion_codes: true,
+        line_items: [
+          expect.objectContaining({
+            quantity: 1,
+            price_data: expect.objectContaining({ unit_amount: 5000 }),
+          }),
+        ],
+      })
+    );
+    expect(db.retreatBooking.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          attendeeCount: 2,
+          totalPricePence: 5000,
+          paymentPlanSnapshotJson: expect.objectContaining({ invitationDelivery: "buyer" }),
+          attendees: {
+            create: [
+              expect.objectContaining({ isPrimary: true }),
+              expect.objectContaining({ email: "sam@example.com", isPrimary: false }),
+            ],
+          },
+        }),
+      })
+    );
+  });
+  it("rejects incomplete recipient details before payment", async () => {
+    await expect(createRetreatCheckout({ ...details, guestTwoFirstName: " " })).rejects.toThrow(
+      "ATTENDEE_REQUIRED"
+    );
+    expect(stripeCreate).not.toHaveBeenCalled();
+  });
+  it("requires two remaining places", async () => {
+    db.retreatBooking.aggregate.mockResolvedValue({ _sum: { attendeeCount: 9 } });
+    await expect(createRetreatCheckout(details)).rejects.toThrow("RETREAT_CAPACITY_UNAVAILABLE");
+    expect(stripeCreate).not.toHaveBeenCalled();
+  });
+});

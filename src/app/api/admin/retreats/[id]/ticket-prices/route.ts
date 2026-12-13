@@ -6,7 +6,10 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
   try {
     await requireStaffAdminUser();
     const { id } = await context.params;
-    const body = (await request.json().catch(() => null)) as { rates?: unknown } | null;
+    const body = (await request.json().catch(() => null)) as {
+      rates?: unknown;
+      pairPrices?: Record<string, number | null>;
+    } | null;
     if (!Array.isArray(body?.rates))
       return NextResponse.json({ message: "Supply all ticket prices." }, { status: 400 });
     const rates = body.rates.map((value: unknown) => {
@@ -16,7 +19,7 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
         pricePence: typeof row.pricePence === "number" ? row.pricePence : NaN,
       };
     });
-    const result = await updateAdminRetreatTicketPrices(id, rates);
+    const result = await updateAdminRetreatTicketPrices(id, rates, body.pairPrices);
     revalidatePath(`/admin/retreats/${id}`);
     return NextResponse.json(result);
   } catch (error) {

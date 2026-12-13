@@ -1,5 +1,6 @@
 import { assertEventExerciseClearance, eventClearanceState } from "./offering-clearance";
 import "server-only";
+import { retreatRoomExpiresAt } from "@/lib/retreats/live-window";
 
 import {
   ReplayAssetStatus,
@@ -112,6 +113,7 @@ async function getBookingAccess(bookingId: string, userId: string) {
     where: {
       id: bookingId,
       OR: [
+        { attendees: { some: { userId, status: "claimed" } } },
         { attendeeUserId: userId },
         {
           attendeeUserId: null,
@@ -149,6 +151,8 @@ async function getHostAccess(retreatDateId: string, userId: string, provisionRoo
   let retreatDate = await db.retreatDate.findUnique({ where: { id: retreatDateId } });
   if (!retreatDate) throw new Error("NOT_FOUND");
   if (retreatDate.retreatType !== "online") throw new Error("NOT_ONLINE_RETREAT");
+  if (provisionRoom && Date.now() >= retreatRoomExpiresAt(retreatDate.endsAt).getTime())
+    throw new Error("ROOM_CLOSED");
   if (provisionRoom && (!retreatDate.dailyRoomName || !retreatDate.dailyRoomUrl)) {
     retreatDate = await setUpRetreatOnlineRoom(retreatDateId);
   }
@@ -188,6 +192,10 @@ export async function getRetreatLiveLandingState(bookingId: string, userId: stri
     orderBy: { createdAt: "desc" },
   });
 
+  const joinClosesAt = retreatRoomExpiresAt(
+    booking.retreatDate.endsAt,
+    entitlement?.liveAccessEndsAt
+  );
   let state:
     | "registration_incomplete"
     | "cancelled"
@@ -200,8 +208,7 @@ export async function getRetreatLiveLandingState(bookingId: string, userId: stri
   if (booking.retreatDate.status === "cancelled") state = "cancelled";
   else if (
     booking.retreatDate.liveRoomState === RetreatLiveRoomState.ended ||
-    now >= booking.retreatDate.endsAt ||
-    (entitlement?.liveAccessEndsAt && now >= entitlement.liveAccessEndsAt)
+    now >= joinClosesAt
   ) {
     state = replayAsset ? "replay_available" : "ended";
   } else if (registrationIncomplete) state = "registration_incomplete";
@@ -221,12 +228,7 @@ export async function getRetreatLiveLandingState(bookingId: string, userId: stri
     title: booking.retreatDate.retreatTitleSnapshot,
     startsAt: booking.retreatDate.startsAt.toISOString(),
     endsAt: booking.retreatDate.endsAt.toISOString(),
-    joinClosesAt: new Date(
-      Math.min(
-        booking.retreatDate.endsAt.getTime(),
-        entitlement?.liveAccessEndsAt?.getTime() ?? Infinity
-      )
-    ).toISOString(),
+    joinClosesAt: joinClosesAt.toISOString(),
     timezone: booking.retreatDate.timezone,
     capacity: booking.retreatDate.capacity,
     state,
@@ -268,7 +270,8 @@ export async function getRetreatParticipantTokenContext(bookingId: string, userI
   if (entitlement.liveAccessStartsAt && now < entitlement.liveAccessStartsAt) {
     throw new Error("EARLY_JOIN_WINDOW");
   }
-  if (entitlement.liveAccessEndsAt && now > entitlement.liveAccessEndsAt) {
+  const expiresAt = retreatRoomExpiresAt(booking.retreatDate.endsAt, entitlement.liveAccessEndsAt);
+  if (now >= expiresAt) {
     throw new Error("ROOM_CLOSED");
   }
   if (booking.retreatDate.liveRoomState === RetreatLiveRoomState.ended) {
@@ -291,7 +294,7 @@ export async function getRetreatParticipantTokenContext(bookingId: string, userI
     roomName: booking.retreatDate.dailyRoomName,
     roomUrl: booking.retreatDate.dailyRoomUrl,
     userName: displayName(user),
-    expiresAt: entitlement.liveAccessEndsAt || booking.retreatDate.endsAt,
+    expiresAt,
     participantRole: "attendee" as const,
     roomState: booking.retreatDate.liveRoomState,
     displayMode: booking.retreatDate.liveDisplayMode,
@@ -319,7 +322,7 @@ export async function getRetreatHostTokenContext(retreatDateId: string, userId: 
     roomName: retreatDate.dailyRoomName,
     roomUrl: retreatDate.dailyRoomUrl,
     userName: displayName(user),
-    expiresAt: new Date(retreatDate.endsAt.getTime() + 2 * 60 * 60 * 1000),
+    expiresAt: retreatRoomExpiresAt(retreatDate.endsAt),
     participantRole: "host" as const,
     roomState: retreatDate.liveRoomState,
     displayMode: retreatDate.liveDisplayMode,
@@ -576,7 +579,11 @@ export async function recordRetreatAttendanceEvent(input: {
     where: {
       id: input.bookingId,
       retreatDateId: retreatDate.id,
-      OR: [{ attendeeUserId: input.userId }, { purchaserUserId: input.userId }],
+      OR: [
+        { attendees: { some: { userId: input.userId, status: "claimed" } } },
+        { attendeeUserId: input.userId },
+        { purchaserUserId: input.userId },
+      ],
     },
     select: { id: true },
   });
@@ -585,7 +592,11 @@ export async function recordRetreatAttendanceEvent(input: {
     (await db.retreatBooking.findFirst({
       where: {
         retreatDateId: retreatDate.id,
-        OR: [{ attendeeUserId: input.userId }, { purchaserUserId: input.userId }],
+        OR: [
+          { attendees: { some: { userId: input.userId, status: "claimed" } } },
+          { attendeeUserId: input.userId },
+          { purchaserUserId: input.userId },
+        ],
         bookingStatus: { in: ["deposit_paid", "balance_due", "paid_in_full"] },
       },
       select: { id: true },

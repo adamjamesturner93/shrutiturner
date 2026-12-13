@@ -1,4 +1,5 @@
 "use client";
+import { RetreatTicketChoices } from "@/components/retreat-ticket-choices";
 import { track } from "@/lib/analytics/client";
 import { trackStartedCheckout } from "@/lib/analytics/conversions";
 import { isPrivateRoom } from "@/lib/retreats/room-choice";
@@ -293,8 +294,17 @@ export function RetreatCheckoutPage({
     (selectedDate?.eventKind === "residential_retreat" ? null : selectedDate?.roomOptions[0]) ||
     null;
   const selectedRoomRatePlans = useMemo(
-    () => (selectedRoom ? getRoomRatePlans(selectedRoom) : []),
-    [selectedRoom]
+    () =>
+      selectedRoom
+        ? getRoomRatePlans(selectedRoom).filter(
+            (rate) =>
+              selectedDate?.eventKind !== "online_workshop" ||
+              rate.guestCount === 1 ||
+              (purchaseMode === "self" &&
+                Math.min(selectedRoom.availableSpots, selectedDate.availableSpaces) >= 2)
+          )
+        : [],
+    [selectedRoom, selectedDate, purchaseMode]
   );
   const selectedRatePlan =
     selectedRoomRatePlans.find((ratePlan) => ratePlan.guestCount === selectedGuestCount) ||
@@ -426,13 +436,15 @@ export function RetreatCheckoutPage({
         ].some((value) => value.trim().length > 0);
 
         if (
-          hasAnySecondGuestDetails &&
+          (isOnlineExperience || hasAnySecondGuestDetails) &&
           (!formData.guestTwoFirstName.trim() ||
             !formData.guestTwoLastName.trim() ||
             !formData.guestTwoEmail.trim())
         ) {
           setError(
-            "Complete the second guest's name and email, or leave this section blank and add their details later."
+            isOnlineExperience
+              ? "Enter the gift recipient’s first name, last name and email."
+              : "Complete the second guest's name and email, or leave this section blank and add their details later."
           );
           setIsSubmitting(false);
           return;
@@ -640,7 +652,9 @@ export function RetreatCheckoutPage({
                         ? requiresAccommodation
                           ? selectedRoomSummary(selectedRoom, selectedGuestCount, bedPreference)
                               .label
-                          : selectedRoom.label
+                          : isOnlineExperience && selectedGuestCount === 2
+                            ? `2 tickets · ${formatMoney(effectiveTotalPricePence, retreat.currency)} total`
+                            : selectedRoom.label
                         : `Select a ${optionLabel}`}
                     </span>
                   </div>
@@ -1180,46 +1194,60 @@ export function RetreatCheckoutPage({
                     </div>
                   ) : null}
                   {!requiresAccommodation && selectedRoom && selectedRoomRatePlans.length > 1 ? (
-                    <div className="mt-6">
-                      <p className="text-muted-foreground text-sm">
-                        How many people will use this {optionLabel}?
-                      </p>
-                      <div className="mt-3 grid gap-3 md:grid-cols-2">
-                        {selectedRoomRatePlans.map((ratePlan) => (
-                          <button
-                            key={ratePlan.guestCount}
-                            type="button"
-                            aria-pressed={selectedGuestCount === ratePlan.guestCount}
-                            onClick={() => setSelectedGuestCount(ratePlan.guestCount)}
-                            className={`rounded-[1rem] border p-4 text-left transition-colors ${
-                              selectedGuestCount === ratePlan.guestCount
-                                ? "border-brand-accent bg-brand-accent/5"
-                                : "hover:bg-secondary/20"
-                            }`}
-                          >
-                            <p className="text-base">{getGuestCountLabel(ratePlan.guestCount)}</p>
-                            <p className="text-muted-foreground mt-1 text-sm">
-                              {formatMoney(
-                                getEffectiveRetreatRatePricePence(ratePlan),
-                                retreat.currency
-                              )}{" "}
-                              total
-                            </p>
-                            {isRetreatEarlyBirdActive({
-                              earlyBirdPricePence: ratePlan.earlyBirdPricePence,
-                              earlyBirdEndsAt: ratePlan.earlyBirdEndsAt,
-                              totalPricePence: ratePlan.totalPricePence,
-                            }) ? (
-                              <p className="text-muted-foreground mt-1 text-xs">
-                                Early bird saves{" "}
-                                {formatMoney(getEarlyBirdSavingPence(ratePlan), retreat.currency)}.
-                                Standard {formatMoney(ratePlan.totalPricePence, retreat.currency)}.
+                    isOnlineExperience ? (
+                      <RetreatTicketChoices
+                        rates={selectedRoomRatePlans}
+                        currency={retreat.currency}
+                        selected={selectedGuestCount}
+                        places={Math.min(
+                          selectedRoom.availableSpots,
+                          selectedDate?.availableSpaces ?? 0
+                        )}
+                        onSelect={setSelectedGuestCount}
+                      />
+                    ) : (
+                      <div className="mt-6">
+                        <p className="text-muted-foreground text-sm">
+                          How many people will use this {optionLabel}?
+                        </p>
+                        <div className="mt-3 grid gap-3 md:grid-cols-2">
+                          {selectedRoomRatePlans.map((ratePlan) => (
+                            <button
+                              key={ratePlan.guestCount}
+                              type="button"
+                              aria-pressed={selectedGuestCount === ratePlan.guestCount}
+                              onClick={() => setSelectedGuestCount(ratePlan.guestCount)}
+                              className={`rounded-[1rem] border p-4 text-left transition-colors ${
+                                selectedGuestCount === ratePlan.guestCount
+                                  ? "border-brand-accent bg-brand-accent/5"
+                                  : "hover:bg-secondary/20"
+                              }`}
+                            >
+                              <p className="text-base">{getGuestCountLabel(ratePlan.guestCount)}</p>
+                              <p className="text-muted-foreground mt-1 text-sm">
+                                {formatMoney(
+                                  getEffectiveRetreatRatePricePence(ratePlan),
+                                  retreat.currency
+                                )}{" "}
+                                total
                               </p>
-                            ) : null}
-                          </button>
-                        ))}
+                              {isRetreatEarlyBirdActive({
+                                earlyBirdPricePence: ratePlan.earlyBirdPricePence,
+                                earlyBirdEndsAt: ratePlan.earlyBirdEndsAt,
+                                totalPricePence: ratePlan.totalPricePence,
+                              }) ? (
+                                <p className="text-muted-foreground mt-1 text-xs">
+                                  Early bird saves{" "}
+                                  {formatMoney(getEarlyBirdSavingPence(ratePlan), retreat.currency)}
+                                  . Standard{" "}
+                                  {formatMoney(ratePlan.totalPricePence, retreat.currency)}.
+                                </p>
+                              ) : null}
+                            </button>
+                          ))}
+                        </div>
                       </div>
-                    </div>
+                    )
                   ) : null}
                 </div>
               ) : null}
@@ -1359,18 +1387,44 @@ export function RetreatCheckoutPage({
                     </div>
                   ) : null}
 
-                  {requiresAccommodation && selectedRoom && selectedGuestCount > 1 ? (
+                  {(requiresAccommodation || isOnlineExperience) &&
+                  selectedRoom &&
+                  selectedGuestCount > 1 ? (
                     <div className="rounded-[1.5rem] border p-6">
-                      <h2 className="text-2xl">Second guest details (optional for now)</h2>
-                      <p className="text-muted-foreground mt-3 text-sm leading-relaxed">
-                        You can add these details now or provide them later from your retreat
-                        booking. If you start this section, complete the guest&apos;s name and
-                        email.
-                      </p>
+                      <h2 className="text-2xl">
+                        {isOnlineExperience
+                          ? "Gift recipient details"
+                          : "Second guest details (optional for now)"}
+                      </h2>
+                      {isOnlineExperience ? (
+                        <label>
+                          Send the invitation to
+                          <select
+                            className="block rounded border p-2"
+                            value={formData.deliveryTarget}
+                            onChange={(e) =>
+                              setFormData({
+                                ...formData,
+                                deliveryTarget: e.target.value === "buyer" ? "buyer" : "recipient",
+                              })
+                            }
+                          >
+                            <option value="recipient">The recipient after payment</option>
+                            <option value="buyer">Me, to forward as a surprise</option>
+                          </select>
+                        </label>
+                      ) : (
+                        <p className="text-muted-foreground mt-3 text-sm leading-relaxed">
+                          You can add these details now or provide them later from your retreat
+                          booking. If you start this section, complete the guest&apos;s name and
+                          email.
+                        </p>
+                      )}
                       <div className="mt-4 grid gap-4 md:grid-cols-2">
                         <div className="space-y-2">
                           <Label htmlFor="guestTwoFirstName">First name</Label>
                           <Input
+                            required={isOnlineExperience}
                             id="guestTwoFirstName"
                             value={formData.guestTwoFirstName}
                             onChange={(event) =>
@@ -1384,6 +1438,7 @@ export function RetreatCheckoutPage({
                         <div className="space-y-2">
                           <Label htmlFor="guestTwoLastName">Last name</Label>
                           <Input
+                            required={isOnlineExperience}
                             id="guestTwoLastName"
                             value={formData.guestTwoLastName}
                             onChange={(event) =>
@@ -1398,6 +1453,7 @@ export function RetreatCheckoutPage({
                       <div className="mt-4 space-y-2">
                         <Label htmlFor="guestTwoEmail">Email</Label>
                         <Input
+                          required={isOnlineExperience}
                           id="guestTwoEmail"
                           type="email"
                           value={formData.guestTwoEmail}

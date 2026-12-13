@@ -247,6 +247,8 @@ export async function publishRetreatReplay(
       onlineAccessEntitlements: {
         where: {
           userId: { not: null },
+          liveAccessEnabled: true,
+          booking: { bookingStatus: { in: ["paid_in_full", "balance_due", "deposit_paid"] } },
           accessType: { in: ["replay_only", "live_and_replay"] },
         },
       },
@@ -467,6 +469,22 @@ export async function getReplayPlaybackAccess(
   }
 
   if (asset.retreatDateId && !(await canManageRetreatDate(userId, asset.retreatDateId))) {
+    if (
+      asset.entitlements[0]?.accessType === "participant" &&
+      !(await db.retreatOnlineAccessEntitlement.findFirst({
+        where: {
+          retreatDateId: asset.retreatDateId,
+          userId,
+          replayAccessEnabled: true,
+          booking: {
+            bookingStatus: { in: ["paid_in_full", "balance_due", "deposit_paid"] },
+            retreatDate: { status: { not: "cancelled" } },
+          },
+        },
+        select: { id: true },
+      }))
+    )
+      throw new Error("FORBIDDEN");
     const { assertEventExerciseClearance } = await import("@/lib/retreats/offering-clearance");
     await assertEventExerciseClearance(userId, asset.retreatDateId);
   }

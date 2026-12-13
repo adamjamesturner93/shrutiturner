@@ -1,4 +1,6 @@
 "use client";
+import { RetreatTicketChoices } from "@/components/retreat-ticket-choices";
+import { pairSavings } from "@/lib/retreats/pair-savings";
 import { track } from "@/lib/analytics/client";
 import { isPrivateRoom } from "@/lib/retreats/room-choice";
 import { AnalyticsPage } from "@/components/analytics/page";
@@ -168,8 +170,16 @@ export function RetreatDetailPage({
   const selectedRoom =
     selectedDate?.roomOptions.find((roomOption) => roomOption.id === selectedRoomId) || null;
   const selectedRoomRatePlans = useMemo(
-    () => (selectedRoom ? getRoomRatePlans(selectedRoom) : []),
-    [selectedRoom]
+    () =>
+      selectedRoom
+        ? getRoomRatePlans(selectedRoom).filter(
+            (rate) =>
+              selectedDate?.eventKind !== "online_workshop" ||
+              rate.guestCount === 1 ||
+              Math.min(selectedRoom.availableSpots, selectedDate.availableSpaces) >= 2
+          )
+        : [],
+    [selectedRoom, selectedDate]
   );
 
   useEffect(() => {
@@ -262,7 +272,7 @@ export function RetreatDetailPage({
       : `/retreats/${retreat.slug}/checkout`;
   const giftHref =
     selectedDate && selectedRoom
-      ? `/retreats/${retreat.slug}/checkout?date=${selectedDate.id}&room=${selectedRoom.id}&guests=${selectedGuestCount}&gift=1${requiresBedPreference(selectedRoom, selectedGuestCount) ? `&beds=${bedPreference}` : ""}`
+      ? `/retreats/${retreat.slug}/checkout?date=${selectedDate.id}&room=${selectedRoom.id}&guests=${isOnlineExperience ? 1 : selectedGuestCount}&gift=1${requiresBedPreference(selectedRoom, selectedGuestCount) ? `&beds=${bedPreference}` : ""}`
       : `/retreats/${retreat.slug}/checkout?gift=1`;
   const selectedRate = selectedRoom
     ? getRoomRatePlans(selectedRoom).find((rate) => rate.guestCount === selectedGuestCount)
@@ -514,6 +524,14 @@ export function RetreatDetailPage({
                 </span>
               ) : null}
             </div>
+            {isOnlineExperience && selectedRoomRatePlans.length === 2 && (
+              <p className="mt-5 text-lg font-medium">
+                {pairSavings(
+                  getEffectiveRetreatRatePricePence(selectedRoomRatePlans[0]),
+                  getEffectiveRetreatRatePricePence(selectedRoomRatePlans[1])
+                )}
+              </p>
+            )}
             <div className="mt-8 flex flex-col justify-center gap-4 sm:flex-row">
               <Button
                 asChild
@@ -934,7 +952,22 @@ export function RetreatDetailPage({
                 {selectedDate && !requiresAccommodation && !hasMultipleOptions ? (
                   <section className="mt-5" aria-label="Your ticket">
                     <h3 className="mb-3 text-xl">Your ticket</h3>
-                    {selectedDate.roomOptions.map(renderRoomOption)}
+                    {isOnlineExperience &&
+                    selectedRoom &&
+                    getRoomRatePlans(selectedRoom).some((r) => r.guestCount === 2) ? (
+                      <RetreatTicketChoices
+                        rates={selectedRoomRatePlans}
+                        currency={retreat.currency}
+                        selected={selectedGuestCount}
+                        places={Math.min(
+                          selectedRoom.availableSpots,
+                          selectedDate?.availableSpaces ?? 0
+                        )}
+                        onSelect={setSelectedGuestCount}
+                      />
+                    ) : (
+                      selectedDate.roomOptions.map(renderRoomOption)
+                    )}
                   </section>
                 ) : selectedDate ? (
                   <details className="mt-5 rounded-2xl border p-4">

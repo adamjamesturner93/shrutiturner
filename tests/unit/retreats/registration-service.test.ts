@@ -218,3 +218,19 @@ describe("registration invitations", () => {
     expect(rows[0].invitations).toHaveLength(1);
   });
 });
+
+it.each([
+  ["buyer", "buyer@example.com"],
+  ["recipient", "sam@example.com"],
+])("delivers an online pair invitation using the %s preference", async (delivery, to) => {
+  db.retreatAttendee.findUnique.mockResolvedValue({
+    ...attendee,
+    booking: {
+      ...attendee.booking,
+      paymentPlanSnapshotJson: { invitationDelivery: delivery },
+      retreatDate: { ...attendee.booking.retreatDate, eventKind: "online_workshop" },
+    },
+  });
+  await sendRetreatRegistrationInvitation(attendee.id, { automatic: true });
+  expect(send).toHaveBeenCalledWith(expect.objectContaining({ to }));
+});

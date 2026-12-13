@@ -1,4 +1,5 @@
 "use client";
+import { pairSavings } from "@/lib/retreats/pair-savings";
 import { useState } from "react";
 import Link from "next/link";
 import type { AdminRetreatDetailDto, AdminRetreatAttendeeDto } from "@/lib/api/types";
@@ -176,6 +177,18 @@ export function RetreatTicketPrices({
   );
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [pairs, setPairs] = useState<Record<string, string | null>>(() =>
+    Object.fromEntries(
+      retreat.ratePlans
+        .filter((r) => r.guestCount === 1)
+        .map((r) => {
+          const pair = retreat.ratePlans.find(
+            (p) => p.roomOptionId === r.roomOptionId && p.guestCount === 2 && p.active
+          );
+          return [r.roomOptionId, pair ? String(pair.totalPricePence / 100) : null];
+        })
+    )
+  );
   async function save() {
     setSaving(true);
     setError("");
@@ -184,10 +197,23 @@ export function RetreatTicketPrices({
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          rates: retreat.ratePlans.map((rate) => ({
-            id: rate.id,
-            pricePence: prices[rate.id]?.trim() ? Math.round(Number(prices[rate.id]) * 100) : null,
-          })),
+          pairPrices:
+            retreat.eventKind === "online_workshop"
+              ? Object.fromEntries(
+                  Object.entries(pairs).map(([id, value]) => [
+                    id,
+                    value === null ? null : Math.round(Number(value) * 100),
+                  ])
+                )
+              : undefined,
+          rates: retreat.ratePlans
+            .filter((rate) => retreat.eventKind !== "online_workshop" || rate.guestCount === 1)
+            .map((rate) => ({
+              id: rate.id,
+              pricePence: prices[rate.id]?.trim()
+                ? Math.round(Number(prices[rate.id]) * 100)
+                : null,
+            })),
         }),
       });
       const result = await response.json();
@@ -202,25 +228,57 @@ export function RetreatTicketPrices({
   return (
     <section className="rounded-xl border p-5">
       <h2 className="text-xl">Ticket prices</h2>
-      {retreat.ratePlans.map((rate) => (
-        <div className="my-4" key={rate.id}>
-          <Label htmlFor={`ticket-price-${rate.id}`}>
-            {rate.roomLabel} · {rate.guestCount} guest(s) · total (£)
-          </Label>
-          {retreat.status === "draft" ? (
-            <Input
-              id={`ticket-price-${rate.id}`}
-              type="number"
-              min="0"
-              step="0.01"
-              value={prices[rate.id]}
-              onChange={(event) => setPrices({ ...prices, [rate.id]: event.target.value })}
-            />
-          ) : (
-            <p>{money(rate.totalPricePence)}</p>
-          )}
-        </div>
-      ))}
+      {retreat.ratePlans
+        .filter((rate) => retreat.eventKind !== "online_workshop" || rate.guestCount === 1)
+        .map((rate) => (
+          <div className="my-4" key={rate.id}>
+            {retreat.eventKind === "online_workshop" && (
+              <fieldset disabled={retreat.status !== "draft"} className="mb-4 space-y-2">
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={pairs[rate.roomOptionId] != null}
+                    onChange={(e) =>
+                      setPairs({ ...pairs, [rate.roomOptionId]: e.target.checked ? "" : null })
+                    }
+                  />{" "}
+                  Sell tickets in pairs
+                </label>
+                {pairs[rate.roomOptionId] != null && (
+                  <label className="block">
+                    Pair total (£)
+                    <Input
+                      type="number"
+                      step="0.01"
+                      min="0.01"
+                      value={pairs[rate.roomOptionId] || ""}
+                      onChange={(e) => setPairs({ ...pairs, [rate.roomOptionId]: e.target.value })}
+                    />
+                    {pairSavings(
+                      Math.round(Number(prices[rate.id]) * 100),
+                      Math.round(Number(pairs[rate.roomOptionId]) * 100)
+                    )}
+                  </label>
+                )}
+              </fieldset>
+            )}
+            <Label htmlFor={`ticket-price-${rate.id}`}>
+              {rate.roomLabel} · {rate.guestCount} guest(s) · total (£)
+            </Label>
+            {retreat.status === "draft" ? (
+              <Input
+                id={`ticket-price-${rate.id}`}
+                type="number"
+                min="0"
+                step="0.01"
+                value={prices[rate.id]}
+                onChange={(event) => setPrices({ ...prices, [rate.id]: event.target.value })}
+              />
+            ) : (
+              <p>{money(rate.totalPricePence)}</p>
+            )}
+          </div>
+        ))}
       {retreat.status === "draft" ? (
         <>
           <p className="text-muted-foreground mb-3 text-sm">

@@ -53,6 +53,7 @@ export async function prepareUpcomingRetreatLiveRooms() {
 async function sendReminder(
   booking: {
     id: string;
+    attendees?: { firstName: string; email: string; userId: string | null }[];
     attendeeFirstName: string;
     attendeeEmail: string;
     attendeeUserId: string | null;
@@ -64,6 +65,18 @@ async function sendReminder(
   },
   timing: "24h" | "1h"
 ) {
+  for (const guest of booking.attendees || []) {
+    await sendReminder(
+      {
+        ...booking,
+        attendees: undefined,
+        attendeeEmail: guest.email,
+        attendeeUserId: guest.userId,
+        attendeeFirstName: guest.firstName,
+      },
+      timing
+    );
+  }
   const destination = `/dashboard/retreats/${booking.id}/${booking.attendeeUserId ? "live" : "setup"}`;
   const joinUrl = booking.attendeeUserId
     ? buildAbsoluteUrl(destination)
@@ -134,6 +147,10 @@ export async function processRetreatLiveReminders() {
       paymentStatus: { in: ["deposit_paid", "partially_paid", "paid_in_full"] },
     },
     include: {
+      attendees: {
+        where: { isPrimary: false, status: "claimed", userId: { not: null } },
+        select: { firstName: true, email: true, userId: true },
+      },
       retreatDate: {
         select: { retreatTitleSnapshot: true, startsAt: true, timezone: true },
       },

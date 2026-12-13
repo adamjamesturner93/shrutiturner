@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { db } from "@/lib/db";
+import { updateAdminRetreatTicketPrices } from "@/lib/retreats/service";
 import { createEventDraft } from "@/lib/retreats/creation-service";
 import {
   updateRetreatExperience,
@@ -79,6 +80,23 @@ describe("atomic event draft creation", () => {
     await expect(createEventDraft(actor, { ...input, capacity: 20 })).rejects.toThrow(
       "CREATION_REQUEST_CONFLICT"
     );
+  });
+  it("enables, reprices and disables pairs on one draft date", async () => {
+    const { id } = await createEventDraft(actor, payload());
+    const ticket = await db.retreatRoomOption.findFirstOrThrow({
+      where: { retreatDateId: id },
+      include: { ratePlans: true },
+    });
+    const rates = ticket.ratePlans.map((rate) => ({ id: rate.id, pricePence: 3500 }));
+    expect(ticket.ratePlans.map((rate) => rate.guestCount)).toEqual([1]);
+    for (const price of [5000, 4800, null]) {
+      await updateAdminRetreatTicketPrices(id, rates, { [ticket.id]: price });
+      const pair = await db.retreatRatePlan.findUniqueOrThrow({
+        where: { roomOptionId_guestCount: { roomOptionId: ticket.id, guestCount: 2 } },
+      });
+      expect(pair.active).toBe(price !== null);
+      if (price !== null) expect(pair.totalPricePence).toBe(price);
+    }
   });
   it("a date validation failure rolls back the new page", async () => {
     const input = { ...payload(), endsAt: "2027-04-05T08:00:00.000Z" };

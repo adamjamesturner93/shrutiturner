@@ -68,10 +68,13 @@ describe("daily room creation", () => {
       "retreat_123",
       new Date("2026-08-10T10:00:00.000Z"),
       new Date("2026-08-10T12:00:00.000Z"),
-      { maxParticipants: 34 }
+      { maxParticipants: 34, expiresAt: new Date("2026-08-10T13:00:00.000Z") }
     );
     const [, requestInit] = fetchMock.mock.calls[0] as [string, { body?: string }];
-    expect(JSON.parse(requestInit.body || "{}").properties.max_participants).toBe(34);
+    expect(JSON.parse(requestInit.body || "{}").properties).toMatchObject({
+      max_participants: 34,
+      exp: Date.parse("2026-08-10T13:00:00Z") / 1000,
+    });
     expect(fetchMock.mock.calls[1][0]).toBe("https://daily.example/v1/rooms/class-retreat_123");
     expect(result.roomName).toBe("class-retreat_123");
   });

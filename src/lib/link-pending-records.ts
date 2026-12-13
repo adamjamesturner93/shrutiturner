@@ -64,6 +64,10 @@ export async function linkPendingRecordsForUser(userId: string, emailInput: stri
         email: { equals: email, mode: "insensitive" },
         userId: null,
         status: "pending_claim",
+        OR: [
+          { isPrimary: true },
+          { booking: { retreatDate: { eventKind: { not: "online_workshop" } } } },
+        ],
       },
       data: { userId, status: "claimed", claimedAt: new Date(), claimToken: null },
     });

@@ -1,4 +1,5 @@
 import "server-only";
+import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { getWorkshopSetupState } from "@/lib/retreats/workshop-setup";
 import { isConfirmedRetreatBooking } from "@/lib/retreats/operations";
@@ -99,25 +100,41 @@ export async function saveOwnRetreatRegistration(
       input.confirmed !== true)
   )
     throw new Error("INVALID_REGISTRATION");
-  const saved = await db.retreatAttendee.updateMany({
-    where: {
-      id: attendee.id,
-      status: { not: "cancelled" },
-      OR: [{ userId }, { userId: null, email: { equals: attendee.email, mode: "insensitive" } }],
-      booking: {
-        bookingStatus: { in: ["deposit_paid", "balance_due", "paid_in_full"] },
-        retreatDate: { status: { not: "cancelled" } },
+  const save = async (client: Pick<Prisma.TransactionClient, "retreatAttendee">) => {
+    const saved = await client.retreatAttendee.updateMany({
+      where: {
+        id: attendee.id,
+        status: { not: "cancelled" },
+        OR: [{ userId }, { userId: null, email: { equals: attendee.email, mode: "insensitive" } }],
+        booking: {
+          bookingStatus: { in: ["deposit_paid", "balance_due", "paid_in_full"] },
+          retreatDate: { status: { not: "cancelled" } },
+        },
       },
-    },
-    data: {
-      userId,
-      status: "claimed",
-      claimedAt: attendee.claimedAt || new Date(),
-      claimToken: null,
-      ...(residential ? { ...practical, practicalConfirmedAt: new Date() } : {}),
-    },
-  });
-  if (!saved.count) throw new Error("NOT_FOUND");
+      data: {
+        userId,
+        status: "claimed",
+        claimedAt: attendee.claimedAt || new Date(),
+        claimToken: null,
+        ...(residential ? { ...practical, practicalConfirmedAt: new Date() } : {}),
+      },
+    });
+    if (!saved.count) throw new Error("NOT_FOUND");
+  };
+  if (!attendee.isPrimary && attendee.booking.retreatDate.eventKind === "online_workshop") {
+    const { ensureRetreatOnlineAccessEntitlement } = await import("@/lib/retreats/service");
+    await db.$transaction(async (tx) => {
+      await save(tx);
+      await ensureRetreatOnlineAccessEntitlement(
+        attendee.bookingId,
+        {
+          userId,
+          email: attendee.email,
+        },
+        tx
+      );
+    });
+  } else await save(db);
   return getOwnRetreatRegistration(userId, attendeeId);
 }
 
@@ -156,16 +173,23 @@ export async function sendRetreatRegistrationInvitation(
   if (!claimed.count) return { skipped: true };
   const path = `/dashboard/retreats/registration/${attendee.id}`;
   const url = buildAbsoluteUrl(`/login?redirect=${encodeURIComponent(path)}`);
+  const forwardToBuyer =
+    !attendee.isPrimary &&
+    !attendee.claimedAt &&
+    attendee.booking.retreatDate.eventKind === "online_workshop" &&
+    (attendee.booking.paymentPlanSnapshotJson as { invitationDelivery?: string } | null)
+      ?.invitationDelivery === "buyer";
   try {
     await sendPostmarkReactEmail({
-      to: attendee.email,
-      subject: `Complete your registration: ${attendee.booking.retreatDate.retreatTitleSnapshot}`,
+      to: forwardToBuyer ? attendee.booking.purchaserEmail : attendee.email,
+      subject: `${forwardToBuyer ? "Your invitation to forward" : "Complete your registration"}: ${attendee.booking.retreatDate.retreatTitleSnapshot}`,
       react: RetreatRegistrationEmail({
+        forwardTo: forwardToBuyer ? attendee.email : undefined,
         name: attendee.firstName || "there",
         title: attendee.booking.retreatDate.retreatTitleSnapshot,
         url,
       }),
-      textBody: `Complete your own registration for ${attendee.booking.retreatDate.retreatTitleSnapshot}: ${url}`,
+      textBody: `${forwardToBuyer ? "Forward this invitation to " + attendee.email + ". " : ""}Complete your own registration for ${attendee.booking.retreatDate.retreatTitleSnapshot}: ${url}`,
       tag: "retreat-registration",
       templateKey: "retreat-registration",
       metadata: {

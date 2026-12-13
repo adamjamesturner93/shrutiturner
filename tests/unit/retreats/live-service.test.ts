@@ -302,11 +302,25 @@ describe("participant landing expiry", () => {
       const row = booking();
       findBookingMock.mockResolvedValue({
         ...row,
-        retreatDate: { ...row.retreatDate, liveRoomState: roomState, endsAt: new Date() },
+        retreatDate: {
+          ...row.retreatDate,
+          liveRoomState: roomState,
+          endsAt: new Date(Date.now() - 3600000),
+        },
       });
       expect((await service.getRetreatLiveLandingState("booking_1", "user_1")).state).toBe("ended");
     }
   );
+  it("keeps a running retreat open at the scheduled finish with an hour to rejoin", async () => {
+    const row = booking("started");
+    row.retreatDate.endsAt = new Date();
+    row.onlineAccessEntitlements[0].liveAccessEndsAt = new Date(Date.now() + 7200000);
+    findBookingMock.mockResolvedValue(row);
+    expect(await service.getRetreatLiveLandingState("booking_1", "user_1")).toMatchObject({
+      state: "live",
+      joinClosesAt: new Date(Date.now() + 3600000).toISOString(),
+    });
+  });
   it("shows ended when entitlement expires before the scheduled finish", async () => {
     const row = booking();
     row.onlineAccessEntitlements[0].liveAccessEndsAt = new Date();
@@ -315,7 +329,7 @@ describe("participant landing expiry", () => {
   });
   it("offers only an entitled published replay after expiry", async () => {
     const row = booking();
-    row.retreatDate.endsAt = new Date();
+    row.retreatDate.endsAt = new Date(Date.now() - 3600000);
     findBookingMock.mockResolvedValue(row);
     findReplayMock.mockResolvedValue({ id: "replay-1" });
     expect((await service.getRetreatLiveLandingState("booking_1", "user_1")).state).toBe(
@@ -332,7 +346,7 @@ describe("participant landing expiry", () => {
   it("keeps the lobby available immediately before expiry", async () => {
     const row = booking();
     row.retreatDate.liveRoomState = "prepared";
-    row.retreatDate.endsAt = new Date(Date.now() + 1);
+    row.retreatDate.endsAt = new Date(Date.now() - 3600000 + 1);
     findBookingMock.mockResolvedValue(row);
     expect((await service.getRetreatLiveLandingState("booking_1", "user_1")).state).toBe(
       "pre_join"

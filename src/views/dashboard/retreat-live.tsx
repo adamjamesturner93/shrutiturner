@@ -1,5 +1,6 @@
 "use client";
 
+import { retreatRoomExpiresAt } from "@/lib/retreats/live-window";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -145,7 +146,11 @@ export function DashboardRetreatLive({
   const [initialMuted, setInitialMuted] = useState(initialData.defaultMicMuted);
   const [initialCameraOn, setInitialCameraOn] = useState(!initialData.defaultCameraOff);
 
-  const deadline = new Date(initialData.joinClosesAt || initialData.endsAt).getTime();
+  const deadline = (
+    initialData.joinClosesAt
+      ? new Date(initialData.joinClosesAt)
+      : retreatRoomExpiresAt(new Date(initialData.endsAt))
+  ).getTime();
   const [expired, setExpired] = useState(() => Date.now() >= deadline);
   useEffect(() => {
     const update = () => setExpired(Date.now() >= deadline);

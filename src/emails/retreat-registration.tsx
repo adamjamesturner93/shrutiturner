@@ -6,16 +6,24 @@ export default function RetreatRegistrationEmail({
   name,
   title,
   url,
+  forwardTo,
 }: {
   name: string;
   title: string;
   url: string;
+  forwardTo?: string;
 }) {
   return (
     <EmailLayout preview={`Your place at ${title} — get ready in My Studio`}>
       <Heading as="h1" style={{ ...headingStyle, fontSize: "28px", marginBottom: "24px" }}>
         Your place at {title}
       </Heading>
+      {forwardTo && (
+        <Text style={bodyTextStyle}>
+          Forward this invitation to {forwardTo}. They can claim their ticket by signing in with
+          that email address.
+        </Text>
+      )}
       <Text style={bodyTextStyle}>Hi {name},</Text>
       <Text style={bodyTextStyle}>
         Your place is reserved. Next, sign in or create your account to get ready in My Studio.

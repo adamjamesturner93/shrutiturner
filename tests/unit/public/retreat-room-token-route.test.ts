@@ -128,6 +128,7 @@ describe("POST /api/retreats/bookings/[id]/room-token", () => {
       userId: "user_123",
       userName: "Retreat Guest",
       isOwner: false,
+      ejectAtExpiry: true,
       expiresAt: new Date("2026-11-15T16:00:00.000Z"),
       permissions: {
         hasPresence: true,

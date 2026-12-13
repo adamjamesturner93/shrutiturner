@@ -1,3 +1,4 @@
+import { retreatRoomExpiresAt } from "@/lib/retreats/live-window";
 import { checkoutReference } from "@/lib/analytics/purchase";
 import { getWorkshopPayment } from "./workshop-payment";
 import { workshopStripeProduct } from "./workshop-discounts";
@@ -155,10 +156,13 @@ function createBalanceToken() {
 }
 
 const RETREAT_LIVE_JOIN_LEAD_MS = 30 * 60 * 1000;
-const RETREAT_LIVE_JOIN_GRACE_MS = 2 * 60 * 60 * 1000;
 
-export async function ensureRetreatOnlineAccessEntitlement(bookingId: string) {
-  const booking = await db.retreatBooking.findUnique({
+export async function ensureRetreatOnlineAccessEntitlement(
+  bookingId: string,
+  claimedGuest?: { userId: string; email: string },
+  transaction?: Prisma.TransactionClient
+) {
+  const booking = await (transaction ?? db).retreatBooking.findUnique({
     where: { id: bookingId },
     include: {
       retreatDate: true,
@@ -169,49 +173,88 @@ export async function ensureRetreatOnlineAccessEntitlement(bookingId: string) {
     },
   });
   if (!booking || booking.retreatDate.retreatType !== "online") return null;
-  if (!booking.attendeeUserId && !booking.purchaserUserId) return null;
+  if (!claimedGuest && !booking.attendeeUserId && !booking.purchaserUserId) return null;
 
-  const userId = booking.attendeeUserId || booking.purchaserUserId;
+  const userId = claimedGuest?.userId || booking.attendeeUserId || booking.purchaserUserId;
+  const email = claimedGuest?.email || booking.attendeeEmail;
   const accessType = booking.retreatDate.replayAccessDurationDays
     ? RetreatOnlineAccessType.live_and_replay
     : RetreatOnlineAccessType.live_only;
   const liveAccessStartsAt = new Date(
     booking.retreatDate.startsAt.getTime() - RETREAT_LIVE_JOIN_LEAD_MS
   );
-  const liveAccessEndsAt = new Date(
-    booking.retreatDate.endsAt.getTime() + RETREAT_LIVE_JOIN_GRACE_MS
-  );
-  const existing = await db.retreatOnlineAccessEntitlement.findFirst({
-    where: { bookingId: booking.id, attendeeEmail: booking.attendeeEmail },
-    orderBy: { createdAt: "asc" },
-  });
+  const liveAccessEndsAt = retreatRoomExpiresAt(booking.retreatDate.endsAt);
+  const grant = async (tx: Prisma.TransactionClient) => {
+    await lockRetreatResource(tx, `online-access:${booking.id}:${email}`);
+    const existing = await tx.retreatOnlineAccessEntitlement.findFirst({
+      where: { bookingId: booking.id, attendeeEmail: email },
+      orderBy: { createdAt: "asc" },
+    });
 
-  if (existing) {
-    return db.retreatOnlineAccessEntitlement.update({
-      where: { id: existing.id },
+    const replay =
+      claimedGuest &&
+      booking.retreatDate.replayAvailable &&
+      booking.retreatDate.replayAccessDurationDays
+        ? await tx.replayAsset.findFirst({
+            where: {
+              retreatDateId: booking.retreatDateId,
+              resourceType: "retreat_date",
+              status: "ready",
+              deletedAt: null,
+              deleteAfterAt: { gt: new Date() },
+            },
+            orderBy: { createdAt: "desc" },
+          })
+        : null;
+    const replayWindow = replay?.deleteAfterAt
+      ? {
+          replayAvailableAt: new Date(),
+          replayExpiresAt: replay.deleteAfterAt,
+          replayAccessEnabled: true,
+        }
+      : {};
+    if (replay?.deleteAfterAt && claimedGuest) {
+      const key = {
+        replayAssetId: replay.id,
+        userId: claimedGuest.userId,
+        accessType: "participant" as const,
+      };
+      await tx.replayEntitlement.upsert({
+        where: { replayAssetId_userId_accessType: key },
+        create: { ...key, startsAt: new Date(), endsAt: replay.deleteAfterAt },
+        update: {},
+      });
+    }
+    if (existing) {
+      return tx.retreatOnlineAccessEntitlement.update({
+        where: { id: existing.id },
+        data: {
+          userId,
+          accessType,
+          liveAccessEnabled: true,
+          ...replayWindow,
+          liveAccessStartsAt,
+          liveAccessEndsAt,
+        },
+      });
+    }
+
+    return tx.retreatOnlineAccessEntitlement.create({
       data: {
+        bookingId: booking.id,
+        retreatDateId: booking.retreatDateId,
         userId,
+        attendeeEmail: email,
         accessType,
         liveAccessEnabled: true,
+        replayAccessEnabled: false,
+        ...replayWindow,
         liveAccessStartsAt,
         liveAccessEndsAt,
       },
     });
-  }
-
-  return db.retreatOnlineAccessEntitlement.create({
-    data: {
-      bookingId: booking.id,
-      retreatDateId: booking.retreatDateId,
-      userId,
-      attendeeEmail: booking.attendeeEmail,
-      accessType,
-      liveAccessEnabled: true,
-      replayAccessEnabled: false,
-      liveAccessStartsAt,
-      liveAccessEndsAt,
-    },
-  });
+  };
+  return transaction ? grant(transaction) : db.$transaction(grant);
 }
 
 function getDepositAmountPence(totalPricePence: number) {
@@ -1643,7 +1686,20 @@ export async function createRetreatCheckout(input: {
   }
 
   const selectedGuestCount = Math.max(Math.trunc(input.guestCount || roomOption.guestsIncluded), 1);
-  if (!eventCapabilities.allowsMultipleGuests && selectedGuestCount !== 1) {
+  const onlinePair =
+    retreatDate.eventKind === "online_workshop" &&
+    selectedGuestCount === 2 &&
+    input.purchaseMode === "self";
+  if (
+    onlinePair &&
+    (!input.guestTwoFirstName?.trim() ||
+      !input.guestTwoLastName?.trim() ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.guestTwoEmail?.trim() || "") ||
+      normalizeEmail(input.attendeeEmail || input.purchaserEmail) !==
+        normalizeEmail(input.purchaserEmail))
+  )
+    throw new Error("ATTENDEE_REQUIRED");
+  if (!eventCapabilities.allowsMultipleGuests && !onlinePair && selectedGuestCount !== 1) {
     throw new Error("RETREAT_GUEST_COUNT_INVALID");
   }
   const bedPreference = validateBedPreference(
@@ -1706,7 +1762,7 @@ export async function createRetreatCheckout(input: {
   const quote = quoteRetreatAccommodation({
     bookingUnit: roomOption.bookingUnit,
     quantity: 1,
-    inventoryUnitsPerBooking: roomOption.inventoryUnitsPerBooking,
+    inventoryUnitsPerBooking: onlinePair ? 2 : roomOption.inventoryUnitsPerBooking,
     guestCount: selectedGuestCount,
     allowedGuestCounts,
     guestCountPerUnit: roomOption.guestCountPerUnit,
@@ -1959,7 +2015,7 @@ export async function createRetreatCheckout(input: {
       retreatDate.capacity
     );
     await assertRetreatSelectionUnchanged(tx, retreatDate, roomOption);
-    await assertRoomInventoryAvailableForUpdate(tx, roomOption.id, quote.quantity);
+    await assertRoomInventoryAvailableForUpdate(tx, roomOption.id, onlinePair ? 2 : quote.quantity);
     for (const selection of selectedAddons) {
       await assertAddonInventoryAvailableForUpdate(
         tx,
@@ -2032,7 +2088,9 @@ export async function createRetreatCheckout(input: {
         paymentStatus: "unpaid",
         balancePaymentUrlToken: balanceAmountPence > 0 ? createBalanceToken() : null,
         balanceDueAt: retreatDate.balanceDueAt,
-        paymentPlanSnapshotJson: toPrismaJson(paymentPlan),
+        paymentPlanSnapshotJson: toPrismaJson(
+          onlinePair ? { ...paymentPlan, invitationDelivery: input.deliveryTarget } : paymentPlan
+        ),
         refundPolicySnapshotJson: toPrismaJson(refundPolicySnapshot),
         instalments: {
           create: instalmentDrafts.map((instalment) => ({
@@ -3814,7 +3872,8 @@ export async function getRetreatLiveRoomAccess(bookingId: string, userId: string
   if (entitlement.liveAccessStartsAt && now < entitlement.liveAccessStartsAt) {
     throw new Error("EARLY_JOIN_WINDOW");
   }
-  if (entitlement.liveAccessEndsAt && now > entitlement.liveAccessEndsAt) {
+  const expiresAt = retreatRoomExpiresAt(booking.retreatDate.endsAt, entitlement.liveAccessEndsAt);
+  if (now >= expiresAt) {
     throw new Error("ROOM_CLOSED");
   }
 
@@ -3835,7 +3894,7 @@ export async function getRetreatLiveRoomAccess(bookingId: string, userId: string
       user?.name ||
       user?.email ||
       booking.attendeeEmail,
-    expiresAt: entitlement.liveAccessEndsAt || retreatDate.endsAt,
+    expiresAt,
     chatEnabled: retreatDate.chatEnabled,
     defaultMicMuted: retreatDate.participantMicDefaultMuted,
     defaultCameraOff: retreatDate.participantCameraDefaultOff,
@@ -4564,7 +4623,7 @@ export async function createAdminRetreatDate(
             guestCountPerUnit: option.guestCountPerUnit,
             physicalRoomCount: option.physicalRoomCount,
             bedsPerPhysicalRoom: option.bedsPerPhysicalRoom,
-            allowedGuestCountsJson: option.allowedGuestCountsJson ?? undefined,
+            allowedGuestCountsJson: isOnline ? [1] : (option.allowedGuestCountsJson ?? undefined),
             capacity: optionCapacity,
             availableSpots: optionCapacity,
             pricePence: option.pricePence,
@@ -4579,6 +4638,7 @@ export async function createAdminRetreatDate(
         roomOptionIds.set(option.id, createdOption.id);
 
         for (const ratePlan of option.ratePlans) {
+          if (isOnline && ratePlan.guestCount === 2) continue;
           const sourceEarlyBirdSaving =
             ratePlan.earlyBirdPricePence === null
               ? null
@@ -4842,7 +4902,8 @@ async function validateRetreatDateForPublishing(
 
 export async function updateAdminRetreatTicketPrices(
   retreatDateId: string,
-  rates: Array<{ id: string; pricePence: number }>
+  rates: Array<{ id: string; pricePence: number }>,
+  pairPrices?: Record<string, number | null>
 ) {
   await db.$transaction(async (tx) => {
     await lockRetreatResource(tx, `retreat-configuration:${retreatDateId}`);
@@ -4856,7 +4917,9 @@ export async function updateAdminRetreatTicketPrices(
       getRetreatEventCapabilities(date.eventKind, date.retreatType).admission !== "ticket"
     )
       throw new Error("RETREAT_PRICING_LOCKED");
-    const existing = date.roomOptions.flatMap((option) => option.ratePlans);
+    const existing = date.roomOptions
+      .flatMap((option) => option.ratePlans)
+      .filter((rate) => !pairPrices || rate.guestCount === 1);
     if (date.roomOptions.some((option) => !option.ratePlans.length))
       throw new Error("INVALID_PRICE");
     if (
@@ -4882,6 +4945,40 @@ export async function updateAdminRetreatTicketPrices(
             : {}),
         },
       });
+    }
+    if (pairPrices) {
+      if (date.eventKind !== "online_workshop") throw new Error("INVALID_PRICE");
+      for (const [roomOptionId, amount] of Object.entries(pairPrices)) {
+        const option = date.roomOptions.find((item) => item.id === roomOptionId);
+        if (!option || (amount !== null && (!Number.isSafeInteger(amount) || amount <= 0)))
+          throw new Error("INVALID_PRICE");
+        if (amount === null) {
+          await tx.retreatRatePlan.updateMany({
+            where: { roomOptionId, guestCount: 2 },
+            data: { active: false },
+          });
+        } else {
+          await tx.retreatRatePlan.upsert({
+            where: { roomOptionId_guestCount: { roomOptionId, guestCount: 2 } },
+            create: {
+              roomOptionId,
+              guestCount: 2,
+              totalPricePence: amount,
+              currency: date.currency,
+            },
+            update: {
+              active: true,
+              totalPricePence: amount,
+              earlyBirdPricePence: null,
+              earlyBirdEndsAt: null,
+            },
+          });
+        }
+        await tx.retreatRoomOption.update({
+          where: { id: roomOptionId },
+          data: { allowedGuestCountsJson: amount === null ? [1] : [1, 2] },
+        });
+      }
     }
     const minimum = Math.min(...rates.map((rate) => rate.pricePence));
     for (const option of date.roomOptions)
@@ -5106,7 +5203,10 @@ export async function setUpRetreatOnlineRoom(retreatDateId: string) {
       `retreat-${retreatDate.id}`,
       retreatDate.startsAt,
       retreatDate.endsAt,
-      { maxParticipants: retreatDate.capacity + 4 }
+      {
+        maxParticipants: retreatDate.capacity + 4,
+        expiresAt: retreatRoomExpiresAt(retreatDate.endsAt),
+      }
     );
     const updated = await db.retreatDate.update({
       where: { id: retreatDate.id },

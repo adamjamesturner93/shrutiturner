@@ -2,8 +2,7 @@ const DEFAULT_DAILY_BASE = "https://api.daily.co/v1";
 const PRE_JOIN_WINDOW_SECONDS = 24 * 60 * 60;
 
 export type DailyMediaPermission =
-  | boolean
-  | Array<"video" | "audio" | "screenVideo" | "screenAudio">;
+  boolean | Array<"video" | "audio" | "screenVideo" | "screenAudio">;
 export type DailyAdminPermission = boolean | Array<"participants" | "streaming" | "transcription">;
 
 export type DailyReceiveMediaPermission =
@@ -65,12 +64,14 @@ export async function createSessionRoom(
   sessionId: string,
   startsAtUtc: Date,
   endsAtUtc: Date,
-  options?: { maxParticipants?: number; recording?: boolean }
+  options?: { maxParticipants?: number; recording?: boolean; expiresAt?: Date }
 ) {
   const { baseUrl } = getDailyConfig();
 
   const roomName = `class-${sessionId}`;
-  const exp = Math.floor(endsAtUtc.getTime() / 1000) + 2 * 60 * 60;
+  const exp = Math.floor(
+    (options?.expiresAt?.getTime() ?? endsAtUtc.getTime() + 2 * 60 * 60 * 1000) / 1000
+  );
   const nbf = Math.floor(startsAtUtc.getTime() / 1000) - PRE_JOIN_WINDOW_SECONDS;
 
   const response = await fetch(`${baseUrl}/rooms`, {
@@ -149,6 +150,7 @@ export async function createMeetingToken(params: {
   userName: string;
   isOwner: boolean;
   expiresAt?: Date;
+  ejectAtExpiry?: boolean;
   permissions?: DailyParticipantPermissions;
 }) {
   const { baseUrl } = getDailyConfig();
@@ -164,6 +166,7 @@ export async function createMeetingToken(params: {
         user_name: params.userName,
         user_id: params.userId,
         exp,
+        ...(params.ejectAtExpiry ? { eject_at_token_exp: true } : {}),
         permissions: params.permissions,
       },
     }),

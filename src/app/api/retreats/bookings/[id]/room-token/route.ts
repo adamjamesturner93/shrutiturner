@@ -21,6 +21,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
       userName: access.userName,
       isOwner: false,
       expiresAt: access.expiresAt,
+      ejectAtExpiry: true,
       permissions: buildRetreatParticipantPermissions({
         mode: access.displayMode,
         focusedPresenterUserId: access.focusedPresenterUserId,

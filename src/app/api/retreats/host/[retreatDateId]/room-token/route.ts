@@ -20,6 +20,7 @@ export async function POST(
       userName: access.userName,
       isOwner: true,
       expiresAt: access.expiresAt,
+      ejectAtExpiry: true,
       permissions: { hasPresence: true, canSend: true, canReceive: { base: true }, canAdmin: true },
     });
     return NextResponse.json({
@@ -47,6 +48,8 @@ export async function POST(
     if (code === "UNAUTHORIZED")
       return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
     if (code === "FORBIDDEN") return NextResponse.json({ message: "Forbidden" }, { status: 403 });
+    if (code === "ROOM_CLOSED")
+      return NextResponse.json({ message: "The live access window has ended." }, { status: 403 });
     if (code === "NOT_FOUND")
       return NextResponse.json({ message: "Retreat not found" }, { status: 404 });
     console.error("POST retreat host room-token failed", error);
