@@ -1112,7 +1112,7 @@ export function RetreatCheckoutPage({
                                         {isOnlineExperience ? (
                                           <>
                                             <MonitorPlay className="h-4 w-4" />
-                                            Live and replay access
+                                            Live access
                                           </>
                                         ) : requiresAccommodation ? (
                                           <>

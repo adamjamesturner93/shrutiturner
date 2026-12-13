@@ -4743,8 +4743,8 @@ export async function createAdminRetreatDate(
         externalRoomOptionId: optionId,
         label: optionLabel,
         description: isOnline
-          ? "Live online workshop access with replay access when a replay is published."
-          : "Admission for one person.",
+          ? "Live online workshop access."
+          : "Admission for selected number of people.",
         roomType: isOnline ? "virtual" : "ticket",
         bookingUnit,
         inventoryUnitsPerBooking: 1,
