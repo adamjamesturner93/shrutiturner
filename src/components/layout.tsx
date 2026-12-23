@@ -1,5 +1,6 @@
 "use client";
 
+import { dismissNewsletterPopup, newsletterPopupSuppressed } from "@/lib/newsletter-signup";
 import { Header } from "./header";
 import { Footer } from "./footer";
 import { ScrollToTop } from "./scroll-to-top";
@@ -15,6 +16,8 @@ interface LayoutProps {
 }
 
 const NO_POPUP_PATHS = [
+  "/coaching/enquire",
+  "/coaching/apply",
   "/programmes",
   "/retreats",
   "/blog",
@@ -43,44 +46,48 @@ function NewsletterPopupController({
       return;
     }
 
-    // Only show once per session
-    if (sessionStorage.getItem("newsletter_shown")) return;
-
-    let scrollThreshold = 0;
-    let resizeObserver: ResizeObserver | null = null;
-
-    const updateScrollThreshold = () => {
-      const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-      scrollThreshold = maxScroll > 0 ? maxScroll * 0.5 : Infinity;
-    };
-
-    const handleScroll = () => {
-      if (window.scrollY >= scrollThreshold) {
-        setShowPopup(true);
-        sessionStorage.setItem("newsletter_shown", "true");
-        window.removeEventListener("scroll", handleScroll);
-        window.removeEventListener("resize", updateScrollThreshold);
-        resizeObserver?.disconnect();
-      }
-    };
-
-    updateScrollThreshold();
-    window.addEventListener("scroll", handleScroll, { passive: true });
-    window.addEventListener("resize", updateScrollThreshold, { passive: true });
-
-    if (typeof ResizeObserver !== "undefined") {
-      resizeObserver = new ResizeObserver(updateScrollThreshold);
-      resizeObserver.observe(document.body);
+    if (newsletterPopupSuppressed()) return;
+    let shown = false;
+    function openPopup() {
+      if (
+        shown ||
+        newsletterPopupSuppressed() ||
+        document.querySelector('[data-cookie-consent-banner], [role="dialog"]')
+      )
+        return;
+      shown = true;
+      dismissNewsletterPopup();
+      setShowPopup(true);
     }
-
-    return () => {
-      window.removeEventListener("scroll", handleScroll);
-      window.removeEventListener("resize", updateScrollThreshold);
-      resizeObserver?.disconnect();
+    function handleScroll() {
+      const distance = document.documentElement.scrollHeight - window.innerHeight;
+      if (distance > 0 && window.scrollY >= distance * 0.45) openPopup();
+    }
+    const timer = window.setTimeout(openPopup, 30000);
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    const afterConsent = () => {
+      window.clearTimeout(retryTimer);
+      retryTimer = window.setTimeout(openPopup, 30000);
     };
-  }, [canShowPopup]);
+    let retryTimer = 0;
+    window.addEventListener("analytics-consent", afterConsent);
+    return () => {
+      window.clearTimeout(timer);
+      window.clearTimeout(retryTimer);
+      window.removeEventListener("scroll", handleScroll);
+      window.removeEventListener("analytics-consent", afterConsent);
+    };
+  }, [canShowPopup, pathname]);
 
-  return <NewsletterPopup isOpen={canShowPopup && showPopup} onClose={() => setShowPopup(false)} />;
+  return (
+    <NewsletterPopup
+      isOpen={canShowPopup && showPopup}
+      onClose={() => {
+        dismissNewsletterPopup();
+        setShowPopup(false);
+      }}
+    />
+  );
 }
 
 export function Layout({

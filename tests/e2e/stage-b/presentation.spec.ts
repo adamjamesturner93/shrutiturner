@@ -180,12 +180,12 @@ test("newsletter popup traps focus, supports Escape and retains approved wording
   await page.getByRole("button", { name: "Reject analytics", exact: true }).click();
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
   const dialog = page.getByRole("dialog");
-  await expect(dialog.getByRole("heading")).toHaveText(
-    "Movement, strength and wellbeing for real life."
-  );
+  await expect(dialog.getByRole("heading")).toHaveText("What if your body has other plans?");
   await expect(
     dialog.getByRole("button", { name: "Join my newsletter", exact: true })
   ).toBeVisible();
+  await expect(dialog.getByLabel("First name (optional)")).not.toHaveAttribute("required");
+  await expect(dialog.getByPlaceholder("you@example.com")).toBeVisible();
   await page.keyboard.press("Tab");
   expect(await dialog.evaluate((element) => element.contains(document.activeElement))).toBe(true);
   expect(

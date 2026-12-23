@@ -1,6 +1,10 @@
-import { NEWSLETTER_PENDING } from "@/lib/newsletter/lead-magnet";
+import {
+  NEWSLETTER_PENDING,
+  POPUP_CONSENT,
+  welcomeGiftDisplayTitle,
+} from "@/lib/newsletter/lead-magnet";
 import { useState } from "react";
-import { Check } from "lucide-react";
+import { Check, Gift } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "./ui/dialog";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
@@ -74,28 +78,35 @@ export function NewsletterPopup({ isOpen, onClose }: NewsletterPopupProps) {
         if (!open) closePopup();
       }}
     >
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto p-8 sm:max-w-md [&>button]:flex [&>button]:h-11 [&>button]:w-11 [&>button]:items-center [&>button]:justify-center">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto p-8 sm:max-w-md [&>button]:flex [&>button]:h-11 [&>button]:w-11 [&>button]:cursor-pointer [&>button]:items-center [&>button]:justify-center">
         {!submitted ? (
           <>
             <div className="mb-6">
               <DialogTitle className="mb-2 pr-8 text-2xl">
-                {signupCopy.popupTitle || "Get Evidence-Based Insights"}
+                What if your body has other plans?
               </DialogTitle>
               <DialogDescription className="text-muted-foreground">
-                {signupCopy.popupDescription}
+                Join me for honest reflections, accessible science and practical ideas to help you
+                build strength and confidence, even when what you can do changes from day to day.
               </DialogDescription>
             </div>
 
+            <div className="bg-secondary/20 flex items-center gap-3 rounded-xl p-4">
+              <Gift aria-hidden="true" className="h-5 w-5 shrink-0" />
+              <div>
+                <p className="text-sm">Your welcome gift</p>
+                <p className="font-medium">{welcomeGiftDisplayTitle(signupCopy.leadMagnetTitle)}</p>
+              </div>
+            </div>
             <form onSubmit={handleSubmit} className="space-y-4">
               <div className="space-y-2">
-                <Label htmlFor="newsletter-name">First Name</Label>
+                <Label htmlFor="newsletter-name">First name (optional)</Label>
                 <Input
                   id="newsletter-name"
                   type="text"
                   value={firstName}
                   onChange={(e) => setFirstName(e.target.value)}
-                  placeholder="Your first name"
-                  required
+                  autoComplete="given-name"
                 />
               </div>
 
@@ -106,20 +117,11 @@ export function NewsletterPopup({ isOpen, onClose }: NewsletterPopupProps) {
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder={signupCopy.formPlaceholder}
+                  autoComplete="email"
+                  placeholder="you@example.com"
                   required
                 />
               </div>
-
-              <Button
-                type="submit"
-                size="lg"
-                className="w-full"
-                disabled={isSubmitting || !turnstileToken || !consent}
-              >
-                {isSubmitting ? "Subscribing..." : signupCopy.buttonLabel}
-              </Button>
-              <TurnstileWidget onTokenChange={setTurnstileToken} />
 
               <label className="bg-secondary/20 flex cursor-pointer items-start gap-3 rounded-lg p-4 text-sm">
                 <input
@@ -129,11 +131,20 @@ export function NewsletterPopup({ isOpen, onClose }: NewsletterPopupProps) {
                   className="accent-brand-accent mt-0.5 h-4 w-4"
                   required
                 />
-                <span className="text-muted-foreground">
-                  I want newsletter and update emails. I can unsubscribe anytime.
-                </span>
+                <span className="text-muted-foreground">{POPUP_CONSENT}</span>
               </label>
-              <p className="text-muted-foreground text-center text-xs">{signupCopy.consentText}</p>
+              <TurnstileWidget onTokenChange={setTurnstileToken} />
+              <Button
+                type="submit"
+                size="lg"
+                className="w-full"
+                disabled={isSubmitting || !turnstileToken || !consent}
+              >
+                {isSubmitting ? "Subscribing..." : signupCopy.buttonLabel}
+              </Button>
+              <p className="text-muted-foreground text-center text-xs">
+                No spam. Unsubscribe anytime.
+              </p>
               {error ? <p className="text-center text-xs text-red-600">{error}</p> : null}
             </form>
           </>

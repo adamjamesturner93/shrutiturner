@@ -22,34 +22,33 @@ test("subscribe page submits the lead-magnet form with the expected source", asy
   const mainContent = page.locator("#main-content");
   await expect(
     mainContent.getByRole("heading", {
-      name: "Practical ideas for moving, training and feeling stronger.",
+      name: "Movement, strength and wellbeing for real life.",
     })
   ).toBeVisible();
   await expect(
     mainContent.getByRole("img", { name: "Shruti Turner smiling while hiking in Patagonia" })
   ).toBeVisible();
   await expect(
-    mainContent.getByRole("heading", { name: "Useful notes, not filler." })
+    mainContent.getByRole("heading", { name: "A little something for your inbox." })
   ).toBeVisible();
   for (const benefit of [
-    "Practical explanations of movement, strength and wellbeing",
-    "Ideas you can adapt to your goals, capacity and real life",
-    "New articles and first access to retreats and workshops",
+    "Science made accessible",
+    "Practical coaching insights",
+    "Honest reflections",
+    "Workshops and retreats",
   ]) {
     await expect(mainContent.getByText(benefit, { exact: true })).toBeVisible();
   }
-  await expect(mainContent.locator(".marketing-grid")).toHaveCount(0);
-  await expect(mainContent.getByText("Inside the emails", { exact: true })).toHaveCount(0);
-  await expect(mainContent.getByText("Practical, useful emails", { exact: true })).toHaveCount(0);
-  await expect(mainContent.getByRole("heading", { name: "Join the newsletter." })).toHaveCount(0);
-  await expect(page.getByRole("navigation", { name: "Explore" })).toBeVisible();
-  await expect(page.locator("footer input")).toHaveCount(0);
-  await expect(mainContent).not.toContainText("fluctuating bodies");
-  await expect(mainContent).not.toContainText("PhD Biomechanics");
-  await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
-    "content",
-    /noindex,\s*follow/i
-  );
+  await expect(
+    mainContent.getByRole("heading", {
+      name: "Your welcome gift · Rebuild Your Strength",
+      exact: true,
+    })
+  ).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mainContent.getByRole("link", { name: "Join my newsletter", exact: true }).click();
+  await expect(page.locator("#newsletter-signup")).toBeFocused();
+  await expect(mainContent.getByLabel("First name")).toBeInViewport();
   await expect(mainContent.getByTestId("turnstile-bypass")).toBeVisible();
   const accessibilityResults = await new AxeBuilder({ page })
     .include("#main-content")

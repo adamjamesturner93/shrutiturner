@@ -121,6 +121,7 @@ export function AnalyticsProvider({ productionDeployment }: { productionDeployme
     <>
       {consent === null && !isPrivate ? (
         <section
+          data-cookie-consent-banner
           aria-label="Analytics preferences"
           className="bg-background fixed inset-x-3 bottom-3 z-50 mx-auto max-w-2xl rounded-2xl border p-5 shadow-xl md:inset-x-auto md:right-5 md:ml-5"
         >

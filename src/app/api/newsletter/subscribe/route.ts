@@ -1,4 +1,4 @@
-import { NEWSLETTER_PENDING } from "@/lib/newsletter/lead-magnet";
+import { NEWSLETTER_PENDING, POPUP_CONSENT } from "@/lib/newsletter/lead-magnet";
 import { NextResponse } from "next/server";
 import { getNewsletterSignupContent } from "@/lib/content";
 import { db } from "@/lib/db";
@@ -74,7 +74,7 @@ export async function POST(req: Request) {
   const source = normalizeSource(body.source);
   const turnstileToken = typeof body.turnstileToken === "string" ? body.turnstileToken.trim() : "";
 
-  if (!firstName) {
+  if (!firstName && source !== "popup") {
     return NextResponse.json({ message: "Please enter your first name." }, { status: 400 });
   }
 
@@ -125,8 +125,10 @@ export async function POST(req: Request) {
       source,
       surface: `newsletter_signup_${source}`,
       wordingText:
-        signupContent.consentText ||
-        "I want to receive marketing emails, newsletter updates and occasional offers from Shruti Turner. I can unsubscribe at any time.",
+        source === "popup"
+          ? POPUP_CONSENT
+          : signupContent.consentText ||
+            "I want to receive marketing emails, newsletter updates and occasional offers from Shruti Turner. I can unsubscribe at any time.",
     });
 
     if (result.state === "subscribed") {

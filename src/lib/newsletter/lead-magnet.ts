@@ -11,6 +11,11 @@ export const NEWSLETTER_HEADLINE = "Movement, strength and wellbeing for real li
 export const NEWSLETTER_BUTTON = "Join my newsletter";
 export const FREE_GUIDE_TITLE =
   "Rebuild Your Strength: How to train intelligently with chronic illness, pain or injury.";
+export function welcomeGiftDisplayTitle(title = FREE_GUIDE_TITLE) {
+  return title === FREE_GUIDE_TITLE ? "Rebuild Your Strength" : title.trim().replace(/\.$/, "");
+}
+export const POPUP_CONSENT =
+  "I’d like to receive the newsletter and occasional updates about coaching, workshops and retreats.";
 export function newsletterInvitation(title = FREE_GUIDE_TITLE) {
   return `Join my newsletter for new articles, coaching notes and practical ideas for movement, strength and wellbeing. As a welcome gift, I’ll send you “${title.replace(/\.$/, "")}”.`;
 }

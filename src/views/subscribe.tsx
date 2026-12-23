@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Download } from "lucide-react";
+import { ArrowDown, Check } from "lucide-react";
 import { Layout } from "@/components/layout";
 import { MarketingSection } from "@/components/marketing/sections";
 import { Button } from "@/components/ui/button";
@@ -10,18 +10,31 @@ import { ImageWithFallback } from "@/components/figma/ImageWithFallback";
 import {
   CANONICAL_LEAD_MAGNET,
   NEWSLETTER_HEADLINE,
-  newsletterInvitation,
   NEWSLETTER_PENDING,
   NEWSLETTER_BUTTON,
+  welcomeGiftDisplayTitle,
 } from "@/lib/newsletter/lead-magnet";
 import { useNewsletterSignupCopy } from "@/lib/use-newsletter-signup-copy";
 import { submitNewsletterSignup } from "@/lib/newsletter-signup";
 import { TurnstileWidget } from "@/components/turnstile-widget";
 
 const NEWSLETTER_BENEFITS = [
-  "Practical explanations of movement, strength and wellbeing",
-  "Ideas you can adapt to your goals, capacity and real life",
-  "New articles and first access to retreats and workshops",
+  [
+    "Science made accessible",
+    "Helping you make sense of the sometimes contradictory advice around fitness, movement and wellbeing.",
+  ],
+  [
+    "Practical coaching insights",
+    "Ideas to help you adapt your training, build strength and feel more confident in your decisions.",
+  ],
+  [
+    "Honest reflections",
+    "The challenges, frustrations and joys of looking after a body that sometimes has other plans.",
+  ],
+  [
+    "Workshops and retreats",
+    "Early news about opportunities to move, learn and explore alongside me.",
+  ],
 ] as const;
 
 export function SubscribePage() {
@@ -71,9 +84,26 @@ export function SubscribePage() {
             <h1 className="text-4xl leading-[1.08] tracking-[-0.03em] md:text-5xl lg:text-6xl">
               {NEWSLETTER_HEADLINE}
             </h1>
-            <p className="text-muted-foreground mt-6 max-w-2xl text-lg leading-relaxed md:text-xl">
-              {newsletterInvitation(leadMagnetTitle)}
-            </p>
+            <div className="text-muted-foreground mt-6 max-w-2xl space-y-4 text-lg leading-relaxed md:text-xl">
+              <p>
+                Some days I’m training for a half marathon. Other days, chopping vegetables to make
+                dinner is a physical achievement.
+              </p>
+              <p>
+                I know how complicated looking after yourself can feel when your body, energy and
+                circumstances change.
+              </p>
+              <p>
+                Through my newsletter, I share personal reflections, accessible science and
+                practical ideas to help you understand your body, build confidence and find ways to
+                move that work for you.
+              </p>
+            </div>
+            <Button asChild className="mt-6">
+              <a href="#newsletter-signup">
+                Join my newsletter <ArrowDown aria-hidden="true" />
+              </a>
+            </Button>
           </div>
 
           <div className="relative mx-auto w-full max-w-lg">
@@ -99,50 +129,57 @@ export function SubscribePage() {
               <p className="text-brand-accent text-xs font-medium tracking-[0.28em] uppercase">
                 What you&apos;ll receive
               </p>
-              <h2 className="mt-4 text-3xl leading-tight md:text-4xl">Useful notes, not filler.</h2>
+              <h2 className="mt-4 text-3xl leading-tight md:text-4xl">
+                A little something for your inbox.
+              </h2>
               <p className="text-muted-foreground mt-5 text-base leading-relaxed md:text-lg">
-                Expect practical coaching emails, new article updates and occasional offers when
-                something genuinely new is open.
+                I write about the things we often struggle to navigate when it comes to looking
+                after ourselves, drawing on my background in rehabilitation, strength training and
+                yoga, alongside my own experiences.
               </p>
 
               <ul className="mt-8 space-y-4">
-                {NEWSLETTER_BENEFITS.map((benefit) => (
-                  <li key={benefit} className="flex items-start gap-3">
+                {NEWSLETTER_BENEFITS.map(([title, description]) => (
+                  <li key={title} className="flex items-start gap-3">
                     <span className="bg-brand-accent/10 mt-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full">
                       <Check className="text-brand-accent h-4 w-4" aria-hidden="true" />
                     </span>
-                    <span className="text-foreground leading-relaxed">{benefit}</span>
+                    <div>
+                      <strong className="font-medium">{title}</strong>
+                      <p className="text-muted-foreground leading-relaxed">{description}</p>
+                    </div>
                   </li>
                 ))}
               </ul>
-
-              <div className="border-brand-dark/10 bg-background mt-8 flex items-start gap-4 rounded-[1.4rem] border p-5">
-                <span className="bg-brand-accent/10 flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl">
-                  <Download className="text-brand-accent h-5 w-5" aria-hidden="true" />
-                </span>
-                <div>
-                  <p className="font-medium">Your welcome gift</p>
-                  <p className="text-muted-foreground mt-1 text-sm leading-relaxed">
-                    <span className="text-foreground italic">{leadMagnetTitle}</span>.{" "}
-                    {CANONICAL_LEAD_MAGNET.cardDescription}
-                  </p>
-                </div>
-              </div>
             </div>
 
-            <div className="bg-brand-dark text-brand-white relative overflow-hidden rounded-[1.75rem] p-6 shadow-[0_24px_60px_rgba(46,31,51,0.16)] md:p-8 lg:p-9">
+            <section
+              id="newsletter-signup"
+              tabIndex={-1}
+              aria-labelledby="newsletter-form-title"
+              className="bg-brand-dark text-brand-white relative scroll-mt-28 overflow-hidden rounded-[1.75rem] p-6 shadow-[0_24px_60px_rgba(46,31,51,0.16)] md:p-8 lg:p-9"
+            >
               <div className="bg-brand-accent-light/10 absolute -top-16 -right-12 h-44 w-44 rounded-full blur-3xl" />
               <div className="relative z-10">
-                <p className="text-brand-accent-light flex items-center gap-2 text-xs font-medium tracking-[0.2em] uppercase">
-                  <Download className="h-4 w-4" aria-hidden="true" />
-                  Newsletter + welcome gift
-                </p>
+                <h2
+                  id="newsletter-form-title"
+                  className="text-brand-accent-light text-sm font-medium tracking-[0.2em] uppercase"
+                >
+                  Join my newsletter
+                </h2>
                 <p className="text-brand-white/78 mt-4 leading-relaxed">
-                  Confirm your email and I&apos;ll send you the welcome gift{" "}
-                  <span className="text-brand-white italic">{leadMagnetTitle}</span>, followed by
-                  useful notes on movement, strength and wellbeing.
+                  Expect a personal newsletter each month, new science-backed articles and
+                  occasional updates about coaching, workshops and retreats.
                 </p>
-
+                <div className="border-brand-accent-light/40 mt-5 border-l-2 pl-4">
+                  <h3 className="text-brand-white text-lg">
+                    Your welcome gift · {welcomeGiftDisplayTitle(leadMagnetTitle)}
+                  </h3>
+                  <p className="text-brand-white/78 mt-1 text-sm leading-relaxed">
+                    Confirm your email and I’ll send you my practical guide to building strength and
+                    confidence with chronic illness, pain or injury.
+                  </p>
+                </div>
                 {!submitted ? (
                   <form onSubmit={handleSubmit} className="mt-7 space-y-5">
                     <div>
@@ -204,7 +241,7 @@ export function SubscribePage() {
                     </Button>
 
                     <p className="text-brand-white/55 text-center text-xs leading-relaxed">
-                      No spam. Unsubscribe anytime. Your details are kept private.
+                      No spam. Unsubscribe anytime.
                     </p>
                     {error ? <p className="text-center text-sm text-red-300">{error}</p> : null}
                   </form>
@@ -242,7 +279,7 @@ export function SubscribePage() {
                   </div>
                 )}
               </div>
-            </div>
+            </section>
           </div>
         </div>
       </MarketingSection>
