@@ -39,11 +39,11 @@ test("blog uses the revised introductory and newsletter copy", async ({ page }) 
   await expect(page.getByRole("heading", { name: "Join the newsletter." })).toBeVisible();
   await expect(
     page.getByText(
-      "Get new articles, coaching notes and practical ideas for movement, strength and wellbeing, plus the free guide “Why Some Bodies Need Strength Before More Stretching”.",
+      "Join my newsletter for new articles, coaching notes and practical ideas for movement, strength and wellbeing. As a welcome gift, I’ll send you “Rebuild Your Strength: How to train intelligently with chronic illness, pain or injury”.",
       { exact: true }
     )
   ).toBeVisible();
-  await expect(page.getByRole("button", { name: "Join the newsletter" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Join my newsletter" })).toBeVisible();
   await expect(page.locator("#main-content input[type='email']")).toHaveCount(1);
   await expect(page.locator("footer input[type='email']")).toHaveCount(0);
 

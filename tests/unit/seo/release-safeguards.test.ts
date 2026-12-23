@@ -34,9 +34,9 @@ it("escapes content that could terminate a JSON-LD script without changing parse
 it("uses exact B-06 invitation while preserving the guide-specific description", () => {
   expect(NEWSLETTER_HEADLINE).toBe("Movement, strength and wellbeing for real life.");
   expect(NEWSLETTER_BODY).toBe(
-    "Practical ideas on movement, strength and wellbeing, alongside new articles, workshops and retreat updates. Join my newsletter and you'll also receive my free guide, Rebuild Your Strength, which explores training with pain, injury or chronic illness."
+    "Join my newsletter for new articles, coaching notes and practical ideas for movement, strength and wellbeing. As a welcome gift, I’ll send you “Rebuild Your Strength: How to train intelligently with chronic illness, pain or injury”."
   );
-  expect(NEWSLETTER_BUTTON).toBe("Join the Newsletter");
+  expect(NEWSLETTER_BUTTON).toBe("Join my newsletter");
   expect(FREE_GUIDE_SUPPORTING_LINE).toBe(
     "Learn how to train intelligently, rebuild confidence and build strength in a way that works with your body."
   );

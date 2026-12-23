@@ -467,21 +467,20 @@ export const LEAD_MAGNET_SEED = {
   contentType: "leadMagnet",
   entries: [
     {
-      slug: "why-some-bodies-need-strength-before-more-stretching",
-      title: "Why Some Bodies Need Strength Before More Stretching",
+      slug: "rebuild-your-strength",
+      title: "Rebuild Your Strength",
       hookText:
-        'Get the free guide to your inbox - "Why Some Bodies Need Strength Before More Stretching"',
-      landingHeadline: "Why Some Bodies Need Strength Before More Stretching",
+        'Join my newsletter for coaching notes and a welcome gift - "Rebuild Your Strength"',
+      landingHeadline: "Rebuild Your Strength",
       landingDescription:
-        "A free guide exploring stability, control and capacity in flexible bodies.",
-      ctaLabel: "Get Free Guide",
-      emailSubject: "Your free guide: Why Some Bodies Need Strength Before More Stretching",
+        "Join my newsletter for practical ideas on movement, strength and wellbeing.",
+      ctaLabel: "Join my newsletter",
+      emailSubject: "Your welcome gift: Rebuild Your Strength",
       emailPreviewText: "Here is your welcome gift and how to get started.",
       emailBody:
-        "Hi {{firstName}},\n\nThanks for joining. Here is your guide: Why Some Bodies Need Strength Before More Stretching.\n\n{{leadMagnetLink}}\n\nShruti",
+        "Hi {{firstName}},\n\nThanks for joining. Here is your welcome gift: Rebuild Your Strength.\n\n{{leadMagnetLink}}\n\nShruti",
       deliveryType: "link",
-      assetUrl:
-        "https://shrutiturner.co.uk/guides/why-some-bodies-need-strength-before-more-stretching.pdf",
+      assetUrl: "https://shrutiturner.co.uk/guides/rebuild-your-strength.pdf",
       active: true,
     },
     {
@@ -524,7 +523,7 @@ export const NEWSLETTER_SIGNUP_CONTENT_SEED = {
   entries: [
     {
       slug: "default",
-      activeLeadMagnetSlug: "why-some-bodies-need-strength-before-more-stretching",
+      activeLeadMagnetSlug: "rebuild-your-strength",
       formPlaceholder: "your.email@example.com",
       buttonLabel: "Subscribe",
       successMessage: "You're subscribed! Check your inbox.",

@@ -1,5 +1,6 @@
 "use client";
 
+import { NEWSLETTER_PENDING } from "@/lib/newsletter/lead-magnet";
 import { useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { AlertCircle, CheckCircle2, LoaderCircle } from "lucide-react";
@@ -57,7 +58,7 @@ export function HoldingNewsletterForm() {
   const verificationMessage =
     verifiedState === "success"
       ? {
-          body: "Your email is confirmed. Check your inbox for the guide and future launch updates.",
+          body: "Your email is confirmed. Check your inbox for your welcome gift and future launch updates.",
           icon: CheckCircle2,
           tone: "border-emerald-300/40 bg-emerald-500/10 text-emerald-50",
         }
@@ -105,9 +106,7 @@ export function HoldingNewsletterForm() {
     setSubmitted(result.ok);
     setServerMessage(
       result.message ||
-        (result.ok
-          ? "Please check your inbox to confirm your email address."
-          : "Unable to subscribe right now. Please try again.")
+        (result.ok ? NEWSLETTER_PENDING : "Unable to subscribe right now. Please try again.")
     );
 
     if (result.ok) {
@@ -126,7 +125,7 @@ export function HoldingNewsletterForm() {
           Be the first to know
         </h2>
         <p className="mt-2 text-sm leading-relaxed text-white/72">
-          Join the mailing list for launch updates, useful notes and a free guide:
+          Join the mailing list for launch updates, useful notes and a welcome gift:
         </p>
         <p className="text-brand-accent-light mt-2 text-sm italic sm:text-[0.96rem]">
           {CANONICAL_LEAD_MAGNET.title}
@@ -235,7 +234,7 @@ export function HoldingNewsletterForm() {
               Sending confirmation email...
             </>
           ) : (
-            "Subscribe for updates"
+            "Join my newsletter"
           )}
         </Button>
       </form>

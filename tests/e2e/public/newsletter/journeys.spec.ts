@@ -60,12 +60,12 @@ test("subscribe page submits the lead-magnet form with the expected source", asy
   await mainContent.getByLabel("First name").fill("Taylor");
   await mainContent.getByLabel("Email address").fill("taylor@example.com");
   await mainContent.getByRole("checkbox").check();
-  await expect(mainContent.getByRole("button", { name: "Join the newsletter" })).toBeEnabled();
-  await mainContent.getByRole("button", { name: "Join the newsletter" }).click();
+  await expect(mainContent.getByRole("button", { name: "Join my newsletter" })).toBeEnabled();
+  await mainContent.getByRole("button", { name: "Join my newsletter" }).click();
 
   await expect(page.getByRole("heading", { name: "Check your inbox." })).toBeVisible();
   await expect(
-    page.getByText(/Your free guide will arrive straight after confirmation/i)
+    page.getByText(/confirm your subscription and receive your welcome gift/i)
   ).toBeVisible();
   expect(requestBody).toMatchObject({
     firstName: "Taylor",
@@ -102,7 +102,9 @@ test("homepage footer signup submits with the footer source", async ({ page }) =
   await footer.getByRole("button", { name: "Subscribe" }).click();
 
   await expect(
-    footer.getByText("Please check your inbox to confirm your email address.")
+    footer.getByText(
+      "Just one more step! Check your inbox to confirm your subscription and receive your welcome gift."
+    )
   ).toBeVisible();
   expect(requestBody).toMatchObject({
     firstName: "Jordan",

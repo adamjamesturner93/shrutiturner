@@ -6,6 +6,7 @@ import {
   CANONICAL_LEAD_MAGNET,
   NEWSLETTER_HEADLINE,
   NEWSLETTER_BODY,
+  newsletterInvitation,
   NEWSLETTER_BUTTON,
 } from "@/lib/newsletter/lead-magnet";
 
@@ -39,7 +40,7 @@ export function useNewsletterSignupCopy() {
             // Approved general invitation; preserve provider consent and guide-specific content.
             hookText: NEWSLETTER_HEADLINE,
             popupTitle: NEWSLETTER_HEADLINE,
-            popupDescription: NEWSLETTER_BODY,
+            popupDescription: newsletterInvitation(data.leadMagnetTitle),
             buttonLabel: NEWSLETTER_BUTTON,
           });
         }

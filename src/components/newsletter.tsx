@@ -1,3 +1,4 @@
+import { NEWSLETTER_PENDING } from "@/lib/newsletter/lead-magnet";
 import { useState } from "react";
 import { Check } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "./ui/dialog";
@@ -59,7 +60,7 @@ export function NewsletterPopup({ isOpen, onClose }: NewsletterPopupProps) {
       nextSignupState === "subscribed"
         ? result.message ||
             "You’re already confirmed. Keep an eye on your inbox for the next update."
-        : "Please check your inbox to confirm your email address."
+        : NEWSLETTER_PENDING
     );
     setSubmitted(true);
   };
@@ -194,7 +195,7 @@ export function NewsletterInline({ buttonLabel }: NewsletterInlineProps = {}) {
       nextSignupState === "subscribed"
         ? result.message ||
             "You’re already confirmed. Keep an eye on your inbox for the next update."
-        : "Please check your inbox to confirm your email address."
+        : NEWSLETTER_PENDING
     );
     setSubmitted(true);
   };

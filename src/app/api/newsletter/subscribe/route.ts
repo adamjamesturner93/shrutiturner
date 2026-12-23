@@ -1,3 +1,4 @@
+import { NEWSLETTER_PENDING } from "@/lib/newsletter/lead-magnet";
 import { NextResponse } from "next/server";
 import { getNewsletterSignupContent } from "@/lib/content";
 import { db } from "@/lib/db";
@@ -62,7 +63,7 @@ export async function POST(req: Request) {
   if (typeof body.honeypot === "string" && body.honeypot.trim().length > 0) {
     return NextResponse.json({
       ok: true,
-      message: "Please check your inbox to confirm your email address.",
+      message: NEWSLETTER_PENDING,
     });
   }
 
@@ -170,6 +171,6 @@ export async function POST(req: Request) {
   return NextResponse.json({
     ok: true,
     state: "pending",
-    message: "Please check your inbox to confirm your email address.",
+    message: NEWSLETTER_PENDING,
   });
 }

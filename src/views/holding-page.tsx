@@ -68,7 +68,7 @@ export function HoldingPage({ existingPlatformUrl: _existingPlatformUrl }: Holdi
                 <span className="text-brand-accent-light">early summer 2026</span>.
               </p>
               <p className="mt-4 max-w-lg text-sm leading-relaxed text-white/62 sm:text-[0.96rem] lg:max-w-xl">
-                Join the list for launch updates and a free guide now.
+                Join the list for launch updates and a welcome gift now.
               </p>
 
               <div className="mt-6 flex flex-col gap-3 sm:flex-row md:flex-col md:items-start lg:flex-row">

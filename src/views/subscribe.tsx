@@ -10,9 +10,11 @@ import { ImageWithFallback } from "@/components/figma/ImageWithFallback";
 import {
   CANONICAL_LEAD_MAGNET,
   NEWSLETTER_HEADLINE,
-  NEWSLETTER_BODY,
+  newsletterInvitation,
+  NEWSLETTER_PENDING,
   NEWSLETTER_BUTTON,
 } from "@/lib/newsletter/lead-magnet";
+import { useNewsletterSignupCopy } from "@/lib/use-newsletter-signup-copy";
 import { submitNewsletterSignup } from "@/lib/newsletter-signup";
 import { TurnstileWidget } from "@/components/turnstile-widget";
 
@@ -20,10 +22,10 @@ const NEWSLETTER_BENEFITS = [
   "Practical explanations of movement, strength and wellbeing",
   "Ideas you can adapt to your goals, capacity and real life",
   "New articles and first access to retreats and workshops",
-  `The welcome guide: ${CANONICAL_LEAD_MAGNET.title}`,
 ] as const;
 
 export function SubscribePage() {
+  const { leadMagnetTitle = CANONICAL_LEAD_MAGNET.title } = useNewsletterSignupCopy();
   const [email, setEmail] = useState("");
   const [firstName, setFirstName] = useState("");
   const [consent, setConsent] = useState(false);
@@ -70,7 +72,7 @@ export function SubscribePage() {
               {NEWSLETTER_HEADLINE}
             </h1>
             <p className="text-muted-foreground mt-6 max-w-2xl text-lg leading-relaxed md:text-xl">
-              {NEWSLETTER_BODY}
+              {newsletterInvitation(leadMagnetTitle)}
             </p>
           </div>
 
@@ -119,9 +121,9 @@ export function SubscribePage() {
                   <Download className="text-brand-accent h-5 w-5" aria-hidden="true" />
                 </span>
                 <div>
-                  <p className="font-medium">A free welcome guide</p>
+                  <p className="font-medium">Your welcome gift</p>
                   <p className="text-muted-foreground mt-1 text-sm leading-relaxed">
-                    <span className="text-foreground italic">{CANONICAL_LEAD_MAGNET.title}</span>.{" "}
+                    <span className="text-foreground italic">{leadMagnetTitle}</span>.{" "}
                     {CANONICAL_LEAD_MAGNET.cardDescription}
                   </p>
                 </div>
@@ -133,12 +135,12 @@ export function SubscribePage() {
               <div className="relative z-10">
                 <p className="text-brand-accent-light flex items-center gap-2 text-xs font-medium tracking-[0.2em] uppercase">
                   <Download className="h-4 w-4" aria-hidden="true" />
-                  Newsletter + welcome guide
+                  Newsletter + welcome gift
                 </p>
                 <p className="text-brand-white/78 mt-4 leading-relaxed">
-                  Confirm your email and I&apos;ll send you the free guide{" "}
-                  <span className="text-brand-white italic">{CANONICAL_LEAD_MAGNET.title}</span>,
-                  followed by useful notes on movement, strength and wellbeing.
+                  Confirm your email and I&apos;ll send you the welcome gift{" "}
+                  <span className="text-brand-white italic">{leadMagnetTitle}</span>, followed by
+                  useful notes on movement, strength and wellbeing.
                 </p>
 
                 {!submitted ? (
@@ -220,7 +222,7 @@ export function SubscribePage() {
                       <p className="text-brand-white/70 mt-2 text-sm leading-relaxed">
                         {signupState === "subscribed"
                           ? "Your email is already confirmed, so there’s nothing else you need to do."
-                          : "Confirm your email to join the newsletter. Your free guide will arrive straight after confirmation."}
+                          : NEWSLETTER_PENDING}
                       </p>
                     </div>
                     <Button

@@ -10,6 +10,7 @@ import { ChevronDown, Search } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { Badge } from "../components/ui/badge";
 import { Input } from "../components/ui/input";
+import { newsletterInvitation } from "@/lib/newsletter/lead-magnet";
 import { NewsletterInline } from "../components/newsletter";
 import { MarketingSection, SectionHeading } from "@/components/marketing/sections";
 import {
@@ -34,11 +35,12 @@ import {
 
 interface BlogPageProps {
   posts?: BlogPostContent[];
+  giftTitle?: string;
 }
 
 const BLOG_PAGE_SIZE = 6;
 
-export function BlogPage({ posts }: BlogPageProps) {
+export function BlogPage({ posts, giftTitle }: BlogPageProps) {
   const blogData = useMemo(() => posts ?? [], [posts]);
   const [sortBy, setSortBy] = useState<string>("newest");
   const [searchInput, setSearchInput] = useState("");
@@ -436,11 +438,11 @@ export function BlogPage({ posts }: BlogPageProps) {
           <SectionHeading
             eyebrow="Newsletter"
             title="Join the newsletter."
-            description="Get new articles, coaching notes and practical ideas for movement, strength and wellbeing, plus the free guide “Why Some Bodies Need Strength Before More Stretching”."
+            description={newsletterInvitation(giftTitle)}
             align="center"
           />
           <div className="mt-8">
-            <NewsletterInline buttonLabel="Join the newsletter" />
+            <NewsletterInline />
           </div>
         </div>
       </MarketingSection>

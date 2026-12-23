@@ -1,5 +1,9 @@
 import { Heading, Section, Text, Link, Hr } from "@react-email/components";
-import { FREE_GUIDE_TITLE, FREE_GUIDE_SUPPORTING_LINE } from "@/lib/newsletter/lead-magnet";
+import {
+  CANONICAL_LEAD_MAGNET,
+  FREE_GUIDE_TITLE,
+  FREE_GUIDE_SUPPORTING_LINE,
+} from "@/lib/newsletter/lead-magnet";
 import { EmailLayout } from "./components/email-layout";
 import { colors, fonts, headingStyle, bodyTextStyle, buttonStyle, dividerStyle } from "./styles";
 
@@ -20,8 +24,8 @@ export default function WelcomeEmail({
   firstName = "there",
   leadMagnetTitle = FREE_GUIDE_TITLE,
   leadMagnetDescription = FREE_GUIDE_SUPPORTING_LINE,
-  downloadUrl = "https://shrutiturner.co.uk/guides/why-some-bodies-need-strength-before-more-stretching.pdf",
-  ctaLabel = "Download your guide",
+  downloadUrl = CANONICAL_LEAD_MAGNET.assetUrl,
+  ctaLabel = "Download your welcome gift",
   welcomeCopy,
   offersUrl = "https://shrutiturner.co.uk/coaching",
   blogUrl = "https://shrutiturner.co.uk/blog",
@@ -37,7 +41,7 @@ export default function WelcomeEmail({
 
   return (
     <EmailLayout
-      preview={`Welcome, ${firstName} — your free guide is ready`}
+      preview={`Welcome, ${firstName} — your welcome gift is ready`}
       unsubscribeUrl={unsubscribeUrl}
       privacyUrl={privacyUrl}
       category="marketing"

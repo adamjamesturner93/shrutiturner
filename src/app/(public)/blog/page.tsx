@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { JsonLd } from "@/components/json-ld";
 import { BlogPage } from "@/views/blog";
 import { buildSeoMetadata } from "@/lib/content/metadata";
-import { getBlogPosts } from "@/lib/content";
+import { getBlogPosts, getNewsletterSignupContent } from "@/lib/content";
 import { createBlogSchema, createWebPageSchema } from "@/lib/seo/structured-data";
 
 const BLOG_SOCIAL_IMAGE = "https://shrutiturner.co.uk/social/blog";
@@ -30,7 +30,10 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function Page() {
-  const posts = await getBlogPosts();
+  const [posts, signup] = await Promise.all([
+    getBlogPosts(),
+    getNewsletterSignupContent().catch(() => null),
+  ]);
   return (
     <>
       <JsonLd
@@ -45,7 +48,7 @@ export default async function Page() {
           createBlogSchema({ posts }),
         ]}
       />
-      <BlogPage posts={posts} />
+      <BlogPage posts={posts} giftTitle={signup?.leadMagnetTitle} />
     </>
   );
 }

@@ -33,7 +33,7 @@ export async function sendNewsletterVerificationEmail(input: {
 
   await sendPostmarkReactEmail({
     to: input.email,
-    subject: "Confirm your email to get your free guide",
+    subject: "You’re nearly there! Your welcome gift is waiting",
     react: (
       <NewsletterVerificationEmail
         firstName={input.firstName || "there"}
@@ -46,7 +46,7 @@ export async function sendNewsletterVerificationEmail(input: {
     textBody: [
       `Hi ${input.firstName || "there"},`,
       "",
-      `Confirm your email to receive your free guide, ${leadMagnetTitle}:`,
+      `Confirm your email to receive your welcome gift, ${leadMagnetTitle}:`,
       verificationUrl,
       "",
       "This link expires in 24 hours.",
@@ -81,19 +81,16 @@ export async function sendLeadMagnetDeliveryEmail(input: {
     to: input.email,
     subject: signupContent.leadMagnetTitle
       ? `${signupContent.leadMagnetTitle} is ready`
-      : "Your free guide is ready",
+      : "Your welcome gift is ready",
     react: (
       <WelcomeEmail
         firstName={input.firstName || "there"}
-        leadMagnetTitle={signupContent.leadMagnetTitle || "Your free guide"}
-        leadMagnetDescription={
-          signupContent.popupDescription ||
-          "Thanks for confirming your email. Your free guide is ready below."
-        }
+        leadMagnetTitle={signupContent.leadMagnetTitle || "Your welcome gift"}
+        leadMagnetDescription={"Thanks for joining my newsletter. Here’s your welcome gift."}
         downloadUrl={downloadUrl}
-        ctaLabel="Download your guide"
+        ctaLabel="Download your welcome gift"
         welcomeCopy={
-          "Thanks for confirming your email.\n\nYour free guide is ready below and future updates will only arrive when there is something genuinely useful to share."
+          "Thanks for confirming your email.\n\nYour welcome gift is ready below and future updates will only arrive when there is something genuinely useful to share."
         }
         offersUrl={buildAbsoluteUrl("/coaching")}
         blogUrl={buildAbsoluteUrl("/blog")}
@@ -104,7 +101,7 @@ export async function sendLeadMagnetDeliveryEmail(input: {
     textBody: [
       `Hi ${input.firstName || "there"},`,
       "",
-      "Thanks for confirming your email. Your free guide is ready here:",
+      "Thanks for confirming your email. Your welcome gift is ready here:",
       downloadUrl,
       "",
       `Privacy policy: ${privacyUrl}`,

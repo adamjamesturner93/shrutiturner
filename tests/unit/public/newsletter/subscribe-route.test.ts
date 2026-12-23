@@ -55,7 +55,8 @@ describe("POST /api/newsletter/subscribe", () => {
     verifyTurnstileTokenMock.mockResolvedValue(true);
     getNewsletterSignupContentMock.mockResolvedValue({
       consentText: "No spam. Unsubscribe anytime.",
-      successMessage: "Please check your inbox to confirm your email address.",
+      successMessage:
+        "Just one more step! Check your inbox to confirm your subscription and receive your welcome gift.",
     });
     userFindUniqueMock.mockResolvedValue(null);
     createPendingMarketingSubscriberMock.mockResolvedValue({
@@ -168,7 +169,8 @@ describe("POST /api/newsletter/subscribe", () => {
     await expect(response.json()).resolves.toEqual({
       ok: true,
       state: "pending",
-      message: "Please check your inbox to confirm your email address.",
+      message:
+        "Just one more step! Check your inbox to confirm your subscription and receive your welcome gift.",
     });
     expect(createPendingMarketingSubscriberMock).toHaveBeenCalledWith({
       email: "reader@example.com",

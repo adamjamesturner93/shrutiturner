@@ -44,7 +44,7 @@ export function HoldingPrivacyPage() {
                 <h2 className="font-heading text-2xl text-white">Why we collect it</h2>
                 <p className="mt-3">
                   We use this information to send launch updates, confirm your double opt-in
-                  request, deliver the free guide after verification and maintain a suppression
+                  request, deliver the welcome gift after verification and maintain a suppression
                   record if you unsubscribe.
                 </p>
               </section>

@@ -12,7 +12,8 @@ test("holding homepage renders the launch page and submits the holding signup so
       contentType: "application/json",
       body: JSON.stringify({
         ok: true,
-        message: "Please check your inbox to confirm your email address.",
+        message:
+          "Just one more step! Check your inbox to confirm your subscription and receive your welcome gift.",
       }),
     });
   });
@@ -22,17 +23,19 @@ test("holding homepage renders the launch page and submits the holding signup so
   await expect(page.getByRole("heading", { name: "Something new is coming" })).toBeVisible();
   await expect(page.getByText(/early summer 2026/i)).toBeVisible();
   await expect(page.getByRole("heading", { name: "Be the first to know" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Subscribe for updates" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Join my newsletter" })).toBeDisabled();
 
   await page.getByLabel("First name").fill("Taylor");
   await page.getByLabel("Email address").fill("taylor@example.com");
   await page.getByRole("checkbox").check();
   await expect(page.getByTestId("turnstile-bypass")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Subscribe for updates" })).toBeEnabled();
-  await page.getByRole("button", { name: "Subscribe for updates" }).click();
+  await expect(page.getByRole("button", { name: "Join my newsletter" })).toBeEnabled();
+  await page.getByRole("button", { name: "Join my newsletter" }).click();
 
   await expect(
-    page.getByText("Please check your inbox to confirm your email address.")
+    page.getByText(
+      "Just one more step! Check your inbox to confirm your subscription and receive your welcome gift."
+    )
   ).toBeVisible();
   await expect(page.getByText(/blog/i)).toHaveCount(0);
 

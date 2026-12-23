@@ -184,7 +184,7 @@ test("newsletter popup traps focus, supports Escape and retains approved wording
     "Movement, strength and wellbeing for real life."
   );
   await expect(
-    dialog.getByRole("button", { name: "Join the Newsletter", exact: true })
+    dialog.getByRole("button", { name: "Join my newsletter", exact: true })
   ).toBeVisible();
   await page.keyboard.press("Tab");
   expect(await dialog.evaluate((element) => element.contains(document.activeElement))).toBe(true);
@@ -224,7 +224,7 @@ test("approved newsletter CTA preserves pending double opt-in submission", async
   const form = page.locator("main form");
   await form.getByLabel("First name").fill("Test");
   await form.getByLabel("Email address").fill("test@example.test");
-  const submit = form.getByRole("button", { name: "Join the Newsletter", exact: true });
+  const submit = form.getByRole("button", { name: "Join my newsletter", exact: true });
   await expect(submit).toBeDisabled();
   await form.getByRole("checkbox").check();
   await submit.click();

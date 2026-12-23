@@ -85,10 +85,10 @@ export const LOCAL_NEWSLETTER_SIGNUP_CONTENT: NewsletterSignupContent = {
     "Join the mailing list for new writing, useful resources and occasional offers. No spam, unsubscribe anytime.",
   leadMagnetSlug: CANONICAL_LEAD_MAGNET.slug,
   leadMagnetTitle: CANONICAL_LEAD_MAGNET.title,
-  emailSubject: "Confirm your email to get your free guide",
-  emailPreviewText: "Confirm your email to receive the guide.",
+  emailSubject: "You’re nearly there! Your welcome gift is waiting",
+  emailPreviewText: "Confirm your email to receive your welcome gift.",
   emailBody:
-    "Hi {{firstName}},\n\nConfirm your email to receive your free guide.\n\n{{leadMagnetLink}}\n\nShruti",
+    "Hi {{firstName}},\n\nConfirm your email to receive your welcome gift.\n\n{{leadMagnetLink}}\n\nShruti",
   deliveryType: "link",
   assetUrl: CANONICAL_LEAD_MAGNET.assetUrl,
 };

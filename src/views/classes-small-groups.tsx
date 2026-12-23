@@ -336,7 +336,7 @@ export function ClassesSmallGroupsPage({ programmes = [] }: ClassesSmallGroupsPa
             <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
               <Button asChild className="bg-brand-dark text-brand-white hover:bg-brand-dark/92">
                 <Link href="/subscribe">
-                  Join the newsletter
+                  Join my newsletter
                   <ArrowRight className="h-4 w-4" />
                 </Link>
               </Button>

@@ -97,13 +97,13 @@ await updateDraft(guide, {
   hookText: headline,
   landingHeadline: headline,
   landingDescription: description,
-  ctaLabel: "Get the free guide",
+  ctaLabel: "Join my newsletter",
   assetUrl: "https://shrutiturner.co.uk/guides/rebuild-your-strength.pdf",
-  emailSubject: "Your free guide: Rebuild Your Strength",
-  emailBody: `Hi {{firstName}},\n\nThanks for joining. Here is your guide: ${title}\n\n{{leadMagnetLink}}\n\nShruti`,
+  emailSubject: "Your welcome gift: Rebuild Your Strength",
+  emailBody: `Hi {{firstName}},\n\nThanks for joining. Here is your welcome gift: ${title}\n\n{{leadMagnetLink}}\n\nShruti`,
 });
 await updateDraft(signup, {
-  buttonLabel: "Get the free guide",
+  buttonLabel: "Join my newsletter",
   popupTitle: headline,
   popupDescription: description,
 });

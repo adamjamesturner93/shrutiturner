@@ -455,7 +455,7 @@ export function RetreatsPage({ retreats, faqs, testimonials = [] }: RetreatsPage
         actions={[
           {
             href: "/subscribe",
-            label: "Join the newsletter",
+            label: "Join my newsletter",
             icon: ArrowRight,
           },
           {

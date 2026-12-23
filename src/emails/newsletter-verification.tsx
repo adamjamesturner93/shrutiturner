@@ -20,7 +20,7 @@ export default function NewsletterVerificationEmail({
 }: NewsletterVerificationEmailProps) {
   return (
     <EmailLayout
-      preview="Confirm your email to get your free guide"
+      preview="You’re nearly there! Your welcome gift is waiting"
       unsubscribeUrl={unsubscribeUrl}
       privacyUrl={privacyUrl}
       category="marketing"
@@ -35,7 +35,7 @@ export default function NewsletterVerificationEmail({
       <Text style={bodyTextStyle}>Hi {firstName},</Text>
 
       <Text style={bodyTextStyle}>
-        Thanks for signing up. Confirm your email address to receive the free guide,{" "}
+        Thanks for signing up. Confirm your email address to receive the welcome gift,{" "}
         <em>{leadMagnetTitle}</em>.
       </Text>
 
@@ -53,7 +53,7 @@ export default function NewsletterVerificationEmail({
           confirm.
         </Text>
         <Link href={verificationUrl} style={buttonStyle}>
-          Confirm email address
+          Confirm my subscription &amp; get my welcome gift
         </Link>
       </Section>
 

@@ -8,15 +8,19 @@ const LEGACY_LEAD_MAGNET = {
 };
 
 export const NEWSLETTER_HEADLINE = "Movement, strength and wellbeing for real life.";
-export const NEWSLETTER_BODY =
-  "Practical ideas on movement, strength and wellbeing, alongside new articles, workshops and retreat updates. Join my newsletter and you'll also receive my free guide, Rebuild Your Strength, which explores training with pain, injury or chronic illness.";
-export const NEWSLETTER_BUTTON = "Join the Newsletter";
+export const NEWSLETTER_BUTTON = "Join my newsletter";
 export const FREE_GUIDE_TITLE =
   "Rebuild Your Strength: How to train intelligently with chronic illness, pain or injury.";
+export function newsletterInvitation(title = FREE_GUIDE_TITLE) {
+  return `Join my newsletter for new articles, coaching notes and practical ideas for movement, strength and wellbeing. As a welcome gift, I’ll send you “${title.replace(/\.$/, "")}”.`;
+}
+export const NEWSLETTER_BODY = newsletterInvitation();
+export const NEWSLETTER_PENDING =
+  "Just one more step! Check your inbox to confirm your subscription and receive your welcome gift.";
 export const FREE_GUIDE_SUPPORTING_LINE =
   "Learn how to train intelligently, rebuild confidence and build strength in a way that works with your body.";
 export const FREE_GUIDE_META_DESCRIPTION =
-  "Get Rebuild Your Strength, Shruti Turner's free guide to training intelligently with chronic illness, pain or injury.";
+  "Join Shruti Turner’s newsletter for coaching notes on movement, strength and wellbeing. Receive Rebuild Your Strength as your welcome gift.";
 export const FREE_GUIDE_KEY = "rebuild-your-strength";
 export const FREE_GUIDE_POSTMARK_TAG = `lead-magnet-${FREE_GUIDE_KEY}`;
 export const FREE_GUIDE_DOWNLOAD_PATH = "/guides/rebuild-your-strength.pdf";
@@ -25,9 +29,9 @@ export const CANONICAL_LEAD_MAGNET = {
   assetUrl: `https://shrutiturner.co.uk${FREE_GUIDE_DOWNLOAD_PATH}`,
   cardDescription: FREE_GUIDE_SUPPORTING_LINE,
   cardTitle: FREE_GUIDE_TITLE,
-  emailBody: `Hi {{firstName}},\n\nThanks for joining. Here is your guide: ${FREE_GUIDE_TITLE}.\n\n{{leadMagnetLink}}\n\nShruti`,
-  emailPreviewText: "Confirm your email to receive the guide.",
-  emailSubject: `Your free guide: ${FREE_GUIDE_TITLE}`,
+  emailBody: `Hi {{firstName}},\n\nThanks for joining. Here is your welcome gift: ${FREE_GUIDE_TITLE}.\n\n{{leadMagnetLink}}\n\nShruti`,
+  emailPreviewText: "Confirm your email to receive your welcome gift.",
+  emailSubject: `Your welcome gift: ${FREE_GUIDE_TITLE}`,
   hookText: "Been told to be careful with exercise because of pain, injury or illness?",
   landingDescription: FREE_GUIDE_SUPPORTING_LINE,
   slug: FREE_GUIDE_KEY,

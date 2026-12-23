@@ -35,7 +35,7 @@ export function HomePage({ testimonials }: HomePageProps) {
         <div className="bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
           <div className="container mx-auto flex max-w-7xl items-center gap-2">
             <CheckCircle2 className="h-4 w-4 flex-shrink-0" />
-            Your email is confirmed. Check your inbox for the guide and future updates.
+            Your email is confirmed. Check your inbox for your welcome gift and future updates.
           </div>
         </div>
       ) : null}
