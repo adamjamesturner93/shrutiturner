@@ -1,3 +1,4 @@
+import stirlingCopy from "../../../scripts/fixtures/stirling-2027-copy.json";
 import { describe, expect, it } from "vitest";
 import {
   itemsToLines,
@@ -7,6 +8,18 @@ import {
 } from "@/lib/retreats/experience-schema";
 
 describe("retreat experience content", () => {
+  it("accepts the Stirling editorial fields without replacing the itinerary or commercial information", () => {
+    const existing = {
+      title: "A Weekend to Unwind, Move & Rest with Shruti",
+      scheduleMarkdown: "Friday",
+      shortDescription: "Stirling",
+      included: ["Hot tub access"],
+    };
+    const merged = parsePublishableRetreatExperienceContent({ ...existing, ...stirlingCopy });
+    expect(merged).toMatchObject({ ...existing, ...stirlingCopy });
+    expect(merged.fullDescription.split("\n\n")).toHaveLength(7);
+    expect(merged.suitableFor).toHaveLength(4);
+  });
   it("preserves optional gallery captions separately from image descriptions", () => {
     const photo = { url: "/images/retreat.jpg", alt: "Garden seating" };
     const result = parseRetreatExperienceContent({

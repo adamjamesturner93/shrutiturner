@@ -24,14 +24,14 @@ export async function generateMetadata(): Promise<Metadata> {
   }
 
   return buildSeoMetadata({
-    title: "Personal Training & Movement Coaching | Shruti Turner",
+    title: "Personal Training, Strength Coaching & Yoga | Shruti Turner",
     absoluteTitle: true,
     description:
-      "Personal training and movement coaching that brings together rehabilitation, fitness and wellbeing. Flexible support built around your body, goals and real life.",
+      "Personalised coaching, strength training and yoga with Shruti Turner. Build fitness, understand your body and discover what you're capable of.",
     canonicalUrl: "https://shrutiturner.co.uk/",
-    openGraphTitle: "Movement that works with your body, not against it | Shruti Turner",
+    openGraphTitle: "Personal Training, Strength Coaching & Yoga | Shruti Turner",
     openGraphDescription:
-      "Personal training and movement coaching bringing together rehabilitation, fitness and wellbeing, built around your body, your goals and your real life.",
+      "Personalised coaching, strength training and yoga with Shruti Turner. Build fitness, understand your body and discover what you're capable of.",
     image: HOME_SOCIAL_IMAGE,
     imageAlt: "Shruti Turner strength training",
     keywords: [
@@ -72,10 +72,10 @@ export default async function Page() {
           createWebSiteSchema(),
           createOrganizationSchema(),
           createWebPageSchema({
-            name: "Personal Training & Movement Coaching",
+            name: "Personal Training, Strength Coaching & Yoga",
             path: "/",
             description:
-              "Personal training and movement coaching that brings together rehabilitation, fitness and wellbeing. Flexible support built around your body, goals and real life.",
+              "Personalised coaching, strength training and yoga with Shruti Turner. Build fitness, understand your body and discover what you're capable of.",
           }),
         ]}
       />

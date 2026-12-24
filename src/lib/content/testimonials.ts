@@ -7,6 +7,12 @@ import {
 } from "./testimonial-policy";
 import type { TestimonialContent } from "./types";
 
+// Approved lifting and coaching accounts from Megan W and Lesley R.
+const coachingStories = ["2N8sDzfcG75CxwWOjIyEKC", "11wUcaeunvRhGaI3zyR5va"];
+export function getCoachingStories() {
+  return getApprovedTestimonials("coaching", coachingStories);
+}
+
 export async function getApprovedTestimonials(
   placement: TestimonialPlacement,
   ids?: string[]
@@ -36,7 +42,11 @@ export async function getApprovedTestimonials(
         : [],
     };
   });
-  return selectApprovedTestimonials(quotes, placement, ids);
+  const approved = selectApprovedTestimonials(quotes, placement, ids);
+  if (placement !== "home" || ids) return approved;
+  const priority = (id: string) =>
+    coachingStories.includes(id) ? coachingStories.indexOf(id) : coachingStories.length;
+  return approved.sort((a, b) => priority(a.id) - priority(b.id));
 }
 
 export async function getRetreatOverviewTestimonials() {

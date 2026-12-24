@@ -24,14 +24,11 @@ for (const route of ["/", "/about", "/coaching", "/retreats", "/subscribe"]) {
     ).toEqual([]);
     if (route === "/") {
       await expect(
-        page.getByText(
-          "My approach brings all three together, so we can adapt when we need to, challenge you when we can and keep your goals and real life at the centre.",
-          { exact: true }
-        )
+        page.getByText("All of these things can coexist.", { exact: true })
       ).toBeVisible();
-      await expect(page.getByRole("heading", { name: "Ways to Work With Me" })).toHaveCount(1);
+      await expect(page.getByRole("heading", { name: "How we can work together" })).toHaveCount(1);
       await expect(
-        page.getByRole("link", { name: "Explore Experiences", exact: true })
+        page.getByRole("link", { name: "Explore retreats & workshops", exact: true })
       ).toHaveAttribute("href", "/retreats");
       await page.getByRole("button", { name: "Explore Fitness" }).focus();
       await page.keyboard.press("Enter");
@@ -57,16 +54,18 @@ for (const route of ["/", "/about", "/coaching", "/retreats", "/subscribe"]) {
     }
     if (route === "/coaching") {
       const headings = await page.locator("main h2, main h3").allTextContents();
-      expect(headings.indexOf("Included in every plan")).toBeLessThan(
-        headings.indexOf("The coaching stays personal.")
-      );
-      expect(headings.indexOf("The coaching stays personal.")).toBeLessThan(
-        headings.indexOf("Everything in one place.")
+      expect(
+        headings.indexOf("Whichever option you choose, you'll work directly with me.")
+      ).toBeLessThan(headings.indexOf("How often would you like us to check in?"));
+      expect(headings.indexOf("How often would you like us to check in?")).toBeLessThan(
+        headings.indexOf("Your training, all in one place.")
       );
       expect(
         headings.filter((heading) => heading === "What coaching clients say").length
       ).toBeLessThanOrEqual(1);
-      await expect(page.getByRole("heading", { name: "Why Work With Shruti?" })).toHaveCount(1);
+      await expect(
+        page.getByRole("heading", { name: "A little about the person writing your programme." })
+      ).toHaveCount(1);
       await expect(page.locator('[data-analytics-plan="weekly"]')).toHaveAttribute(
         "href",
         "/coaching/enquire"

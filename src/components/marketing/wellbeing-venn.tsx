@@ -22,65 +22,57 @@ type VennArea = {
   imageAlt: string;
   paragraphs: readonly string[];
   buttonClassName: string;
-  theAim?: string;
 };
 
 const vennAreas: readonly VennArea[] = [
   {
     id: "rehabilitation",
     label: "Rehabilitation",
-    heading: "Understanding what your body needs.",
+    heading: "Understanding where we're starting.",
     image: "/images/shruti-banded-chest-dip.jpeg",
     imageAlt: "Shruti Turner performing a band-assisted chest dip",
     paragraphs: [
-      "Rehabilitation is about understanding where you are now, what might need adapting and how we can build from there.",
-      "That might mean returning after injury, rebuilding capacity after a period of illness or pain, working with hypermobility or simply finding confidence in movement again.",
-      "I use rehabilitation principles to help you move forward, not to keep you feeling fragile.",
+      "My background in rehabilitation helps me consider how injury, pain, health conditions and previous experiences might influence your movement and training.",
+      "We'll look at what you can already do, what might need a little more attention and how we can build from there.",
     ],
-    theAim: "understand your starting point, adapt where needed and build from it.",
     buttonClassName:
       "top-[19%] left-1/2 -translate-x-1/2 hover:bg-brand-accent-muted/20 focus-visible:bg-brand-accent-muted/20",
   },
   {
     id: "fitness",
     label: "Fitness",
-    heading: "Building strength, capacity and confidence.",
+    heading: "Discovering what you're capable of.",
     image: "/images/shruti-deadlift.jpeg",
     imageAlt: "Shruti Turner deadlifting a barbell in a gym",
     paragraphs: [
-      "Fitness is about helping your body become more capable of doing the things that matter to you.",
-      "That could mean getting stronger, improving mobility, returning to running, feeling more confident in the gym or simply making everyday movement feel easier.",
-      "Training can be progressive and challenging while still adapting to your individual needs.",
+      "Getting stronger, improving your endurance, developing your mobility or working towards a particular challenge all require an appropriate level of effort.",
+      "Sometimes I'll encourage you to try a little more than you thought you could. Sometimes we'll change the approach. Understanding when to do each is part of my job.",
     ],
-    theAim: "build what your body can do, rather than chasing someone else’s idea of fitness.",
     buttonClassName:
       "top-[65%] left-[27%] -translate-x-1/2 hover:bg-bronze/20 focus-visible:bg-bronze/20",
   },
   {
     id: "wellbeing",
     label: "Wellbeing",
-    heading: "Making movement work in real life.",
+    heading: "Remembering there's a person doing the training.",
     image: "/images/shruti-yoga-warrior.jpeg",
     imageAlt: "Shruti Turner practising Warrior I with her dog nearby",
     paragraphs: [
-      "Your body doesn’t exist separately from the rest of your life.",
-      "Sleep, stress, fatigue, pain, work, caring responsibilities and everything else competing for your energy can all affect how movement feels on any given day.",
-      "Wellbeing means recognising that context and creating an approach flexible enough to work alongside it.",
+      "How much you've slept, what's happening at work, how you're feeling and what else you'd like to have the energy to do all matter.",
+      "After all, one of the reasons we exercise is to improve our quality of life. It makes sense to consider the rest of that life when planning our exercise.",
     ],
-    theAim:
-      "make movement something that supports your life, rather than another thing you have to fit yourself around.",
     buttonClassName:
       "top-[65%] left-[73%] -translate-x-1/2 hover:bg-brand-plum/15 focus-visible:bg-brand-plum/15",
   },
   {
     id: "intersection",
     label: "Where it comes together",
-    heading: "Where it comes together:",
+    heading: "Where it all comes together.",
     image: "/images/shruti-hiking-selfie.jpeg",
     imageAlt: "Shruti Turner smiling while hiking in the hills",
     paragraphs: [
-      "You don’t have to choose between understanding your body, progressing your fitness and looking after your wellbeing.",
-      "My approach brings all three together, so we can adapt when we need to, challenge you when we can and keep your goals and real life at the centre.",
+      "We'll use what we know about your body, your goals and your circumstances to decide what to do, how much to do and when to progress.",
+      "And as those things change, so can our approach.",
     ],
     buttonClassName: "top-[51%] left-1/2 -translate-x-1/2 -translate-y-1/2",
   },
@@ -98,15 +90,16 @@ export function WellbeingVenn() {
   return (
     <div>
       <div className="mx-auto mb-8 max-w-3xl space-y-4 text-center text-lg leading-relaxed">
-        {vennAreas
-          .find((area) => area.id === "intersection")
-          ?.paragraphs.map((paragraph) => (
-            <p key={paragraph}>{paragraph}</p>
-          ))}
+        <p>I've always found it a little strange that we separate them.</p>
+        <p>
+          You can be managing a health condition and still have ambitious fitness goals. You can
+          enjoy challenging yourself and appreciate a gentle yoga practice. You can want to improve
+          your fitness without wanting to change the way you look.
+        </p>
+        <p>All of these things can coexist.</p>{" "}
       </div>
       <p id="venn-instructions" className="text-muted-foreground text-center text-sm">
-        Select a circle to learn more. Each circle opens in an accessible dialog and can be reached
-        by keyboard.
+        Select a circle to find out more.{" "}
       </p>
 
       <div
@@ -223,11 +216,6 @@ export function WellbeingVenn() {
                       {area.paragraphs.map((paragraph) => (
                         <p key={paragraph}>{paragraph}</p>
                       ))}
-                      {area.theAim ? (
-                        <p>
-                          <strong>The aim:</strong> {area.theAim}
-                        </p>
-                      ) : null}
                     </div>
                   </DialogDescription>
                 </DialogHeader>

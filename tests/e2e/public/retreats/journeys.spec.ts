@@ -226,3 +226,11 @@ test("Stirling deposit exception and standard terms are accessible @a11y", async
   await expect(page.getByText(/More than 95 days/).first()).toBeVisible();
   await expectNoSeriousAccessibilityViolations(page);
 });
+
+test("Stirling questions carry the retreat into the contact form", async ({ page }) => {
+  const title = "A Weekend to Unwind, Move & Rest with Shruti";
+  await page.goto("/contact?retreat=" + encodeURIComponent(title));
+  await expect(page.locator("#contact-topic")).toHaveText("Workshops, retreats or classes");
+  await expect(page.locator("form").getByText(title, { exact: true })).toBeVisible();
+  await expect(page.locator("#contact-message")).toHaveValue("");
+});

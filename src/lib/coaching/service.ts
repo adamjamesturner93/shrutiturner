@@ -162,7 +162,7 @@ export async function submitCoachingEnquiry(input: {
   const answers = Object.fromEntries(
     Object.entries(input.answers).map(([key, value]) => [key, value.trim().slice(0, 4000)])
   ) as CoachingApplicationAnswerMap;
-  if (!answers.support || !answers.outcome || !answers.referral) {
+  if (!answers.support) {
     throw new Error("ANSWERS_REQUIRED");
   }
 

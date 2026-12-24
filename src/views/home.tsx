@@ -49,27 +49,32 @@ export function HomePage({ testimonials }: HomePageProps) {
         </div>
       ) : null}
       <EditorialHero
-        eyebrow="Rehabilitation | Fitness | Wellbeing"
+        eyebrow="Understanding | Movement | Strength"
         size="compact"
         title={
           <>
-            Movement that works <span className="text-brand-accent-light">with your body</span>, not
-            against it.
+            What would you love <span className="text-brand-accent-light">to be able to do?</span>
           </>
         }
         description={
           <div className="space-y-3">
             <p>
-              I work with adults who want to move, train and feel stronger, but don&apos;t feel
-              standard fitness approaches quite work for them.
+              Perhaps you'd like to lift heavier, take on a new challenge or get back to something
+              you haven't done in years.
             </p>
             <p>
-              I bring together rehabilitation, fitness and wellbeing to personalise training to work
-              with your body and lifestyle.
+              Maybe you'd simply like to feel stronger, have more energy and enjoy doing the things
+              you love for longer.
+            </p>
+            <p>
+              I'm Shruti, a strength and conditioning coach and yoga teacher with a PhD in
+              Rehabilitation. I help people understand their bodies, improve their fitness and
+              discover what they're capable of.
             </p>
           </div>
         }
-        primaryCta={{ href: "/coaching", label: "Work with me" }}
+        primaryCta={{ href: "/coaching", label: "Explore coaching" }}
+        secondaryCta={{ href: "/about", label: "Meet Shruti" }}
         aside={
           <div className="relative mx-auto max-w-xl">
             <div className="border-brand-white/10 bg-brand-white/5 relative overflow-hidden rounded-[2rem] border p-3 shadow-[0_30px_80px_rgba(0,0,0,0.28)]">
@@ -89,26 +94,25 @@ export function HomePage({ testimonials }: HomePageProps) {
 
       <MarketingSection className="bg-brand-warm">
         <SectionHeading
-          eyebrow="Is This You?"
-          title="A different approach for bodies and lives that need more nuance."
-          description="You might recognise yourself in one or more of these."
+          eyebrow="Is this you?"
+          title="There are all sorts of reasons we might want to get moving."
           align="center"
         />
         <div className="mt-12 grid gap-5 md:grid-cols-3">
           {[
             {
-              title: "Your body needs a different approach.",
-              body: "Pain, injury, health conditions or changing capacity make generic plans feel like a poor fit.",
+              title: "You want to see what you're capable of.",
+              body: "Perhaps you've got a particular goal in mind, your training has plateaued or you're curious about how much further you could go.",
               className: "border-brand-accent/20 bg-brand-accent/5",
             },
             {
-              title: "Fitness doesn’t feel built for you.",
-              body: "Gyms, classes or standard programmes can feel intimidating, rigid or inaccessible.",
+              title: "You'd quite like to know what you're doing and why.",
+              body: "There's no shortage of fitness advice. Working out which bits are relevant to you, how to put them into practice and when to change things can be a little more complicated.",
               className: "border-bronze/20 bg-bronze/5",
             },
             {
-              title: "Your life doesn’t fit a perfect routine.",
-              body: "Work, stress, energy and responsibilities mean you need something flexible enough to work in real life.",
+              title: "You need a little more flexibility.",
+              body: "Pain, injury, health conditions, work, family or simply being human can make following a set programme rather difficult. Your training can accommodate that.",
               className: "border-brand-gold/25 bg-brand-gold/5",
             },
           ].map((item) => (
@@ -121,6 +125,9 @@ export function HomePage({ testimonials }: HomePageProps) {
             </article>
           ))}
         </div>
+        <p className="mt-8 text-center text-lg">
+          You might recognise yourself in all three. I certainly do.
+        </p>
         <div className="mx-auto mt-12 aspect-video max-w-4xl overflow-hidden rounded-2xl">
           {isIntroVideoPlaying ? (
             <iframe
@@ -157,14 +164,14 @@ export function HomePage({ testimonials }: HomePageProps) {
       </MarketingSection>
 
       <MarketingSection compact className="bg-brand-dark text-brand-white">
-        <SectionHeading title="Ways to Work With Me" />
+        <SectionHeading title="How we can work together" />
         <div className="mt-8 grid gap-6 md:grid-cols-2">
           {[
             {
               title: "Personal Coaching",
               description:
-                "Individual support to build strength, confidence and capability through adaptable training.",
-              label: "Explore Coaching",
+                "Whether you're starting something new or building on years of experience, we'll work together to develop your strength, fitness and understanding of your body.",
+              label: "Explore personal coaching",
               href: "/coaching",
               image: "/images/shruti-gym-training.jpeg",
               alt: "Shruti training in the gym",
@@ -172,8 +179,8 @@ export function HomePage({ testimonials }: HomePageProps) {
             {
               title: "Retreats & Workshops",
               description:
-                "Shared experiences that create space for movement, learning, wellbeing and rest.",
-              label: "Explore Experiences",
+                "Join me for movement, thoughtful conversation, a little science and some well-earned time to yourself. There's usually plenty of opportunity to ask questions, too.",
+              label: "Explore retreats & workshops",
               href: "/retreats",
               image: "/images/shruti-yoga-warrior.jpeg",
               alt: "Shruti practising yoga outdoors",
@@ -196,7 +203,7 @@ export function HomePage({ testimonials }: HomePageProps) {
                 </p>
                 <Button
                   asChild
-                  className="bg-brand-accent-light text-brand-dark hover:bg-brand-accent-light/90 mt-auto w-full justify-between sm:w-auto"
+                  className="bg-brand-accent-light text-brand-dark hover:bg-brand-accent-light/90 mt-auto h-auto w-full justify-between py-3 text-center whitespace-normal sm:w-auto"
                 >
                   <Link href={pathway.href}>
                     {pathway.label}
@@ -209,85 +216,11 @@ export function HomePage({ testimonials }: HomePageProps) {
         </div>
       </MarketingSection>
 
-      <MarketingSection className="bg-background section-divider">
-        <SectionHeading
-          eyebrow="How It Comes Together"
-          title="Rehabilitation, fitness and wellbeing overlap."
-          description="Explore each area to see how it shapes my approach to personalising movement and training."
-          align="center"
-        />
-        <div className="mt-10">
-          <WellbeingVenn />
-        </div>
-      </MarketingSection>
-
-      <MarketingSection className="bg-brand-dark text-brand-white">
-        <div className="grid items-center gap-10 lg:grid-cols-[0.72fr_1.28fr] lg:gap-14">
-          <div className="border-brand-white/10 bg-brand-white/5 mx-auto w-full max-w-sm overflow-hidden rounded-[1.75rem] border p-3 shadow-[0_24px_60px_rgba(0,0,0,0.2)]">
-            <div className="aspect-[4/3] overflow-hidden rounded-[1.25rem] lg:aspect-[4/5]">
-              <ImageWithFallback
-                src="/images/shruti.jpeg"
-                alt="Shruti Turner hiking in Patagonia"
-                className="h-full w-full object-cover object-[center_62%]"
-              />
-            </div>
-          </div>
-
-          <div>
-            <p className="text-brand-accent-light text-xs tracking-[0.28em] uppercase">
-              Meet Shruti
-            </p>
-            <h2 className="mt-4 text-3xl leading-tight md:text-5xl">
-              Researcher. Personal Trainer. Yoga Teacher.
-            </h2>
-            <p className="text-brand-white/78 mt-5 text-lg leading-relaxed">
-              Person with a complicated body of her own.
-            </p>
-
-            <div className="mt-8 grid gap-3 md:grid-cols-3">
-              {[
-                {
-                  title: "Rehabilitation",
-                  body: "PhD and further research in rehabilitation.",
-                },
-                {
-                  title: "Fitness",
-                  body: "Personal training, strength & conditioning and exercise referral.",
-                },
-                {
-                  title: "Wellbeing",
-                  body: "Yoga, trauma-informed practice and lived experience of adapting movement around fluctuating capacity.",
-                },
-              ].map((item) => (
-                <div
-                  key={item.title}
-                  className="border-brand-white/10 bg-brand-white/6 rounded-[1.25rem] border p-5"
-                >
-                  <h3 className="text-brand-accent-light text-lg">{item.title}</h3>
-                  <p className="text-brand-white/72 mt-3 text-sm leading-relaxed">{item.body}</p>
-                </div>
-              ))}
-            </div>
-
-            <Button
-              asChild
-              size="lg"
-              className="bg-brand-accent-light text-brand-dark hover:bg-brand-accent-light/90 mt-8"
-            >
-              <Link href="/about">
-                Meet Shruti
-                <ArrowRight className="h-4 w-4" />
-              </Link>
-            </Button>
-          </div>
-        </div>
-      </MarketingSection>
-
       {testimonials.length > 0 ? (
         <MarketingSection className="bg-brand-warm">
           <SectionHeading
             eyebrow="Client Experiences"
-            title="What it can feel like when support fits."
+            title="What's possible when we work together?"
             align="center"
           />
           <div className="mt-10 grid gap-5 md:grid-cols-3">
@@ -312,18 +245,87 @@ export function HomePage({ testimonials }: HomePageProps) {
         </MarketingSection>
       ) : null}
 
+      <MarketingSection className="bg-background section-divider">
+        <SectionHeading
+          eyebrow="My approach"
+          title="Why choose between rehabilitation, fitness and wellbeing?"
+          align="center"
+        />
+        <div className="mt-10">
+          <WellbeingVenn />
+        </div>
+      </MarketingSection>
+
+      <MarketingSection className="bg-brand-dark text-brand-white">
+        <div className="grid items-center gap-10 lg:grid-cols-[0.72fr_1.28fr] lg:gap-14">
+          <div className="border-brand-white/10 bg-brand-white/5 mx-auto w-full max-w-sm overflow-hidden rounded-[1.75rem] border p-3 shadow-[0_24px_60px_rgba(0,0,0,0.2)]">
+            <div className="aspect-[4/3] overflow-hidden rounded-[1.25rem] lg:aspect-[4/5]">
+              <ImageWithFallback
+                src="/images/shruti.jpeg"
+                alt="Shruti Turner hiking in Patagonia"
+                className="h-full w-full object-cover object-[center_62%]"
+              />
+            </div>
+          </div>
+
+          <div>
+            <p className="text-brand-accent-light text-xs tracking-[0.28em] uppercase">
+              Meet Shruti
+            </p>
+            <h2 className="mt-4 text-3xl leading-tight md:text-5xl">
+              Researcher. Coach. Yoga teacher.
+            </h2>
+            <p className="text-brand-white/78 mt-5 text-lg leading-relaxed">
+              Also rather fond of mountains.
+            </p>
+
+            <div className="text-brand-white/85 mt-6 space-y-4 leading-relaxed">
+              <p>
+                I've spent years studying how people move, researching rehabilitation and helping
+                people develop their strength and fitness.
+              </p>
+              <p>
+                I've also spent a fair amount of time figuring out how to do all of that myself
+                whilst living with inflammatory arthritis, asthma and hypermobility.
+              </p>
+              <p>
+                I'm endlessly curious about what our bodies can do and particularly interested in
+                helping people enjoy doing more of the things that matter to them.
+              </p>
+            </div>
+            <Button
+              asChild
+              size="lg"
+              className="bg-brand-accent-light text-brand-dark hover:bg-brand-accent-light/90 mt-8"
+            >
+              <Link href="/about">
+                A little more about me
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            </Button>
+          </div>
+        </div>
+      </MarketingSection>
+
       <PreFooterCtaSection
         compact
-        className="-mb-24"
-        title="Not sure what kind of support you need?"
-        description="You don't need to choose a programme before we talk. Tell me what you're working towards and what's getting in the way, and we'll work out the right level of support together."
+        className="-mb-24 [&_a]:h-auto [&_a]:py-3 [&_a]:text-center [&_a]:whitespace-normal"
+        title="What's on your list?"
+        layout="centered"
         actions={[
           {
-            href: "/coaching",
-            label: "Explore coaching",
+            href: "/coaching/enquire",
+            label: "Tell me what you're working towards",
             icon: ArrowRight,
           },
+          { href: "/coaching", label: "Explore coaching", variant: "secondary" },
         ]}
+        description={
+          <>
+            It might be something you've been thinking about for years or an idea you've only just
+            started entertaining.<span className="mt-4 block">I'd love to hear about it.</span>
+          </>
+        }
       />
     </Layout>
   );

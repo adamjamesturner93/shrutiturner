@@ -89,16 +89,23 @@ describe("submitCoachingEnquiry", () => {
     );
   });
 
-  it("does not perform an email lookup when the signed-in user id is supplied", async () => {
+  it("rejects an empty combined goal without writing an application", async () => {
+    await expect(
+      submitCoachingEnquiry({
+        applicantName: "Ada Lovelace",
+        applicantEmail: "ada@example.com",
+        answers: { support: "  " },
+        consentText: "I consent.",
+      })
+    ).rejects.toThrow("ANSWERS_REQUIRED");
+    expect(coachingApplicationCreateMock).not.toHaveBeenCalled();
+  });
+  it("accepts the single required answer without referral or a signed-in email lookup", async () => {
     await submitCoachingEnquiry({
       userId: "signed_in_user_123",
       applicantName: "Ada Lovelace",
       applicantEmail: "ada@example.com",
-      answers: {
-        support: "A flexible strength plan",
-        outcome: "Build confidence",
-        referral: "Google",
-      },
+      answers: { support: "A flexible strength plan" },
       consentText: "I consent to my enquiry being processed.",
     });
 

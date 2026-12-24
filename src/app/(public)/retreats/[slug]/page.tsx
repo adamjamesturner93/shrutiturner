@@ -1,3 +1,4 @@
+import { stirlingDateId } from "@/lib/retreats/stirling";
 import { getApprovedTestimonials } from "@/lib/content/testimonials";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -53,12 +54,20 @@ async function RetreatContent({ params, searchParams }: RetreatPageProps) {
   const { date } = await searchParams;
   const retreat = await getOperationalRetreatBySlug(slug);
   if (!retreat) notFound();
+  const stirling = retreat.dates.some((item) => item.id === stirlingDateId);
+  const selected =
+    stirling && retreat.testimonialIds?.length
+      ? await getApprovedTestimonials("event-page", retreat.testimonialIds)
+      : [];
+  const testimonials = selected.length
+    ? selected
+    : await getApprovedTestimonials(stirling ? "event-page" : "retreats-workshops");
   return (
     <>
       <JsonLd data={createRetreatEventSchemas(retreat)} />
       <RetreatDetailPage
         key={`${slug}:${date || "default"}`}
-        testimonials={await getApprovedTestimonials("retreats-workshops")}
+        testimonials={testimonials}
         retreat={retreat}
         initialDateId={date}
       />

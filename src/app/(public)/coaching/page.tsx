@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { JsonLd } from "@/components/json-ld";
 import { buildSeoMetadata } from "@/lib/content/metadata";
 import { createServiceSchema, createWebPageSchema } from "@/lib/seo/structured-data";
-import { getApprovedTestimonials } from "@/lib/content/testimonials";
+import { getCoachingStories } from "@/lib/content/testimonials";
 import { CoachingPage } from "@/views/coaching";
 
 const COACHING_SOCIAL_IMAGE = "https://shrutiturner.co.uk/social/active";
@@ -30,7 +30,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function Page() {
-  const testimonials = await getApprovedTestimonials("coaching");
+  const testimonials = await getCoachingStories();
   return (
     <>
       <JsonLd

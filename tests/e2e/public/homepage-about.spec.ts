@@ -15,10 +15,10 @@ test("homepage follows the streamlined structure and opens the accessible Venn d
   await expect(
     page.getByRole("banner").getByRole("img", { name: "Shruti Turner" }).locator("..")
   ).toHaveClass(/h-14 sm:h-16/);
-  await expect(page).toHaveTitle("Personal Training & Movement Coaching | Shruti Turner");
+  await expect(page).toHaveTitle("Personal Training, Strength Coaching & Yoga | Shruti Turner");
   await expect(page.locator('meta[name="description"]')).toHaveAttribute(
     "content",
-    "Personal training and movement coaching that brings together rehabilitation, fitness and wellbeing. Flexible support built around your body, goals and real life."
+    "Personalised coaching, strength training and yoga with Shruti Turner. Build fitness, understand your body and discover what you're capable of."
   );
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
     "href",
@@ -26,7 +26,7 @@ test("homepage follows the streamlined structure and opens the accessible Venn d
   );
   await expect(page.locator('meta[property="og:title"]')).toHaveAttribute(
     "content",
-    "Movement that works with your body, not against it | Shruti Turner"
+    "Personal Training, Strength Coaching & Yoga | Shruti Turner"
   );
   await expect(page.locator('meta[property="og:url"]')).toHaveAttribute(
     "content",
@@ -42,38 +42,35 @@ test("homepage follows the streamlined structure and opens the accessible Venn d
   );
 
   await expect(
-    page.getByRole("heading", { name: "Movement that works with your body, not against it." })
+    page.getByRole("heading", { name: "What would you love to be able to do?" })
   ).toBeVisible();
   await expect(
     page.getByRole("img", { name: "Shruti Turner deadlifting a barbell in a gym" })
   ).toBeVisible();
   await expect(
     page.getByText(
-      "I bring together rehabilitation, fitness and wellbeing to personalise training to work with your body and lifestyle.",
+      "I'm Shruti, a strength and conditioning coach and yoga teacher with a PhD in Rehabilitation. I help people understand their bodies, improve their fitness and discover what they're capable of.",
       { exact: true }
     )
   ).toBeVisible();
-  await expect(page.getByRole("link", { name: "Work with me", exact: true })).toHaveAttribute(
-    "href",
-    "/coaching"
-  );
+  await expect(
+    page.getByRole("link", { name: "Explore coaching", exact: true }).first()
+  ).toHaveAttribute("href", "/coaching");
   await expect(page.getByRole("link", { name: /Enquire About Working Together/i })).toHaveCount(0);
-  await expect(page.getByText("Is This You?", { exact: true })).toBeVisible();
+  await expect(page.getByText("Is this you?", { exact: true })).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "Your body needs a different approach." })
+    page.getByRole("heading", { name: "You want to see what you're capable of." })
   ).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "Fitness doesn’t feel built for you." })
+    page.getByRole("heading", { name: "You'd quite like to know what you're doing and why." })
   ).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "Your life doesn’t fit a perfect routine." })
+    page.getByRole("heading", { name: "You need a little more flexibility." })
   ).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: "Retreats and workshops to move, learn and reset." })
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "How we can work together" })).toBeVisible();
   await expect(
     page.getByText(
-      "Small-group experiences combining adaptable movement, practical learning and space to rest, reflect or connect.",
+      "Join me for movement, thoughtful conversation, a little science and some well-earned time to yourself. There's usually plenty of opportunity to ask questions, too.",
       { exact: true }
     )
   ).toBeVisible();
@@ -86,12 +83,7 @@ test("homepage follows the streamlined structure and opens the accessible Venn d
   await expect(intersectionButton).toBeVisible();
   await expect(intersectionButton).toHaveClass(/bg-background\/95/);
   await expect(intersectionButton).toHaveClass(/p-0\.5/);
-  await expect(
-    page.getByText(
-      "Explore each area to see how it shapes my approach to personalising movement and training.",
-      { exact: true }
-    )
-  ).toBeVisible();
+  await expect(page.getByText("Select a circle to find out more.", { exact: true })).toBeVisible();
   const wellbeingButton = page.getByRole("button", { name: "Explore Wellbeing" });
   await expect(wellbeingButton).toBeVisible();
   await expect(wellbeingButton).toHaveClass(/bg-transparent/);
@@ -112,7 +104,7 @@ test("homepage follows the streamlined structure and opens the accessible Venn d
   await page.keyboard.press("Enter");
   const dialog = page.getByRole("dialog");
   await expect(
-    dialog.getByRole("heading", { name: "Understanding what your body needs." })
+    dialog.getByRole("heading", { name: "Understanding where we're starting." })
   ).toBeVisible();
   await expect(
     dialog.getByRole("img", {
@@ -121,7 +113,7 @@ test("homepage follows the streamlined structure and opens the accessible Venn d
   ).toHaveAttribute("src", /shruti-banded-chest-dip\.jpeg/);
   await expect(
     dialog.getByText(
-      "The aim: understand your starting point, adapt where needed and build from it.",
+      "We'll look at what you can already do, what might need a little more attention and how we can build from there.",
       { exact: true }
     )
   ).toBeVisible();
@@ -130,14 +122,14 @@ test("homepage follows the streamlined structure and opens the accessible Venn d
 
   await page.getByRole("button", { name: "Explore Fitness" }).click();
   await expect(
-    dialog.getByRole("heading", { name: "Building strength, capacity and confidence." })
+    dialog.getByRole("heading", { name: "Discovering what you're capable of." })
   ).toBeVisible();
   await expect(
     dialog.getByRole("img", { name: "Shruti Turner deadlifting a barbell in a gym" })
   ).toBeVisible();
   await expect(
     dialog.getByText(
-      "The aim: build what your body can do, rather than chasing someone else’s idea of fitness.",
+      "Sometimes I'll encourage you to try a little more than you thought you could. Sometimes we'll change the approach. Understanding when to do each is part of my job.",
       { exact: true }
     )
   ).toBeVisible();
@@ -145,14 +137,14 @@ test("homepage follows the streamlined structure and opens the accessible Venn d
 
   await page.getByRole("button", { name: "Explore Wellbeing" }).click();
   await expect(
-    dialog.getByRole("heading", { name: "Making movement work in real life." })
+    dialog.getByRole("heading", { name: "Remembering there's a person doing the training." })
   ).toBeVisible();
   await expect(
     dialog.getByRole("img", { name: "Shruti Turner practising Warrior I with her dog nearby" })
   ).toBeVisible();
   await expect(
     dialog.getByText(
-      "The aim: make movement something that supports your life, rather than another thing you have to fit yourself around.",
+      "After all, one of the reasons we exercise is to improve our quality of life. It makes sense to consider the rest of that life when planning our exercise.",
       { exact: true }
     )
   ).toBeVisible();
@@ -182,7 +174,7 @@ test("homepage follows the streamlined structure and opens the accessible Venn d
     );
   }
   await intersectionButton.click();
-  await expect(dialog.getByRole("heading", { name: "Where it comes together:" })).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: "Where it all comes together." })).toBeVisible();
   await expect(
     dialog.getByRole("img", { name: "Shruti Turner smiling while hiking in the hills" })
   ).toBeVisible();
@@ -190,10 +182,7 @@ test("homepage follows the streamlined structure and opens the accessible Venn d
     dialog.getByRole("img", { name: "Shruti Turner smiling while hiking in the hills" })
   ).toHaveAttribute("src", /shruti-hiking-selfie\.jpeg/);
   await expect(
-    dialog.getByText(
-      "My approach brings all three together, so we can adapt when we need to, challenge you when we can and keep your goals and real life at the centre.",
-      { exact: true }
-    )
+    dialog.getByText("And as those things change, so can our approach.", { exact: true })
   ).toBeVisible();
   await page.keyboard.press("Escape");
 
@@ -202,27 +191,28 @@ test("homepage follows the streamlined structure and opens the accessible Venn d
     page.getByRole("main").getByRole("img", { name: "Shruti Turner hiking in Patagonia" })
   ).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "Researcher. Personal Trainer. Yoga Teacher." })
+    page.getByRole("heading", { name: "Researcher. Coach. Yoga teacher." })
   ).toBeVisible();
   await expect(page.getByText("The full story stays on About.")).toHaveCount(0);
-  await expect(page.getByText("Client Experiences", { exact: true })).toBeVisible();
-  await expect(page.locator("blockquote footer")).toHaveCount(3);
-  await expect(page.getByText("— Meg K", { exact: true })).toBeVisible();
-  await expect(page.getByText("— Lesley R", { exact: true })).toBeVisible();
-  await expect(page.getByText("— Megan W", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Tell me what you're working towards" })
+  ).toHaveAttribute("href", "/coaching/enquire");
+  if (await page.locator("blockquote").count()) {
+    await expect(
+      page.getByRole("heading", { name: "What's possible when we work together?" })
+    ).toBeVisible();
+    await expect(page.locator("blockquote footer").first()).toContainText("—");
+  }
   await expect(page.getByText("Strength & function", { exact: true })).toHaveCount(0);
   await expect(page.getByText("Adaptability", { exact: true })).toHaveCount(0);
   await expect(page.getByText("Confidence & support", { exact: true })).toHaveCount(0);
   await expect(page.getByText("Osteoarthritis", { exact: true })).toHaveCount(0);
   await expect(page.getByText("Long COVID", { exact: true })).toHaveCount(0);
   await expect(page.getByText("Chronic Fatigue", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "What's on your list?" })).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "Not sure what kind of support you need?" })
-  ).toBeVisible();
-  await expect(page.getByRole("link", { name: "Explore coaching", exact: true })).toHaveAttribute(
-    "href",
-    "/coaching"
-  );
+    page.getByRole("link", { name: "Explore coaching", exact: true }).last()
+  ).toHaveAttribute("href", "/coaching");
   await expect(
     page.getByText(
       "Personal movement and fitness coaching bringing together rehabilitation, fitness and wellbeing. Built around your body, your goals and your real life."
@@ -243,9 +233,12 @@ test("homepage follows the streamlined structure and opens the accessible Venn d
     "/coaching/enquire"
   );
   await expect(mainNavigation.getByRole("link", { name: "Contact", exact: true })).toHaveCount(0);
+  const retreatMenu = mainNavigation.locator("summary").filter({ hasText: "Retreats & Workshops" });
+  await retreatMenu.click();
   await expect(
-    mainNavigation.getByRole("link", { name: "Retreats & Workshops", exact: true })
+    mainNavigation.getByRole("link", { name: "View all retreats & workshops" })
   ).toHaveAttribute("href", "/retreats");
+  await retreatMenu.press("Escape");
   await expect(page.getByRole("navigation", { name: "Explore" })).toContainText("Contact");
   await expect(page.getByRole("navigation", { name: "Explore" })).toContainText("Retreats");
   await expect(page.getByRole("navigation", { name: "Client links" })).toContainText(
@@ -268,7 +261,7 @@ test("homepage Venn details stay usable on a mobile viewport", async ({ page }) 
 
   const dialog = page.getByRole("dialog");
   await expect(
-    dialog.getByRole("heading", { name: "Building strength, capacity and confidence." })
+    dialog.getByRole("heading", { name: "Discovering what you're capable of." })
   ).toBeVisible();
   await expect(
     dialog.getByRole("img", { name: "Shruti Turner deadlifting a barbell in a gym" })

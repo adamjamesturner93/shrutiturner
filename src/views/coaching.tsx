@@ -22,63 +22,70 @@ import type { TestimonialContent } from "@/lib/content/types";
 
 const coachingFit = [
   {
-    title: "Training that can adapt.",
+    title: "Enjoying the adventure",
     description:
-      "Your programme can change as your strength, confidence, energy, goals or circumstances change, rather than expecting you to follow the same plan regardless.",
-    image: "/images/shruti-yoga-warrior.jpeg",
-  },
-  {
-    title: "Structure without rigidity.",
-    description:
-      "You have a clear direction and something to work towards, without feeling like one missed session or difficult week means you’ve fallen off track.",
+      "You've booked a walking holiday and would quite like to enjoy the last day as much as the first.",
     image: "/images/shruti-outdoor-training.jpeg",
   },
   {
-    title: "A coach, not just a programme.",
+    title: "Getting stronger",
     description:
-      "You have someone to help you make decisions, understand what your body is telling you and work out what to change when something isn’t quite working.",
+      "You're already training but feel a little stuck. You'd like to improve your technique, progress your lifts or try something new.",
+    image: "/images/shruti-gym-training.jpeg",
+  },
+  {
+    title: "Getting back to it",
+    description:
+      "An injury, illness or change in circumstances has interrupted your training and you're working out how to build things back up.",
+    image: "/images/shruti-yoga-warrior.jpeg",
+  },
+  {
+    title: "Looking after your future self",
+    description:
+      "You'd like to develop the strength, fitness and mobility to keep doing the things you enjoy as you get older.",
     image: "/images/shruti-coaching.jpeg",
   },
-] as const;
-
+];
 const workingTogether = [
   {
     step: "01",
-    title: "We start with you",
+    title: "Let's have a chat.",
     description:
-      "We begin with an enquiry, followed by a 30-minute consultation about what you want to achieve, what movement currently looks like for you and anything your training needs to work around.",
+      "We'll spend 30 minutes talking about what you'd like to achieve, what you're currently doing, what you enjoy and anything else that might influence your training.",
   },
   {
     step: "02",
-    title: "We build your approach",
+    title: "I'll put your programme together.",
     description:
-      "I use that information to create a personalised plan around your goals, preferences, experience and real life, with options and adaptations where they’re useful.",
+      "Your training will reflect your goals, experience, available equipment, preferences and the time you realistically have.",
   },
   {
     step: "03",
-    title: "We adapt as you go",
+    title: "We'll see how you get on.",
     description:
-      "Your plan isn’t fixed. We use your feedback, progress and what’s happening in your life to decide what to progress, change or simplify over time.",
+      "We'll review your progress, talk through your experiences and decide when to challenge you further, change direction or give something a little more time.",
   },
-] as const;
-
-// Marketing-only prototype. These presentation tiers deliberately do not use the billing catalogue.
+];
 const marketingTiers = [
   {
-    name: "Monthly Support",
+    name: "Monthly Coaching",
+    analyticsPlan: "monthly",
     subtitle: "Monthly review & coaching",
-    bestFor: "For people who are happy working independently between planned reviews.",
-    price: "£95 / month",
+    bestFor:
+      "You're happy training independently and would like a clear programme, a monthly review and someone to ask when questions crop up.",
+    price: "£95/month",
     features: [
       "Monthly programme review and updates.",
       "Exercise comments for questions or feedback between reviews.",
     ],
   },
   {
-    name: "Weekly Support",
+    name: "Weekly Coaching",
+    analyticsPlan: "weekly",
     subtitle: "Weekly review & coaching",
-    bestFor: "For people who want more regular review, feedback and support as they train.",
-    price: "£130 / month",
+    bestFor:
+      "You'd appreciate a little more regular feedback, particularly as you build your training, work towards a goal or navigate a busy schedule.",
+    price: "£130/month",
     features: [
       "Weekly programme review and updates.",
       "Exercise comments for questions or feedback between reviews.",
@@ -86,10 +93,12 @@ const marketingTiers = [
     ],
   },
   {
-    name: "1:1 Coaching",
+    name: "Responsive Coaching",
+    analyticsPlan: "one_to_one",
     subtitle: "Responsive, collaborative coaching",
-    bestFor: "Our most responsive and collaborative level of support.",
-    price: "£180 / month",
+    bestFor:
+      "You'd like to work closely together, with more frequent conversations and the flexibility to make changes as things happen.",
+    price: "£180/month",
     features: [
       "Reactive programme adjustments as your needs change.",
       "Ongoing direct messaging through Everfit, typically answered within 24 hours.",
@@ -100,14 +109,15 @@ const marketingTiers = [
 ] as const;
 
 const sharedFoundations = [
-  "A personalised training programme built around your goals, experience and real life.",
-  "Training that can adapt as your body, confidence or circumstances change.",
-  "A 30-minute coaching call with Shruti each month.",
-  "Regular feedback and check-ins through Everfit.",
-  "Clear exercise guidance, options and progressions.",
-  "Coaching that considers the context behind your training, not just the exercises.",
-] as const;
-
+  "A personalised training programme.",
+  "A 30-minute coaching call each month.",
+  "Exercise demonstrations, guidance and alternatives.",
+  "Feedback and check-ins through Everfit.",
+  "Programme reviews and progressions.",
+  "Opportunities to ask questions and understand your training.",
+];
+const cancellation =
+  "Coaching is billed monthly after the consultation, agreement and payment. Cancellation requires one month's notice; depending on your billing date, the next payment after notice may be your final payment.";
 const faqs = [
   {
     question: "How do I know which level of support is right for me?",
@@ -115,15 +125,31 @@ const faqs = [
       "You do not need to decide before enquiring. The 30-minute consultation gives us space to understand what you need and recommend the most suitable level of support.",
   },
   {
-    question: "Why is Everfit part of coaching?",
+    question: "Do I need to be a beginner?",
     answer:
-      "Everfit keeps your programme, check-ins and resources easy to find. It is the delivery tool; the coaching relationship, review and decision-making come from Shruti.",
+      "Not at all. You might be exploring exercise for the first time, returning after a break or looking to progress something you've been doing for years.",
   },
   {
-    question: "Is there a minimum commitment?",
+    question: "Do I need to have an injury or health condition?",
     answer:
-      "Coaching is billed monthly after the consultation, agreement and payment. Cancellation requires one month's notice; depending on your billing date, the next payment after notice may be your final payment.",
+      "No. My background in rehabilitation informs how I coach everyone, whatever their starting point.",
   },
+  {
+    question: "Do I need a gym membership?",
+    answer:
+      "We'll discuss where you enjoy training and what equipment you have access to, then consider what's appropriate for your goals.",
+  },
+  {
+    question: "Can I work towards a specific goal?",
+    answer:
+      "Absolutely. Tell me what you're hoping to achieve and we'll discuss how I can help, including whether I'm the right person to support you.",
+  },
+  {
+    question: "What if my circumstances change?",
+    answer:
+      "Tell me. We can review what's happening, what you can realistically manage and whether your training needs to change.",
+  },
+  { question: "Is there a minimum commitment?", answer: cancellation },
   {
     question: "Can I purchase coaching immediately?",
     answer:
@@ -148,15 +174,22 @@ export function CoachingPage({ testimonials = [] }: { testimonials?: Testimonial
         <div aria-hidden="true" className="absolute inset-0 -z-10 bg-black/65" />
         <div className="mx-auto max-w-4xl py-8 text-center">
           <p className="text-brand-accent-light text-sm tracking-widest uppercase">
-            Personal coaching
+            Online personal coaching
           </p>
           <h1 className="mt-5 text-4xl leading-tight sm:text-5xl lg:text-6xl">
-            Coaching built around your body and your real life.
+            Let's find out what you're capable of.
           </h1>
-          <p className="mx-auto mt-6 max-w-2xl text-lg leading-relaxed text-white/90">
-            Personal training and movement coaching with the structure, conversation and flexibility
-            to adapt as you do.
-          </p>
+          <div className="mx-auto mt-6 max-w-2xl space-y-4 text-lg leading-relaxed text-white/90">
+            <p>
+              Getting stronger, improving your fitness or working towards a particular goal can be
+              incredibly rewarding.
+            </p>
+            <p>
+              Figuring out what to do, how often to do it and whether you're making progress can be
+              a little less enjoyable.
+            </p>
+            <p>That's where I come in.</p>
+          </div>
           <div className="mt-8 flex flex-col justify-center gap-4 sm:flex-row">
             <Button
               asChild
@@ -173,7 +206,7 @@ export function CoachingPage({ testimonials = [] }: { testimonials?: Testimonial
               variant="outline"
               className="border-white/40 bg-black/25 text-white hover:bg-black/50 hover:text-white"
             >
-              <a href="#support-levels">Explore support levels</a>
+              <a href="#support-levels">Explore coaching options</a>
             </Button>
           </div>
         </div>
@@ -181,16 +214,15 @@ export function CoachingPage({ testimonials = [] }: { testimonials?: Testimonial
 
       <MarketingSection compact id="is-coaching-right" className="section-wash">
         <SectionHeading
-          eyebrow="Is coaching right for me?"
-          title="Coaching can help when you want a plan that gives you direction."
-          description="You might benefit from coaching if you want support that feels personal, flexible and built around what you actually need."
+          title="What would you like to work towards?"
+          description="Some people come to me with a very specific goal. Others know they'd like to feel fitter or stronger but haven't quite worked out what that looks like yet."
           align="center"
         />
-        <div className="mt-10 grid gap-4 md:flex">
+        <div className="mt-10 grid gap-4 sm:grid-cols-2 xl:flex">
           {coachingFit.map((item, index) => (
             <article
               key={item.title}
-              className={`bg-brand-dark relative isolate min-w-0 overflow-hidden rounded-[1.75rem] text-white motion-reduce:transition-none md:h-[28rem] md:basis-0 md:transition-[flex-grow] md:duration-700 md:ease-in-out ${activeBenefit === index ? "md:grow-[2]" : "md:grow"}`}
+              className={`bg-brand-dark relative isolate min-w-0 overflow-hidden rounded-[1.75rem] text-white motion-reduce:transition-none xl:h-[28rem] xl:basis-0 xl:transition-[flex-grow] xl:duration-700 xl:ease-in-out ${activeBenefit === index ? "xl:grow-[2]" : "xl:grow"}`}
             >
               <ImageWithFallback
                 src={item.image}
@@ -201,7 +233,7 @@ export function CoachingPage({ testimonials = [] }: { testimonials?: Testimonial
               />
               <div
                 aria-hidden="true"
-                className="absolute inset-0 -z-10 bg-gradient-to-t from-black/95 via-black/50 to-black/20"
+                className="absolute inset-0 -z-10 bg-gradient-to-t from-black/95 via-black/65 to-black/20"
               />
               <h3>
                 <button
@@ -210,20 +242,51 @@ export function CoachingPage({ testimonials = [] }: { testimonials?: Testimonial
                   onMouseEnter={() => setActiveBenefit(index)}
                   onFocus={() => setActiveBenefit(index)}
                   onClick={() => setActiveBenefit(index)}
-                  className="flex min-h-64 w-full flex-col justify-end p-6 text-left text-2xl focus-visible:outline-2 focus-visible:outline-offset-[-6px] focus-visible:outline-white md:h-full md:justify-start"
+                  className="flex min-h-64 w-full flex-col justify-end p-6 text-left text-2xl focus-visible:outline-2 focus-visible:outline-offset-[-6px] focus-visible:outline-white xl:h-full xl:justify-start"
                 >
-                  <span className="mt-8 md:absolute md:inset-x-6 md:bottom-36">{item.title}</span>
+                  <span className="mt-8 xl:absolute xl:inset-x-6 xl:bottom-44">{item.title}</span>
                 </button>
               </h3>
               <p
-                className={`px-6 pb-6 text-base leading-relaxed motion-reduce:transition-none md:absolute md:bottom-0 md:w-[min(26rem,100%)] md:transition-opacity md:duration-200 ${activeBenefit === index ? "md:opacity-100 md:delay-500" : "md:opacity-0"}`}
+                className={`px-6 pb-6 text-base leading-relaxed motion-reduce:transition-none xl:absolute xl:bottom-0 xl:w-[min(26rem,100%)] xl:transition-opacity xl:duration-200 ${activeBenefit === index ? "xl:opacity-100 xl:delay-500" : "xl:opacity-0"}`}
               >
                 {item.description}
               </p>
             </article>
           ))}
         </div>
+        <p className="mt-8 text-center text-lg">
+          Whatever brings you here, we'll start with what's important to you.
+        </p>
       </MarketingSection>
+      <MarketingSection compact className="section-divider" contentClassName="max-w-3xl">
+        <SectionHeading title="What you're actually getting when you work with me." />
+        <div className="mt-6 space-y-4 text-lg leading-relaxed">
+          <p>A training programme is part of it, of course.</p>
+          <p>
+            But I think some of the most valuable coaching happens in the conversations around that
+            programme.
+          </p>
+          <p className="text-brand-accent border-brand-accent border-l-2 pl-5 font-medium">
+            Why are we doing this exercise? Could I lift a little heavier? What should I do if I've
+            missed a week? How do I know whether something is working?
+          </p>
+          <p>
+            I want you to feel comfortable asking questions, challenging my suggestions and telling
+            me when something doesn't feel quite right.
+          </p>
+          <p>
+            The more we understand about how you respond to training, the better we can make it work
+            for you.
+          </p>
+        </div>
+      </MarketingSection>
+
+      {testimonials.length > 0 && (
+        <MarketingSection compact contentClassName="max-w-7xl">
+          <TestimonialQuotes testimonials={testimonials} title="What coaching clients say" />
+        </MarketingSection>
+      )}
 
       <MarketingSection compact className="section-wash">
         <div className="bg-background grid items-center gap-6 rounded-[2rem] border p-5 sm:grid-cols-[minmax(0,0.6fr)_minmax(0,1.4fr)] md:gap-10 md:p-8">
@@ -234,15 +297,25 @@ export function CoachingPage({ testimonials = [] }: { testimonials?: Testimonial
             sizes="(max-width: 639px) 100vw, 350px"
           />
           <div>
-            <h2 className="text-3xl md:text-4xl">Why Work With Shruti?</h2>
-            <p className="text-muted-foreground mt-4 leading-relaxed">
-              My PhD in Rehabilitation sits alongside my experience in personal training, strength
-              and conditioning, and yoga. Living with inflammatory arthritis, asthma and
-              hypermobility has also shaped how I understand movement and the importance of
-              adaptability. I bring this professional knowledge and lived experience together to
-              understand what matters to you and build movement and training that fits your body,
-              goals and everyday life.
-            </p>
+            <h2 className="text-3xl md:text-4xl">
+              A little about the person writing your programme.
+            </h2>
+            <div className="text-muted-foreground mt-4 space-y-4 leading-relaxed">
+              <p>
+                My PhD in Rehabilitation and background in biomechanics inform how I think about
+                movement. My training in strength and conditioning, personal training and yoga gives
+                us plenty of ways to put that knowledge into practice.
+              </p>
+              <p>
+                Living with inflammatory arthritis, asthma and hypermobility has also given me
+                plenty of opportunities to put my own advice to the test.
+              </p>
+              <p>
+                I enjoy a challenge. I also quite like having enough energy left afterwards to enjoy
+                the rest of my day.
+              </p>
+              <p>I suspect I'm not alone in that.</p>
+            </div>
             <Button asChild variant="outline" className="mt-6">
               <Link href="/about">
                 Meet Shruti
@@ -256,10 +329,7 @@ export function CoachingPage({ testimonials = [] }: { testimonials?: Testimonial
       <MarketingSection compact className="section-divider">
         <div className="mx-auto max-w-6xl">
           <div>
-            <SectionHeading
-              title="Working together"
-              description="A clear plan, ongoing conversation and room to adapt when you need it."
-            />
+            <SectionHeading title="Working together" />
             <ol className="mt-9 grid gap-5 md:grid-cols-3">
               {workingTogether.map((item) => (
                 <li
@@ -288,9 +358,9 @@ export function CoachingPage({ testimonials = [] }: { testimonials?: Testimonial
         contentClassName="max-w-7xl rounded-[2rem] bg-brand-dark p-7 text-white md:p-12"
       >
         <SectionHeading
-          eyebrow="Personal support at every level"
+          eyebrow="Included in every plan"
           eyebrowClassName="text-white/80"
-          title="Included in every plan"
+          title="Whichever option you choose, you'll work directly with me."
           align="center"
         />
         <ul className="mx-auto mt-10 grid max-w-4xl gap-4 md:grid-cols-2">
@@ -317,8 +387,8 @@ export function CoachingPage({ testimonials = [] }: { testimonials?: Testimonial
       >
         <SectionHeading
           eyebrow="Levels of support"
-          title="The coaching stays personal."
-          description="Choose the level of contact that best suits how much guidance, feedback and conversation you want. If you’re unsure, you don’t need to decide before enquiring."
+          title="How often would you like us to check in?"
+          description="The main difference between my coaching options is how frequently we review your training and how much contact you'd like between sessions."
           align="center"
         />
         <div className="mt-12 grid gap-6 lg:grid-cols-3">
@@ -343,26 +413,23 @@ export function CoachingPage({ testimonials = [] }: { testimonials?: Testimonial
                   </li>
                 ))}
               </ul>
-              <Button asChild size="lg" className="mt-7">
-                <Link
-                  href="/coaching/enquire"
-                  data-analytics-plan={
-                    tier.name === "Monthly Support"
-                      ? "monthly"
-                      : tier.name === "Weekly Support"
-                        ? "weekly"
-                        : "one_to_one"
-                  }
-                >
+              <Button asChild size="lg" className="mt-7 h-auto py-3 text-center whitespace-normal">
+                <Link href="/coaching/enquire" data-analytics-plan={tier.analyticsPlan}>
                   <MessageCircle className="h-4 w-4" />
-                  Enquire
+                  Enquire about coaching
                 </Link>
               </Button>
             </article>
           ))}
         </div>
+        <div className="mx-auto mt-8 max-w-3xl space-y-3 text-center leading-relaxed">
+          <p>
+            Unsure which option would suit you? That's something we can discuss during your
+            consultation. You don't need to decide before getting in touch.
+          </p>
+          <p className="text-muted-foreground text-sm">{cancellation}</p>
+        </div>
       </MarketingSection>
-
       <MarketingSection compact className="section-wash" contentClassName="max-w-4xl">
         <div className="marketing-panel overflow-hidden rounded-[2rem] p-3">
           <div className="aspect-video overflow-hidden rounded-[1.45rem]">
@@ -399,23 +466,17 @@ export function CoachingPage({ testimonials = [] }: { testimonials?: Testimonial
             )}
           </div>
           <div className="p-5 md:p-6">
-            <p className="text-brand-accent text-xs tracking-[0.2em] uppercase">
-              The tool, not the service
-            </p>
-            <h3 className="mt-3 text-2xl">Everything in one place.</h3>
-            <p className="text-muted-foreground mt-3 text-sm leading-relaxed">
-              Your programme, check-ins and resources live in the Everfit app so they stay easy to
-              access. Shruti is your coach; Everfit is simply where the work is organised.
-            </p>
+            <h2 className="mt-3 text-2xl">Your training, all in one place.</h2>
+            <div className="text-muted-foreground mt-3 space-y-3 leading-relaxed">
+              <p>
+                I use Everfit to share your programme, demonstrate exercises, keep track of your
+                progress and receive your feedback.
+              </p>
+              <p>You'll be working with me. The app just helps us keep everything organised.</p>
+            </div>
           </div>
         </div>
       </MarketingSection>
-
-      {testimonials.length > 0 && (
-        <MarketingSection compact contentClassName="max-w-7xl">
-          <TestimonialQuotes testimonials={testimonials} title="What coaching clients say" />
-        </MarketingSection>
-      )}
 
       <MarketingSection compact className="section-divider" contentClassName="max-w-4xl">
         <SectionHeading
@@ -438,8 +499,8 @@ export function CoachingPage({ testimonials = [] }: { testimonials?: Testimonial
 
       <PreFooterCtaSection
         eyebrow="Start a conversation"
-        title="Let’s find the right level of support for you."
-        description="You do not need to know which option you need. Tell me what you want help with and we’ll work it out together."
+        title="Shall we have a chat?"
+        description="Tell me what you'd like to achieve, what you're curious about or what you've been finding difficult. We'll take it from there."
         layout="centered"
         actions={[
           {

@@ -2,7 +2,8 @@
 import { RetreatTicketChoices } from "@/components/retreat-ticket-choices";
 import { pairSavings } from "@/lib/retreats/pair-savings";
 import { track } from "@/lib/analytics/client";
-import { isPrivateRoom } from "@/lib/retreats/room-choice";
+import { stirlingDateId } from "@/lib/retreats/stirling";
+import { groupRoomChoices, isPrivateRoom } from "@/lib/retreats/room-choice";
 import { AnalyticsPage } from "@/components/analytics/page";
 
 import { RetreatRoomChoices } from "@/components/retreat-room-choices";
@@ -266,6 +267,10 @@ export function RetreatDetailPage({
   const paymentCopy = selectedDate?.paymentCopy;
   const selectedTimezone = selectedDate?.timezone || "Europe/London";
   const selectedVenue = selectedDate?.venue || retreat.venue;
+  const stirling = selectedDate?.id === stirlingDateId;
+  const contactHref = stirling
+    ? `/contact?retreat=${encodeURIComponent(retreat.title)}`
+    : "/contact";
   const selectedLocation = selectedDate?.location || selectedDate?.venueName || retreat.location;
   const checkoutHref =
     selectedDate && selectedRoom
@@ -511,7 +516,9 @@ export function RetreatDetailPage({
           <div className="mx-auto flex min-h-[30rem] max-w-5xl flex-col justify-center py-12 text-center md:min-h-[34rem]">
             <div className="text-brand-accent-light inline-flex items-center justify-center gap-2 text-sm">
               <MapPin className="h-4 w-4" />
-              {selectedLocation}
+              {stirling && selectedDate.venueName
+                ? `${selectedDate.venueName}, ${selectedVenue?.townOrCity || selectedLocation.split(",")[0]}`
+                : selectedLocation}
             </div>
             <h1 className="mx-auto mt-5 max-w-4xl text-4xl leading-[1.08] tracking-[-0.03em] sm:text-5xl lg:text-6xl">
               {retreat.title}
@@ -519,7 +526,7 @@ export function RetreatDetailPage({
             <p className="text-brand-accent-light mx-auto mt-4 max-w-3xl text-xl leading-relaxed">
               {retreat.subtitle}
             </p>
-            {selectedDate?.refundNotes && (
+            {!stirling && selectedDate?.refundNotes && (
               <p className="mx-auto mt-4 max-w-xl text-sm">{selectedDate.refundNotes}</p>
             )}
             <div className="mt-7 flex flex-wrap justify-center gap-3">
@@ -541,6 +548,11 @@ export function RetreatDetailPage({
                   )}
                 </span>
               ) : null}
+              {stirling && (
+                <span className="border-brand-white/12 text-brand-white/84 rounded-full border bg-black/35 px-4 py-2 text-sm">
+                  Maximum {selectedDate.totalSpaces} guests
+                </span>
+              )}
               {selectedDate && isLiveOnlineExperience ? (
                 <span className="border-brand-white/12 text-brand-white/84 rounded-full border bg-black/35 px-4 py-2 text-sm">
                   Times shown in {selectedTimezone}
@@ -561,7 +573,13 @@ export function RetreatDetailPage({
                 size="lg"
                 className="bg-brand-accent-light text-brand-dark hover:bg-brand-accent-light/90"
               >
-                <a href="#booking">{hasMultipleDates ? "Choose Your Date" : "Book your place"}</a>
+                <a href="#booking">
+                  {stirling
+                    ? "Choose your room"
+                    : hasMultipleDates
+                      ? "Choose Your Date"
+                      : "Book your place"}
+                </a>
               </Button>
               <Button
                 asChild
@@ -569,7 +587,7 @@ export function RetreatDetailPage({
                 variant="outline"
                 className="border-brand-white/25 text-brand-white hover:bg-brand-white/12 hover:text-brand-white focus-visible:text-brand-white focus-visible:ring-brand-accent-light bg-black/35"
               >
-                <Link href="/contact">Ask a Question</Link>
+                <Link href={contactHref}>{stirling ? "Ask me a question" : "Ask a Question"}</Link>
               </Button>
             </div>
           </div>
@@ -609,10 +627,15 @@ export function RetreatDetailPage({
         <div className="container mx-auto grid max-w-7xl gap-12 px-4 lg:grid-cols-[minmax(0,1fr)_25rem]">
           <div className="space-y-10">
             <div className="marketing-panel rounded-[1.85rem] p-7 md:p-8">
+              {stirling && (
+                <h2 className="mb-5 text-3xl md:text-4xl">
+                  What would you do with a weekend to yourself?
+                </h2>
+              )}
               <MarkdownContent className="text-muted-foreground leading-relaxed">
                 {retreat.fullDescription}
               </MarkdownContent>
-              {retreat.atmosphereDescription && (
+              {!stirling && retreat.atmosphereDescription && (
                 <p className="text-muted-foreground mt-5 border-t pt-5 leading-relaxed">
                   {retreat.atmosphereDescription}
                 </p>
@@ -621,8 +644,10 @@ export function RetreatDetailPage({
 
             {retreat.suitableFor.length > 0 || retreat.audienceDescription ? (
               <div className="border-brand-dark/10 bg-background rounded-[1.85rem] border p-7 shadow-[0_18px_40px_rgba(46,31,51,0.05)]">
-                <h2 className="text-3xl md:text-4xl">Who it&apos;s for</h2>
-                {retreat.audienceDescription && (
+                <h2 className="text-3xl md:text-4xl">
+                  {stirling ? "Would you enjoy this weekend?" : "Who it's for"}
+                </h2>
+                {!stirling && retreat.audienceDescription && (
                   <p className="text-muted-foreground mt-4 leading-relaxed">
                     {retreat.audienceDescription}
                   </p>
@@ -635,6 +660,11 @@ export function RetreatDetailPage({
                     </li>
                   ))}
                 </ul>
+                {stirling && retreat.audienceDescription && (
+                  <p className="text-muted-foreground mt-5 leading-relaxed">
+                    {retreat.audienceDescription}
+                  </p>
+                )}
               </div>
             ) : null}
 
@@ -683,20 +713,45 @@ export function RetreatDetailPage({
                   className="h-24 w-24 rounded-full object-cover"
                 />
                 <div>
-                  <p className="text-brand-accent text-sm">Your host</p>
-                  <h2 id="host-heading" className="mt-1 text-2xl">
-                    Shruti Turner
-                  </h2>
-                  <p className="text-muted-foreground mt-3 max-w-prose text-sm leading-relaxed">
-                    Shruti brings together rehabilitation knowledge, strength coaching and yoga
-                    teaching to offer movement that can adapt to different bodies, experience and
-                    energy levels.
-                  </p>
+                  {stirling ? (
+                    <>
+                      <h2 id="host-heading" className="text-2xl">
+                        Your weekend with me
+                      </h2>
+                      <div className="text-muted-foreground mt-4 max-w-prose space-y-4 leading-relaxed">
+                        <p>
+                          I'm Shruti, a yoga teacher and strength and conditioning coach with a PhD
+                          in Rehabilitation.
+                        </p>
+                        <p>
+                          I love being outdoors, having interesting conversations and finding ways
+                          to make movement enjoyable and accessible.
+                        </p>
+                        <p>
+                          I've also been on enough holidays to know that sometimes the thing you
+                          need most is an afternoon with absolutely nothing planned.
+                        </p>
+                        <p>I'd love to share this weekend with you.</p>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <p className="text-brand-accent text-sm">Your host</p>
+                      <h2 id="host-heading" className="mt-1 text-2xl">
+                        Shruti Turner
+                      </h2>
+                      <p className="text-muted-foreground mt-3 max-w-prose text-sm leading-relaxed">
+                        Shruti brings together rehabilitation knowledge, strength coaching and yoga
+                        teaching to offer movement that can adapt to different bodies, experience
+                        and energy levels.
+                      </p>
+                    </>
+                  )}
                   <Link
                     href="/about"
                     className="text-brand-accent mt-2 inline-block py-2 underline"
                   >
-                    Meet Shruti and explore her approach
+                    {stirling ? "A little more about me" : "Meet Shruti and explore her approach"}
                   </Link>
                 </div>
               </div>
@@ -775,26 +830,60 @@ export function RetreatDetailPage({
             {requiresAccommodation && retreat.accommodation ? (
               <div className="border-brand-dark/10 bg-background rounded-[1.85rem] border p-7 shadow-[0_18px_40px_rgba(46,31,51,0.05)]">
                 <h2 id="stay" className="scroll-mt-40 text-3xl md:text-4xl">
-                  Where you’ll stay
+                  {stirling ? "Make yourself at home." : "Where you’ll stay"}
                 </h2>
-                <p className="text-muted-foreground mt-4 leading-relaxed">
+                <p className="text-muted-foreground mt-4 leading-relaxed whitespace-pre-line">
                   {retreat.accommodation}
                 </p>
                 <div className="mt-6">
                   <RetreatGallery images={retreat.gallery || []} />
                 </div>
+                {stirling && selectedVenue?.accessibilityNotes && (
+                  <div className="mt-8 border-t pt-8">
+                    <h3 className="text-2xl">Accessibility</h3>
+                    <MarkdownContent className="text-muted-foreground mt-3 leading-relaxed">
+                      {selectedVenue.accessibilityNotes}
+                    </MarkdownContent>
+                  </div>
+                )}
                 {venueTravel}
               </div>
             ) : null}
             {retreat.foodAndDrinkDescription && !isOnlineExperience ? (
               <div className="border-brand-dark/10 bg-background rounded-[1.85rem] border p-7 shadow-[0_18px_40px_rgba(46,31,51,0.05)]">
-                <h2 className="text-3xl md:text-4xl">Food and drink</h2>
-                <p className="text-muted-foreground mt-4 leading-relaxed">
+                <h2 className="text-3xl md:text-4xl">
+                  {stirling ? "An important part of any weekend away." : "Food and drink"}
+                </h2>
+                <p className="text-muted-foreground mt-4 leading-relaxed whitespace-pre-line">
                   {retreat.foodAndDrinkDescription}
                 </p>
               </div>
             ) : null}
 
+            {stirling &&
+              selectedDate.addons
+                .filter((addon) => !addon.requiresTimeSlot)
+                .map((addon) => (
+                  <section
+                    key={addon.id}
+                    className="marketing-panel space-y-3 rounded-[1.85rem] p-7 md:p-8"
+                  >
+                    <h2 className="text-2xl">{addon.name}</h2>
+                    <p>{addon.description}</p>
+                    <p className="font-medium">
+                      {formatMoney(addon.pricePence, addon.currency)} ·{" "}
+                      {addon.availableQuantity === 0 ? (
+                        "Fully booked"
+                      ) : (
+                        <>
+                          Optional at checkout
+                          {addon.availableQuantity !== null &&
+                            ` · ${addon.availableQuantity} available`}
+                        </>
+                      )}
+                    </p>
+                  </section>
+                ))}
             {retreat.whatToBring && retreat.whatToBring.length > 0 ? (
               <div className="border-brand-dark/10 bg-background rounded-[1.85rem] border p-7 shadow-[0_18px_40px_rgba(46,31,51,0.05)]">
                 <h2 className="text-3xl md:text-4xl">What to bring</h2>
@@ -841,7 +930,10 @@ export function RetreatDetailPage({
                   law requires it. Your statutory rights are unaffected.
                 </p>
                 <p>
-                  <Link className="text-brand-accent underline underline-offset-4" href="/contact">
+                  <Link
+                    className="text-brand-accent underline underline-offset-4"
+                    href={contactHref}
+                  >
                     Get in touch
                   </Link>{" "}
                   or read the{" "}
@@ -913,6 +1005,25 @@ export function RetreatDetailPage({
                 ) : null}
                 {!paymentCopy && selectedDate?.refundNotes && (
                   <p className="mt-2 text-sm">{selectedDate.refundNotes}</p>
+                )}
+                {stirling && (
+                  <div className="mt-5 space-y-3 border-t pt-4 text-sm">
+                    {groupRoomChoices(selectedDate.roomOptions).map((group) => (
+                      <div key={group.id}>
+                        <p className="font-medium">{group.label}</p>
+                        <p className="text-muted-foreground">
+                          {group.available ? (
+                            <>
+                              From {formatMoney(group.pricePence, retreat.currency)}{" "}
+                              {group.privateRoom ? "per room" : "per bed"}
+                            </>
+                          ) : (
+                            "Sold out"
+                          )}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
                 )}
                 {hasEarlyBirdPricing ? (
                   <p className="text-muted-foreground mt-3 text-sm">
@@ -1151,7 +1262,7 @@ export function RetreatDetailPage({
 
                 <div className="mt-8 border-t pt-6">
                   <Button asChild variant="outline" className="w-full">
-                    <Link href="/contact">Ask a question about this {experienceLabel}</Link>
+                    <Link href={contactHref}>Ask a question about this {experienceLabel}</Link>
                   </Button>
                 </div>
               </div>
@@ -1164,7 +1275,11 @@ export function RetreatDetailPage({
           <div className="mx-auto max-w-7xl">
             <TestimonialQuotes
               testimonials={testimonials}
-              title="What Shruti's retreat and workshop guests say"
+              title={
+                stirling
+                  ? "What it's like to practise with me."
+                  : "What Shruti's retreat and workshop guests say"
+              }
             />
           </div>
         </section>

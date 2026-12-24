@@ -16,8 +16,7 @@ interface LayoutProps {
 }
 
 const NO_POPUP_PATHS = [
-  "/coaching/enquire",
-  "/coaching/apply",
+  "/coaching",
   "/programmes",
   "/retreats",
   "/blog",

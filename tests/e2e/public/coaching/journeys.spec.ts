@@ -7,77 +7,73 @@ test("retired personal programme page redirects to the support levels", async ({
   expect(response.headers().location).toContain("/coaching#support-levels");
 });
 
-test("coaching page presents three provisional support levels after the human process", async ({
+test("coaching page presents three coaching options after the human process", async ({
   page,
 }, testInfo) => {
-  await page.addInitScript(() => {
-    window.sessionStorage.setItem("newsletter_shown", "true");
-  });
-
   await page.goto("/coaching");
 
   const main = page.locator("#main-content");
   const hero = main.locator("section").first();
   await expect(
-    main.getByRole("heading", { name: /Coaching built around your body and your real life/i })
+    main.getByRole("heading", { name: /Let's find out what you're capable of/i })
   ).toBeVisible();
   await expect(hero).not.toContainText("Everfit");
   await expect(hero.getByRole("link", { name: "Enquire about coaching" })).toHaveAttribute(
     "href",
     "/coaching/enquire"
   );
-  await expect(hero.getByRole("link", { name: "Explore support levels" })).toHaveAttribute(
+  await expect(hero.getByRole("link", { name: "Explore coaching options" })).toHaveAttribute(
     "href",
     "#support-levels"
   );
   await expect(
     main.getByRole("heading", {
-      name: "Coaching can help when you want a plan that gives you direction.",
+      name: "What would you like to work towards?",
     })
   ).toBeVisible();
   for (const heading of [
-    "Training that can adapt.",
-    "Structure without rigidity.",
-    "A coach, not just a programme.",
+    "Enjoying the adventure",
+    "Getting stronger",
+    "Getting back to it",
+    "Looking after your future self",
   ]) {
     await expect(main.getByRole("heading", { name: heading })).toBeVisible();
   }
   await expect(main.getByRole("heading", { name: "Working together" })).toBeVisible();
   await expect(
-    main.getByText("A clear plan, ongoing conversation and room to adapt when you need it.", {
+    main.getByText("We'll see how you get on.", {
       exact: true,
     })
   ).toBeVisible();
   await expect(
     main.getByText(
-      "We begin with an enquiry, followed by a 30-minute consultation about what you want to achieve, what movement currently looks like for you and anything your training needs to work around.",
+      "We'll spend 30 minutes talking about what you'd like to achieve, what you're currently doing, what you enjoy and anything else that might influence your training.",
       { exact: true }
     )
   ).toBeVisible();
   await expect(
-    main.getByText(
-      "Your programme, check-ins and resources live in the Everfit app so they stay easy to access. Shruti is your coach; Everfit is simply where the work is organised.",
-      { exact: true }
-    )
+    main.getByText("You'll be working with me. The app just helps us keep everything organised.", {
+      exact: true,
+    })
   ).toBeVisible();
   const coachingVideoButton = main.getByRole("button", {
     name: "Play video explaining how coaching works",
   });
   await expect(coachingVideoButton).toHaveAttribute("data-youtube-id", "aJdsV7oZMdQ");
 
-  await expect(main.getByRole("heading", { name: "Monthly Support" })).toBeVisible();
-  await expect(main.getByRole("heading", { name: "Weekly Support" })).toBeVisible();
-  await expect(main.getByRole("heading", { name: "1:1 Coaching" })).toBeVisible();
+  await expect(main.getByRole("heading", { name: "Monthly Coaching" })).toBeVisible();
+  await expect(main.getByRole("heading", { name: "Weekly Coaching" })).toBeVisible();
+  await expect(main.getByRole("heading", { name: "Responsive Coaching" })).toBeVisible();
   await expect(main.getByText("Monthly review & coaching", { exact: true })).toBeVisible();
   await expect(main.getByText("Weekly review & coaching", { exact: true })).toBeVisible();
   await expect(main.getByText("Responsive, collaborative coaching", { exact: true })).toBeVisible();
-  await expect(main.getByText("£95 / month")).toBeVisible();
-  await expect(main.getByText("£130 / month")).toBeVisible();
-  await expect(main.getByText("£180 / month")).toBeVisible();
+  await expect(main.getByText("£95/month")).toBeVisible();
+  await expect(main.getByText("£130/month")).toBeVisible();
+  await expect(main.getByText("£180/month")).toBeVisible();
   await expect(main.getByText("Closer support", { exact: true })).toHaveCount(0);
   await expect(main.getByRole("button", { name: "See full details" })).toHaveCount(0);
   const weeklyCard = main
-    .getByRole("heading", { name: "Weekly Support" })
+    .getByRole("heading", { name: "Weekly Coaching" })
     .locator("xpath=ancestor::article");
   expect(await weeklyCard.locator("ul li span").allTextContents()).toEqual([
     "Weekly programme review and updates.",
@@ -85,7 +81,7 @@ test("coaching page presents three provisional support levels after the human pr
     "Nutrition guidance.",
   ]);
   const oneToOneCard = main
-    .getByRole("heading", { name: "1:1 Coaching" })
+    .getByRole("heading", { name: "Responsive Coaching" })
     .locator("xpath=ancestor::article");
   expect(await oneToOneCard.locator("ul li span").allTextContents()).toEqual([
     "Reactive programme adjustments as your needs change.",
@@ -93,19 +89,19 @@ test("coaching page presents three provisional support levels after the human pr
     "Nutrition guidance.",
     "More collaborative planning and adaptation.",
   ]);
-  await expect(main.getByText("Personal support at every level", { exact: true })).toBeVisible();
+  await expect(main.getByText("Included in every plan", { exact: true })).toBeVisible();
   await expect(
     main.getByRole("heading", {
-      name: "Included in every plan",
+      name: "Whichever option you choose, you'll work directly with me.",
     })
   ).toBeVisible();
   for (const foundation of [
-    "A personalised training programme built around your goals, experience and real life.",
-    "Training that can adapt as your body, confidence or circumstances change.",
-    "A 30-minute coaching call with Shruti each month.",
-    "Regular feedback and check-ins through Everfit.",
-    "Clear exercise guidance, options and progressions.",
-    "Coaching that considers the context behind your training, not just the exercises.",
+    "A personalised training programme.",
+    "A 30-minute coaching call each month.",
+    "Exercise demonstrations, guidance and alternatives.",
+    "Feedback and check-ins through Everfit.",
+    "Programme reviews and progressions.",
+    "Opportunities to ask questions and understand your training.",
   ]) {
     await expect(main.getByText(foundation, { exact: true }).last()).toBeVisible();
   }
@@ -138,10 +134,15 @@ test("legacy coaching application redirects to the live enquiry form", async ({ 
     })
   );
 
-  await page.addInitScript(() => {
-    window.sessionStorage.setItem("newsletter_shown", "true");
-  });
   await page.route("**/api/coaching/enquiries", async (route) => {
+    const answers = route.request().postDataJSON();
+    expect(answers).toMatchObject({
+      support: "Building strength",
+      context: "",
+      referral: "",
+      consent: true,
+    });
+    expect(answers).not.toHaveProperty("outcome");
     enquiryRequests += 1;
     await route.fulfill({
       status: enquiryRequests === 1 ? 500 : 200,
@@ -170,53 +171,49 @@ test("legacy coaching application redirects to the live enquiry form", async ({ 
     "https://shrutiturner.co.uk/coaching/enquire"
   );
   await expect(
-    page.getByRole("heading", { name: "Let’s find the right support for you." })
+    page.getByRole("heading", { name: "What would you love to be able to do?" })
   ).toBeVisible();
   await expect(
-    page.getByText(
-      "You don’t need to know which level of coaching is right for you before getting in touch. Tell me a little about what you’re looking for, and we can work that out together.",
-      { exact: true }
-    )
+    page.getByText("Tell me a little about yourself below. A few sentences are absolutely fine.", {
+      exact: true,
+    })
   ).toBeVisible();
   await expect(page.getByRole("heading", { name: "What happens next" })).toBeVisible();
   await expect(
-    page.getByText("No need to choose a level of support before we’ve spoken.", { exact: true })
+    page.getByText("I'll personally get back to you within two working days.", { exact: true })
   ).toBeVisible();
   await expect(page.getByLabel("Name *")).toBeEnabled();
-  await expect(page.getByLabel("Email *")).toBeEnabled();
-  await expect(page.getByLabel("What would you like support with? *")).toBeEnabled();
+  await expect(page.getByLabel("Email address *")).toBeEnabled();
   await expect(
-    page.getByLabel("What does movement/training currently look like for you?")
+    page.getByLabel("What would you like to achieve or get some help with? *")
+  ).toBeEnabled();
+  await expect(
+    page.getByLabel("What does movement or training look like for you at the moment?")
   ).toBeEnabled();
   await expect(
     page.getByLabel(
-      "Is there anything about your health, body or circumstances you’d like me to know?"
+      "Is there anything about your health, body or circumstances you'd like me to know?"
     )
   ).toBeEnabled();
-  await expect(page.getByLabel("What would you most like to get from coaching? *")).toBeEnabled();
-  await expect(page.getByLabel("Anything else you’d like to tell me?")).toBeEnabled();
-  await expect(page.getByLabel("How did you hear about me? *")).toBeEnabled();
-  await expect(page.getByLabel("How did you hear about me? *")).toHaveAttribute("required", "");
+  await expect(page.locator("#enquiry-outcome")).toHaveCount(0);
+  await expect(page.getByLabel("Anything else you'd like to tell me?")).toBeEnabled();
+  await expect(page.getByLabel("How did you hear about me?")).toBeEnabled();
+  await expect(page.getByLabel("How did you hear about me?")).not.toHaveAttribute("required", "");
   await page.getByLabel("Name *").fill("Taylor Example");
-  await page.getByLabel("Email *").fill("taylor@example.com");
-  await page.getByLabel("What would you like support with? *").fill("Building strength");
-  await page.getByLabel("What would you most like to get from coaching? *").fill("Confidence");
-  await page.getByLabel("How did you hear about me? *").fill("Google");
+  await page.getByLabel("Email address *").fill("taylor@example.com");
+  await page
+    .getByLabel("What would you like to achieve or get some help with? *")
+    .fill("Building strength");
+  await expect(page.locator("#enquiry-context")).not.toHaveAttribute("required", "");
+  await expect(page.locator("#enquiry-support")).toHaveAttribute("required", "");
   await page.getByRole("checkbox").check();
-  await page.getByRole("button", { name: "Send enquiry" }).click();
+  await page.getByRole("button", { name: "Send my enquiry" }).click();
   await expect(page.locator("#enquiry-form").getByRole("alert")).toContainText("Please try again.");
   await expect(page.getByLabel("Name *")).toHaveValue("Taylor Example");
-  await page.getByRole("button", { name: "Send enquiry" }).click();
-  await expect(
-    page.getByRole("heading", { name: "Thanks — your enquiry has been sent." })
-  ).toBeVisible();
-  await expect(page.getByRole("heading", { name: "What happens after I enquire?" })).toBeVisible();
-  await expect(
-    page.getByText(
-      "I’ll read your enquiry personally and get back to you within two working days to arrange a consultation or ask any questions I need to before we speak.",
-      { exact: true }
-    )
-  ).toBeVisible();
+  await page.getByRole("button", { name: "Send my enquiry" }).click();
+  await expect(page.locator("#enquiry-form").getByRole("status")).toHaveText(
+    "Thank you for getting in touch. I'm looking forward to hearing more about what you'd like to achieve. I'll be in touch within two working days."
+  );
   await expect(page.getByText(/1:1 Agreement/i)).toHaveCount(0);
   expect(enquiryRequests).toBe(2);
 

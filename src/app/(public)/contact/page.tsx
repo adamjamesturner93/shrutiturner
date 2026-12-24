@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import { ContactPage } from "@/views/contact";
 import { buildSeoMetadata } from "@/lib/content/metadata";
@@ -26,6 +27,17 @@ export async function generateMetadata(): Promise<Metadata> {
   });
 }
 
-export default function Page() {
-  return <ContactPage />;
+type Props = { searchParams: Promise<{ retreat?: string }> };
+export default function Page(props: Props) {
+  return (
+    <Suspense>
+      <ContactForm {...props} />
+    </Suspense>
+  );
+}
+async function ContactForm({ searchParams }: Props) {
+  const { retreat } = await searchParams;
+  const title =
+    typeof retreat === "string" ? retreat.replace(/\s+/g, " ").trim().slice(0, 180) : "";
+  return <ContactPage retreat={title} />;
 }

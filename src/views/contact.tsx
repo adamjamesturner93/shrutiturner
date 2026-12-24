@@ -39,7 +39,7 @@ function splitName(name: string) {
   };
 }
 
-export function ContactPage() {
+export function ContactPage({ retreat }: { retreat?: string }) {
   const { contactEmail } = usePlatformSettings();
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -48,7 +48,7 @@ export function ContactPage() {
   const [formData, setFormData] = useState({
     name: "",
     email: "",
-    topic: "",
+    topic: retreat ? "workshops-retreats-classes" : "",
     message: "",
     contactConsent: false,
   });
@@ -70,7 +70,7 @@ export function ContactPage() {
           lastName,
           email: formData.email,
           interest: formData.topic,
-          message: formData.message,
+          message: retreat ? `${retreat}\n\n${formData.message}` : formData.message,
           contactConsent: formData.contactConsent,
           contactConsentText: CONTACT_CONSENT_TEXT,
           turnstileToken,
@@ -187,6 +187,7 @@ export function ContactPage() {
                   </div>
 
                   <div className="space-y-2">
+                    {retreat && <p className="text-muted-foreground wrap-anywhere">{retreat}</p>}
                     <Label htmlFor="contact-message">Message *</Label>
                     <Textarea
                       id="contact-message"

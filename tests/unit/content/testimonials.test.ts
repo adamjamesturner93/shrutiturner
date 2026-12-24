@@ -5,6 +5,7 @@ const { getEntries } = vi.hoisted(() => ({ getEntries: vi.fn() }));
 vi.mock("@/lib/content/contentful-client", () => ({ getEntries }));
 import {
   getApprovedTestimonials,
+  getCoachingStories,
   getRetreatOverviewTestimonials,
 } from "@/lib/content/testimonials";
 const quote = (
@@ -14,6 +15,23 @@ const quote = (
 
 describe("curated testimonial placements", () => {
   beforeEach(() => getEntries.mockReset());
+  it("keeps coaching stories in editorial order and honours the placement permissions", async () => {
+    const megan = "2N8sDzfcG75CxwWOjIyEKC";
+    const lesley = "11wUcaeunvRhGaI3zyR5va";
+    const entries = ["class", lesley, megan].map((id) => ({
+      sys: { id },
+      fields: { authorName: id, quote: id, reviewAreas: ["Home", "Coaching"] },
+    }));
+    getEntries.mockResolvedValue({ items: entries });
+    expect((await getApprovedTestimonials("home")).map((item) => item.id)).toEqual([
+      megan,
+      lesley,
+      "class",
+    ]);
+    expect((await getCoachingStories()).map((item) => item.id)).toEqual([megan, lesley]);
+    entries[2].fields.reviewAreas = ["Home"];
+    expect((await getCoachingStories()).map((item) => item.id)).toEqual([lesley]);
+  });
   it("maps editor labels to the correct areas without accepting unknown values", async () => {
     getEntries.mockResolvedValue({
       items: [
