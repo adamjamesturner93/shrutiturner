@@ -18,7 +18,22 @@ import { Textarea } from "@/components/ui/textarea";
 
 type EventKind = "residential_retreat" | "day_retreat" | "in_person_workshop" | "online_workshop";
 
+const eventPageFields = {
+  overviewHeading: "Overview heading",
+  audienceHeading: "Audience heading",
+  includedHeading: "Inclusions heading",
+  hostHeading: "Host heading",
+  hostDescription: "Host introduction (Markdown)",
+  accommodationHeading: "Accommodation heading",
+  foodHeading: "Food and drink heading",
+  pairInvitation: "Invitation beside pair prices",
+  bookingInvitation: "Booking invitation",
+  giftLabel: "Gift button label",
+  faqMarkdown: "Additional workshop questions and answers (Markdown)",
+  joiningDetails: "Joining from different households (also shown at checkout)",
+} as const;
 type ExperienceContent = {
+  eventPage?: import("@/lib/retreats/experience-schema").EventPageContent;
   testimonialIds?: string[];
   schemaVersion: 1;
   title: string;
@@ -96,6 +111,7 @@ export function AdminRetreatExperienceEditor({
   const [content, setContent] = useState(initialData.draftContent);
   const [slug, setSlug] = useState(initialData.slug);
   const [listText, setListText] = useState({
+    testimonialIds: initialData.draftContent.testimonialIds?.join("\n") ?? "",
     suitableFor: initialData.draftContent.suitableFor.join("\n"),
     included: initialData.draftContent.included.join("\n"),
     notIncluded: initialData.draftContent.notIncluded.join("\n"),
@@ -109,6 +125,7 @@ export function AdminRetreatExperienceEditor({
   const submittedContent = useMemo(
     () => ({
       ...content,
+      testimonialIds: lines(listText.testimonialIds),
       suitableFor: lines(listText.suitableFor),
       included: lines(listText.included),
       notIncluded: lines(listText.notIncluded),
@@ -184,6 +201,7 @@ export function AdminRetreatExperienceEditor({
     setContent(experience.draftContent);
     setSlug(experience.slug);
     setListText({
+      testimonialIds: experience.draftContent.testimonialIds?.join("\n") ?? "",
       suitableFor: experience.draftContent.suitableFor.join("\n"),
       included: experience.draftContent.included.join("\n"),
       notIncluded: experience.draftContent.notIncluded.join("\n"),
@@ -385,6 +403,47 @@ export function AdminRetreatExperienceEditor({
               </CardContent>
             </Card>
 
+            <Card>
+              <CardHeader>
+                <CardTitle>Event page details</CardTitle>
+              </CardHeader>
+              <CardContent className="grid gap-5 md:grid-cols-2">
+                {(Object.keys(eventPageFields) as Array<keyof typeof eventPageFields>).map(
+                  (key) => {
+                    const multiline = [
+                      "hostDescription",
+                      "faqMarkdown",
+                      "joiningDetails",
+                      "bookingInvitation",
+                    ].includes(key);
+                    const props = {
+                      id: `event-page-${key}`,
+                      value: content.eventPage?.[key] ?? "",
+                      onChange: (
+                        event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
+                      ) => update("eventPage", { ...content.eventPage, [key]: event.target.value }),
+                    };
+                    return (
+                      <div className={multiline ? "md:col-span-2" : undefined} key={key}>
+                        <Label htmlFor={props.id}>{eventPageFields[key]}</Label>
+                        {multiline ? <Textarea {...props} rows={5} /> : <Input {...props} />}
+                      </div>
+                    );
+                  }
+                )}
+                <div className="md:col-span-2">
+                  <Label htmlFor="event-page-reviews">
+                    Contentful testimonial IDs (up to three, one per line in display order)
+                  </Label>
+                  <Textarea
+                    id="event-page-reviews"
+                    rows={3}
+                    value={listText.testimonialIds}
+                    onChange={(e) => setListText({ ...listText, testimonialIds: e.target.value })}
+                  />
+                </div>
+              </CardContent>
+            </Card>
             <Card>
               <CardHeader>
                 <CardTitle>Who it is for and what is included</CardTitle>

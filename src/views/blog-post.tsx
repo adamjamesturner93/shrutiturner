@@ -1,7 +1,6 @@
 "use client";
 import { AnalyticsPage } from "@/components/analytics/page";
 
-import { Fragment } from "react";
 import { Layout } from "../components/layout";
 import { useI18n } from "../lib/use-i18n";
 import { Button } from "../components/ui/button";
@@ -23,7 +22,7 @@ import {
   type BlogPostContextualCta,
 } from "@/lib/blog/view-model";
 import { renderInlineMarkdown } from "@/lib/blog/inline-markdown";
-import { parseBlogPostBody, type StructuredTextBlock } from "@/lib/content/structured-text";
+import { parseBlogArticle, type StructuredTextBlock } from "@/lib/content/structured-text";
 
 interface BlogPostPageProps {
   post: BlogPostContent;
@@ -35,13 +34,14 @@ export function BlogPostPage({ post, posts }: BlogPostPageProps) {
 
   const relatedPosts = getRelatedPosts(post, posts);
   const authors = getPostAuthors(post);
-  const authorHeading = authors.length > 1 ? "About the Authors" : "About the Author";
+  const authorHeading =
+    authors.length > 1
+      ? "About the Authors"
+      : authors[0]?.slug === "shruti-turner"
+        ? "Hello, I'm Shruti."
+        : "About the Author";
   const contextualCta = getBlogPostContextualCta(post);
-  const articleBlocks = parseBlogPostBody(post.content, post.title);
-  const firstSectionIndex = articleBlocks.findIndex((block) => block.type === "heading");
-  const engagementAfterIndex = articleBlocks.length
-    ? Math.min(articleBlocks.length - 1, firstSectionIndex >= 0 ? firstSectionIndex + 2 : 1)
-    : -1;
+  const { body, references } = parseBlogArticle(post.content, post.title);
   const articleSchemaAuthors = authors.map((author) => ({
     "@type": "Person",
     name: author.name,
@@ -164,19 +164,20 @@ export function BlogPostPage({ post, posts }: BlogPostPageProps) {
         <article className="marketing-panel rounded-[2rem] p-6 md:p-8">
           <div className="prose prose-lg max-w-none">
             <div className="space-y-6 leading-relaxed">
-              {articleBlocks.map((block, index) => (
-                <Fragment key={`${block.type}-${index}`}>
-                  <ArticleBlock block={block} />
-                  {index === engagementAfterIndex ? (
-                    <>
-                      <div className="not-prose my-8">
-                        <BlogReactions postId={post.id} />
-                      </div>
-                      <ContextualPostCta cta={contextualCta} />
-                    </>
-                  ) : null}
-                </Fragment>
+              {body.map((block, index) => (
+                <ArticleBlock key={index} block={block} />
               ))}
+              <ContextualPostCta cta={contextualCta} />
+              {references.length > 0 && (
+                <section className="space-y-4 text-base leading-relaxed wrap-anywhere whitespace-pre-line">
+                  {references.map((block, index) => (
+                    <ArticleBlock key={index} block={block} />
+                  ))}
+                </section>
+              )}
+              <div className="not-prose my-8">
+                <BlogReactions postId={post.id} />
+              </div>
             </div>
           </div>
         </article>
@@ -197,25 +198,6 @@ export function BlogPostPage({ post, posts }: BlogPostPageProps) {
 
           <BlogComments postId={post.id} />
           <AuthorBioSection authors={authors} authorHeading={authorHeading} />
-        </div>
-      </MarketingSection>
-
-      <MarketingSection className="section-wash" compact contentClassName="max-w-4xl">
-        <div className="bg-brand-accent text-brand-white space-y-6 rounded-[2rem] p-8 text-center md:p-10">
-          <h2 className="text-2xl md:text-3xl">Want coaching shaped around you?</h2>
-          <p className="text-lg leading-relaxed opacity-90">
-            Explore personal coaching that brings together rehabilitation, fitness and wellbeing,
-            with support built around your body, goals and real life.
-          </p>
-          <Link href="/coaching">
-            <Button
-              size="lg"
-              className="bg-brand-accent-light text-brand-dark hover:bg-brand-accent-light/90"
-            >
-              Explore coaching
-              <ArrowRight className="ml-2 h-5 w-5" />
-            </Button>
-          </Link>
         </div>
       </MarketingSection>
 
@@ -355,9 +337,13 @@ function ContextualPostCta({ cta }: { cta: BlogPostContextualCta }) {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="space-y-2">
           <h2 className="text-brand-dark text-2xl">{cta.title}</h2>
-          <p className="text-muted-foreground leading-relaxed">{cta.body}</p>
+          {cta.body.split("\n\n").map((paragraph) => (
+            <p key={paragraph} className="text-muted-foreground leading-relaxed">
+              {paragraph}
+            </p>
+          ))}
         </div>
-        <Button asChild className="shrink-0">
+        <Button asChild className="h-auto shrink-0 whitespace-normal">
           <Link href={cta.href}>
             {cta.label}
             <ArrowRight className="ml-2 h-4 w-4" />
@@ -427,13 +413,13 @@ function AuthorBioSection({
                   </p>
                 ) : null}
                 <div className="flex flex-wrap gap-3 pt-2 text-sm">
-                  {author.websiteUrl ? (
+                  {author.slug === "shruti-turner" || author.websiteUrl ? (
                     <Link
-                      href={author.websiteUrl}
+                      href={author.slug === "shruti-turner" ? "/about" : author.websiteUrl!}
                       className="text-brand-accent inline-flex items-center gap-1 hover:underline"
                     >
                       <Globe className="h-4 w-4" />
-                      Website
+                      {author.slug === "shruti-turner" ? "More about me" : "Website"}
                     </Link>
                   ) : null}
                   {author.instagramHandle ? (

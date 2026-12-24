@@ -7,27 +7,8 @@ export type BlogPostContextualCta = {
   label: string;
 };
 
-export const SHRUTI_AUTHOR_ROLE = "Movement & Fitness Coach";
-export const SHRUTI_AUTHOR_BIO =
-  "Shruti brings together biomechanics research, rehabilitation expertise, personal training, strength and conditioning, yoga and lived experience to help people build movement and training around their body, goals and real life.";
-
-function canonicalizeAuthor(author: AuthorProfileContent): AuthorProfileContent {
-  if (author.slug !== "shruti-turner" && author.name !== "Shruti Turner") return author;
-  return {
-    ...author,
-    slug: "shruti-turner",
-    name: "Shruti Turner",
-    role: SHRUTI_AUTHOR_ROLE,
-    bio: SHRUTI_AUTHOR_BIO,
-    avatarImageUrl: "/images/shruti.jpeg",
-    avatarAlt: "Shruti Turner",
-    websiteUrl: "/about",
-    isGuestContributor: false,
-  };
-}
-
 export function getPostAuthors(post: BlogPostContent): AuthorProfileContent[] {
-  if (post.authors.length > 0) return post.authors.map(canonicalizeAuthor);
+  if (post.authors.length > 0) return post.authors;
   if (post.author) {
     return [
       {
@@ -36,7 +17,7 @@ export function getPostAuthors(post: BlogPostContent): AuthorProfileContent[] {
         name: post.author,
         bio: "",
       },
-    ].map(canonicalizeAuthor);
+    ];
   }
   return [];
 }
@@ -64,27 +45,29 @@ export function getRelatedPosts(post: BlogPostContent, posts: BlogPostContent[])
     .slice(0, 3);
 }
 
-export function getBlogPostContextualCta(post: BlogPostContent): BlogPostContextualCta {
-  const topic = `${post.title} ${post.tags.join(" ")}`.toLowerCase();
-
-  if (
-    topic.includes("strength") ||
-    topic.includes("training") ||
-    topic.includes("programming") ||
-    topic.includes("hypermobility")
-  ) {
-    return {
-      title: "Want help applying this?",
-      body: "Get personal coaching that adapts strength and movement around your body, goals and real-life capacity.",
-      href: "/coaching",
-      label: "Explore coaching",
-    };
-  }
-
-  return {
-    title: "Build movement around real life",
-    body: "Explore personal coaching that brings together rehabilitation, fitness and wellbeing with support shaped around what you need.",
+const articleCtas = {
+  coaching: {
+    title: "How does this apply to you?",
+    body: "Understanding the research is one thing. Working out how to apply it to your own training can be a little more complicated.\n\nThat's something I can help you with.",
+    label: "Explore personal coaching",
     href: "/coaching",
-    label: "Explore coaching",
-  };
+  },
+  newsletter: {
+    title: "Enjoyed going down that particular rabbit hole?",
+    body: "I regularly share the research I'm reading, questions that come up in my coaching and some of my own experiences of trying to put it all into practice.",
+    label: "Join my newsletter",
+    href: "/subscribe",
+  },
+  workshop: {
+    title: "Fancy exploring this a little further?",
+    body: "My workshops and retreats bring together movement, science, philosophy and conversation, with plenty of opportunity to explore what these ideas mean to you.",
+    label: "Explore retreats & workshops",
+    href: "/retreats",
+  },
+} satisfies Record<string, BlogPostContextualCta>;
+
+export function getBlogPostContextualCta(post: BlogPostContent): BlogPostContextualCta {
+  return articleCtas[
+    post.contextualCta ?? (post.category === "wellbeing" ? "newsletter" : "coaching")
+  ];
 }

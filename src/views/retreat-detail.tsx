@@ -30,6 +30,8 @@ import { Button } from "@/components/ui/button";
 import { getRetreatImageStyle, getRetreatCardImageSrc } from "@/lib/retreats/images";
 import {
   getEffectiveRetreatRatePricePence,
+  DEFAULT_ONLINE_REFUND_CUTOFF_DAYS,
+  calculateOnlineNonRefundableAmount,
   getRoomPriceDeposit,
   isRetreatEarlyBirdActive,
 } from "@/lib/retreats/pricing";
@@ -268,9 +270,16 @@ export function RetreatDetailPage({
   const selectedTimezone = selectedDate?.timezone || "Europe/London";
   const selectedVenue = selectedDate?.venue || retreat.venue;
   const stirling = selectedDate?.id === stirlingDateId;
-  const contactHref = stirling
-    ? `/contact?retreat=${encodeURIComponent(retreat.title)}`
-    : "/contact";
+  const eventPage = retreat.eventPage;
+  const workshop = selectedDate && isLiveOnlineExperience && Boolean(eventPage);
+  const single = selectedRoomRatePlans.find((rate) => rate.guestCount === 1);
+  const pair = selectedRoomRatePlans.find((rate) => rate.guestCount === 2);
+  const ticketPrices =
+    workshop && single && pair
+      ? `${formatMoney(getEffectiveRetreatRatePricePence(single), retreat.currency)} for one | ${formatMoney(getEffectiveRetreatRatePricePence(pair), retreat.currency)} for two`
+      : null;
+  const contactHref =
+    stirling || workshop ? `/contact?retreat=${encodeURIComponent(retreat.title)}` : "/contact";
   const selectedLocation = selectedDate?.location || selectedDate?.venueName || retreat.location;
   const checkoutHref =
     selectedDate && selectedRoom
@@ -353,7 +362,7 @@ export function RetreatDetailPage({
             </Button>
             <Button asChild variant="outline" className="w-full">
               <Link href={giftHref}>
-                Buy as a gift
+                {eventPage?.giftLabel || "Buy as a gift"}
                 <Gift className="ml-2 h-4 w-4" />
               </Link>
             </Button>
@@ -526,13 +535,20 @@ export function RetreatDetailPage({
             <p className="text-brand-accent-light mx-auto mt-4 max-w-3xl text-xl leading-relaxed">
               {retreat.subtitle}
             </p>
+            {workshop && (
+              <p className="mx-auto mt-4 max-w-2xl leading-relaxed">{retreat.shortDescription}</p>
+            )}
             {!stirling && selectedDate?.refundNotes && (
               <p className="mx-auto mt-4 max-w-xl text-sm">{selectedDate.refundNotes}</p>
             )}
             <div className="mt-7 flex flex-wrap justify-center gap-3">
               <span className="border-brand-white/12 text-brand-white/84 rounded-full border bg-black/35 px-4 py-2 text-sm">
-                {priceSummary.isFromPrice ? "From " : ""}
-                {formatMoney(priceSummary.lowestPricePence, retreat.currency)}
+                {ticketPrices ?? (
+                  <>
+                    {priceSummary.isFromPrice ? "From " : ""}
+                    {formatMoney(priceSummary.lowestPricePence, retreat.currency)}
+                  </>
+                )}
               </span>
               {depositFromPence > 0 && !isFullPaymentOnly ? (
                 <span className="border-brand-white/12 text-brand-white/84 rounded-full border bg-black/35 px-4 py-2 text-sm">
@@ -541,10 +557,28 @@ export function RetreatDetailPage({
               ) : null}
               {selectedDate ? (
                 <span className="border-brand-white/12 text-brand-white/84 rounded-full border bg-black/35 px-4 py-2 text-sm">
-                  {formatRetreatDateTimeRange(
-                    selectedDate.startDate,
-                    selectedDate.endDate,
-                    selectedDate.timezone
+                  {workshop ? (
+                    <>
+                      {new Intl.DateTimeFormat("en-GB", {
+                        dateStyle: "full",
+                        timeZone: selectedTimezone,
+                      }).format(new Date(selectedDate.startDate))}{" "}
+                      ·{" "}
+                      {new Intl.DateTimeFormat("en-GB", {
+                        timeStyle: "short",
+                        timeZone: selectedTimezone,
+                      }).formatRange(
+                        new Date(selectedDate.startDate),
+                        new Date(selectedDate.endDate)
+                      )}{" "}
+                      UK time
+                    </>
+                  ) : (
+                    formatRetreatDateTimeRange(
+                      selectedDate.startDate,
+                      selectedDate.endDate,
+                      selectedDate.timezone
+                    )
                   )}
                 </span>
               ) : null}
@@ -553,12 +587,19 @@ export function RetreatDetailPage({
                   Maximum {selectedDate.totalSpaces} guests
                 </span>
               )}
-              {selectedDate && isLiveOnlineExperience ? (
+              {workshop ? (
+                <span className="rounded-full bg-black/35 px-4 py-2 text-sm">
+                  Maximum {selectedDate.totalSpaces} participants
+                </span>
+              ) : selectedDate && isLiveOnlineExperience ? (
                 <span className="border-brand-white/12 text-brand-white/84 rounded-full border bg-black/35 px-4 py-2 text-sm">
                   Times shown in {selectedTimezone}
                 </span>
               ) : null}
             </div>
+            {ticketPrices && eventPage?.pairInvitation && (
+              <p className="mt-5">{eventPage.pairInvitation}</p>
+            )}
             {isOnlineExperience && selectedRoomRatePlans.length === 2 && (
               <p className="mt-5 text-lg font-medium">
                 {pairSavings(
@@ -587,7 +628,9 @@ export function RetreatDetailPage({
                 variant="outline"
                 className="border-brand-white/25 text-brand-white hover:bg-brand-white/12 hover:text-brand-white focus-visible:text-brand-white focus-visible:ring-brand-accent-light bg-black/35"
               >
-                <Link href={contactHref}>{stirling ? "Ask me a question" : "Ask a Question"}</Link>
+                <Link href={contactHref}>
+                  {stirling || workshop ? "Ask me a question" : "Ask a Question"}
+                </Link>
               </Button>
             </div>
           </div>
@@ -627,15 +670,13 @@ export function RetreatDetailPage({
         <div className="container mx-auto grid max-w-7xl gap-12 px-4 lg:grid-cols-[minmax(0,1fr)_25rem]">
           <div className="space-y-10">
             <div className="marketing-panel rounded-[1.85rem] p-7 md:p-8">
-              {stirling && (
-                <h2 className="mb-5 text-3xl md:text-4xl">
-                  What would you do with a weekend to yourself?
-                </h2>
+              {eventPage?.overviewHeading && (
+                <h2 className="mb-5 text-3xl md:text-4xl">{eventPage.overviewHeading}</h2>
               )}
               <MarkdownContent className="text-muted-foreground leading-relaxed">
                 {retreat.fullDescription}
               </MarkdownContent>
-              {!stirling && retreat.atmosphereDescription && (
+              {retreat.atmosphereDescription && (
                 <p className="text-muted-foreground mt-5 border-t pt-5 leading-relaxed">
                   {retreat.atmosphereDescription}
                 </p>
@@ -645,9 +686,9 @@ export function RetreatDetailPage({
             {retreat.suitableFor.length > 0 || retreat.audienceDescription ? (
               <div className="border-brand-dark/10 bg-background rounded-[1.85rem] border p-7 shadow-[0_18px_40px_rgba(46,31,51,0.05)]">
                 <h2 className="text-3xl md:text-4xl">
-                  {stirling ? "Would you enjoy this weekend?" : "Who it's for"}
+                  {eventPage?.audienceHeading || "Who it's for"}{" "}
                 </h2>
-                {!stirling && retreat.audienceDescription && (
+                {!stirling && !workshop && retreat.audienceDescription && (
                   <p className="text-muted-foreground mt-4 leading-relaxed">
                     {retreat.audienceDescription}
                   </p>
@@ -660,7 +701,7 @@ export function RetreatDetailPage({
                     </li>
                   ))}
                 </ul>
-                {stirling && retreat.audienceDescription && (
+                {(stirling || workshop) && retreat.audienceDescription && (
                   <p className="text-muted-foreground mt-5 leading-relaxed">
                     {retreat.audienceDescription}
                   </p>
@@ -674,7 +715,9 @@ export function RetreatDetailPage({
             >
               <div className="p-7 md:p-9">
                 <p className="mb-3 text-sm tracking-[0.16em] uppercase">Your time away</p>
-                <h2 className="text-3xl md:text-4xl">What&apos;s included</h2>
+                <h2 className="text-3xl md:text-4xl">
+                  {eventPage?.includedHeading || "What's included"}
+                </h2>
                 <ul className="mt-7 grid gap-x-7 gap-y-5 md:grid-cols-2">
                   {retreat.included.map((item) => (
                     <li key={item} className="flex items-start gap-3">
@@ -713,26 +756,14 @@ export function RetreatDetailPage({
                   className="h-24 w-24 rounded-full object-cover"
                 />
                 <div>
-                  {stirling ? (
+                  {eventPage?.hostDescription ? (
                     <>
                       <h2 id="host-heading" className="text-2xl">
-                        Your weekend with me
+                        {eventPage.hostHeading || "Your host"}
                       </h2>
-                      <div className="text-muted-foreground mt-4 max-w-prose space-y-4 leading-relaxed">
-                        <p>
-                          I'm Shruti, a yoga teacher and strength and conditioning coach with a PhD
-                          in Rehabilitation.
-                        </p>
-                        <p>
-                          I love being outdoors, having interesting conversations and finding ways
-                          to make movement enjoyable and accessible.
-                        </p>
-                        <p>
-                          I've also been on enough holidays to know that sometimes the thing you
-                          need most is an afternoon with absolutely nothing planned.
-                        </p>
-                        <p>I'd love to share this weekend with you.</p>
-                      </div>
+                      <MarkdownContent className="text-muted-foreground mt-4 max-w-prose space-y-4 leading-relaxed">
+                        {eventPage.hostDescription}
+                      </MarkdownContent>
                     </>
                   ) : (
                     <>
@@ -830,7 +861,7 @@ export function RetreatDetailPage({
             {requiresAccommodation && retreat.accommodation ? (
               <div className="border-brand-dark/10 bg-background rounded-[1.85rem] border p-7 shadow-[0_18px_40px_rgba(46,31,51,0.05)]">
                 <h2 id="stay" className="scroll-mt-40 text-3xl md:text-4xl">
-                  {stirling ? "Make yourself at home." : "Where you’ll stay"}
+                  {eventPage?.accommodationHeading || "Where you’ll stay"}
                 </h2>
                 <p className="text-muted-foreground mt-4 leading-relaxed whitespace-pre-line">
                   {retreat.accommodation}
@@ -852,7 +883,7 @@ export function RetreatDetailPage({
             {retreat.foodAndDrinkDescription && !isOnlineExperience ? (
               <div className="border-brand-dark/10 bg-background rounded-[1.85rem] border p-7 shadow-[0_18px_40px_rgba(46,31,51,0.05)]">
                 <h2 className="text-3xl md:text-4xl">
-                  {stirling ? "An important part of any weekend away." : "Food and drink"}
+                  {eventPage?.foodHeading || "Food and drink"}
                 </h2>
                 <p className="text-muted-foreground mt-4 leading-relaxed whitespace-pre-line">
                   {retreat.foodAndDrinkDescription}
@@ -898,6 +929,59 @@ export function RetreatDetailPage({
               </div>
             ) : null}
 
+            {workshop && (
+              <section className="marketing-panel space-y-5 rounded-[1.85rem] p-7">
+                <h2 className="text-3xl">A few things you might be wondering.</h2>
+                {retreat.experienceLevel && (
+                  <div>
+                    <h3 className="text-xl">Do I need any previous yoga experience?</h3>
+                    <p>{retreat.experienceLevel}</p>
+                  </div>
+                )}
+                {eventPage?.faqMarkdown && (
+                  <MarkdownContent>{eventPage.faqMarkdown}</MarkdownContent>
+                )}
+                {eventPage?.joiningDetails && (
+                  <div>
+                    <h3 className="text-xl">Can we join from different households?</h3>
+                    <p>{eventPage.joiningDetails}</p>
+                  </div>
+                )}
+                {selectedDate.isRecorded === false && (
+                  <div>
+                    <h3 className="text-xl">Will the workshop be recorded?</h3>
+                    <p>No.</p>
+                  </div>
+                )}
+                <div>
+                  <h3 className="text-xl">What happens if I need to cancel?</h3>
+                  {single && (
+                    <p>
+                      For a standard booking, cancel before{" "}
+                      {new Intl.DateTimeFormat("en-GB", {
+                        dateStyle: "long",
+                        timeStyle: "short",
+                        timeZone: selectedTimezone,
+                      }).format(
+                        new Date(selectedDate.startDate).getTime() -
+                          DEFAULT_ONLINE_REFUND_CUTOFF_DAYS * 86400000
+                      )}{" "}
+                      UK time for a refund less{" "}
+                      {formatMoney(
+                        calculateOnlineNonRefundableAmount(
+                          getEffectiveRetreatRatePricePence(single)
+                        ),
+                        retreat.currency
+                      )}{" "}
+                      per booking. From then on, bookings are non-refundable.
+                    </p>
+                  )}
+                  <Link className="text-brand-accent underline" href="/refund-policy">
+                    Refund and cancellation policy
+                  </Link>
+                </div>
+              </section>
+            )}
             {(!requiresAccommodation || !retreat.accommodation) && (
               <>
                 {venueTravel}
@@ -921,6 +1005,10 @@ export function RetreatDetailPage({
                   you're no longer able to join us.
                 </p>
                 <p>{paymentCopy.notice}</p>
+                <p>
+                  The same cancellation arrangements apply to gifts, which are paid in full when you
+                  book.
+                </p>
                 <p>
                   Your remaining balance is due by {paymentCopy.balanceDeadline}. If you’ve already
                   paid some or all of the balance, I’ll review that payment separately.
@@ -977,9 +1065,26 @@ export function RetreatDetailPage({
             >
               <div className="min-w-0">
                 <div className="bg-brand-dark -mx-6 -mt-6 mb-5 rounded-t-[1.9rem] p-6 text-white">
-                  <p className="text-sm tracking-[0.16em] uppercase">Book your place</p>
+                  {workshop && eventPage?.bookingInvitation ? (
+                    <>
+                      <h2 className="text-2xl">
+                        Join me on{" "}
+                        {new Intl.DateTimeFormat("en-GB", {
+                          day: "numeric",
+                          month: "long",
+                          timeZone: selectedTimezone,
+                        }).format(new Date(selectedDate.startDate))}
+                        .
+                      </h2>
+                      <p className="mt-3">{eventPage.bookingInvitation}</p>{" "}
+                    </>
+                  ) : (
+                    <p className="text-sm tracking-[0.16em] uppercase">Book your place</p>
+                  )}
                   <p className="mt-2 text-3xl">
-                    From {formatMoney(priceSummary.lowestPricePence, retreat.currency)}
+                    {ticketPrices ?? (
+                      <>From {formatMoney(priceSummary.lowestPricePence, retreat.currency)}</>
+                    )}
                   </p>
                 </div>
                 {paymentCopy ? (
@@ -1276,7 +1381,7 @@ export function RetreatDetailPage({
             <TestimonialQuotes
               testimonials={testimonials}
               title={
-                stirling
+                stirling || workshop
                   ? "What it's like to practise with me."
                   : "What Shruti's retreat and workshop guests say"
               }

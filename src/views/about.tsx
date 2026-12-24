@@ -1,6 +1,4 @@
 "use client";
-import Link from "next/link";
-import { Button } from "@/components/ui/button";
 
 import { useEffect, useState } from "react";
 import { ArrowRight, BookOpen, Dumbbell, Heart, MessageCircle, Youtube } from "lucide-react";
@@ -23,17 +21,17 @@ import {
 const foundations = [
   {
     title: "Research",
-    body: "PhD and further research in biomechanics and rehabilitation shape how I consider movement, loading and adaptation.",
+    body: "My background in biomedical engineering, biomechanics and rehabilitation has taught me to ask questions, examine evidence and be comfortable with the answer being ‘it depends’.",
     icon: BookOpen,
   },
   {
-    title: "Coaching",
-    body: "Personal training, strength and conditioning and yoga give us practical ways to turn theory into tangible steps.",
+    title: "Coaching and teaching",
+    body: "Strength and conditioning, personal training and yoga give me a wonderfully varied collection of tools to help people move, learn and challenge themselves.",
     icon: Dumbbell,
   },
   {
     title: "Lived experience",
-    body: "Living and training with psoriatic arthritis, asthma and hypermobility keeps the work grounded in the reality of fluctuating capacity.",
+    body: "Managing my health alongside academia, corporate work, shift work and self-employment has given me a healthy appreciation for how complicated following seemingly straightforward advice can be.",
     icon: Heart,
   },
 ] as const;
@@ -69,21 +67,12 @@ const qualificationGroups = [
 ] as const;
 
 const meetShrutiParagraphs = [
-  "My background spans rehabilitation research, personal training and yoga, but my approach has also been shaped by my own experiences of living with inflammatory arthritis, hypermobility and asthma. I know what it's like to have a body that doesn't always respond as expected, and to navigate changing energy levels, symptoms and physical capabilities.",
-  "I've also worked in very different environments, from academia and corporate roles to shift work and self-employment, so I understand that fitting movement into everyday life isn't always straightforward.",
-  'I know there isn\'t one version of a "normal" body, schedule or lifestyle.',
-  "My job is to help you understand yours, build strength and confidence, and find an approach to movement that works with you rather than asking you to fit yourself into a generic movement routine.",
-  "In the video, I share a little more about how I got here and why I do this work",
-] as const;
-
-const storyParagraphs = [
-  "I was diagnosed with psoriatic arthritis while completing my PhD in rehabilitation. A body I'd largely been able to rely on suddenly became much less predictable.",
-  "But health has only ever been part of the challenge.",
-  "Over the years I've worked in academia, shift work, corporate roles and now self-employment. I've spent a long time trying to find exercise routines that survived changes in work, energy, pain, stress and everyday life.",
-  "I've tried pushing through. I've tried being overly cautious. Neither gave me what I wanted.",
-  "What I've learned is that there doesn't have to be one perfect routine. We can adapt when we need to, while still building strength, fitness and confidence over time.",
-  "I don't sit on the outside giving textbook advice. I bring the research and professional training, but I've also had to work through many of these challenges myself.",
-  "That doesn't mean your experience will be the same as mine. It means I know the value of asking better questions, understanding the context and finding an approach that actually fits.",
+  "I'm a strength and conditioning coach, personal trainer and yoga teacher with a PhD in Rehabilitation.",
+  "I'm also rather fond of hiking, travelling, lifting weights, trying new activities and asking an excessive number of questions.",
+  "I'm interested in how we can use movement and exercise to improve our quality of life, whatever that happens to mean to each of us.",
+  "For me, that includes being able to disappear into the mountains for several days with a backpack. For someone else, it might mean enjoying a round of golf, getting down onto the floor with their grandchildren or having the energy to go out after work.",
+  "I think they're all equally worthwhile reasons to train.",
+  "If you'd like to hear a little more about how I got here, I'll let the video do the talking.",
 ] as const;
 
 export function AboutPage() {
@@ -95,15 +84,28 @@ export function AboutPage() {
   return (
     <Layout>
       <EditorialHero
-        eyebrow="About Shruti"
+        eyebrow="Hello, I'm Shruti."
         size="compact"
         title={
           <>
-            Research-led coaching, shaped by a
-            <span className="text-brand-accent-light"> complicated body of my own.</span>
+            I'm fascinated by{" "}
+            <span className="text-brand-accent-light">what our bodies can do.</span>
           </>
         }
-        description="I bring together research & experience in rehabilitation, fitness and wellbeing to help people move and train in ways that fit their bodies and their real lives. The work is evidence-informed, practical and personal."
+        description={
+          <div className="space-y-4">
+            <p>
+              How we move, how we adapt, why some things feel incredibly difficult one day and
+              surprisingly manageable the next.
+            </p>
+            <p>
+              I've spent much of my academic and professional life exploring those questions. I've
+              also had plenty of opportunities to explore them personally.
+            </p>
+          </div>
+        }
+        primaryCta={{ href: "/coaching", label: "Explore coaching" }}
+        secondaryCta={{ href: "/retreats", label: "Retreats & workshops" }}
         stats={[
           { value: "PhD", label: "Rehabilitation" },
           { value: "Personal Trainer", label: "Strength & Conditioning Coach" },
@@ -127,11 +129,8 @@ export function AboutPage() {
       <MarketingSection className="section-wash">
         <div className="grid gap-10 lg:grid-cols-[1.08fr_0.92fr] lg:items-center lg:gap-12">
           <div className="max-w-3xl">
-            <p className="text-brand-accent mb-4 text-xs font-medium tracking-[0.28em] uppercase">
-              Meet Shruti
-            </p>
             <h2 className="text-3xl leading-tight md:text-4xl lg:text-[2.75rem]">
-              I’m interested in what happens when good movement advice meets real life.
+              A little about me.
             </h2>
             <div className="text-muted-foreground mt-6 space-y-4 text-base leading-relaxed md:text-lg">
               {meetShrutiParagraphs.map((paragraph) => (
@@ -175,11 +174,59 @@ export function AboutPage() {
         </div>
       </MarketingSection>
 
+      <MarketingSection className="bg-brand-warm">
+        <div className="mx-auto max-w-3xl">
+          <SectionHeading title="Things got a little complicated during my PhD." />
+          <div className="text-muted-foreground mt-7 space-y-5 leading-relaxed">
+            <p>
+              Whilst completing my PhD in Rehabilitation, I was diagnosed with psoriatic arthritis.
+            </p>
+            <p>Given what I was researching at the time, the irony wasn't entirely lost on me.</p>
+            <p>
+              In my twenties, I found myself needing help with some of the most ordinary parts of my
+              day. Getting dressed, getting up from the toilet and even eating could be difficult.
+            </p>
+            <p>
+              The active, adventurous life I'd imagined for myself suddenly felt a very long way
+              away.
+            </p>
+            <p>
+              I've since spent a considerable amount of time working out how to live and train with
+              inflammatory arthritis, hypermobility and asthma.
+            </p>
+            <p>
+              I've tried pushing through. I've tried being overly cautious. I've had successes,
+              setbacks and plenty of occasions when I've had to rethink what I was doing.
+            </p>
+          </div>
+        </div>
+        <div className="mx-auto mt-10 grid max-w-5xl items-center gap-8 md:grid-cols-2">
+          <ImageWithFallback
+            src="/images/shruti-hiking-selfie.jpeg"
+            alt="Shruti out hiking"
+            className="aspect-square w-full rounded-[1.75rem] object-cover"
+          />
+          <div className="text-muted-foreground space-y-5 leading-relaxed">
+            <p>
+              In November 2025, I completed the multiday O Trek in Torres del Paine, Patagonia, with
+              my husband.
+            </p>
+            <p>
+              I'm incredibly proud of that. I'm also very aware that there are still days when
+              preparing dinner feels like a considerable physical achievement.
+            </p>
+            <p>Both are part of my experience.</p>
+            <p>
+              It's one of the reasons I'm so interested in helping people build their physical
+              capabilities whilst appreciating everything else that's happening in their lives.
+            </p>
+          </div>
+        </div>
+      </MarketingSection>
       <MarketingSection className="section-divider">
         <SectionHeading
-          eyebrow="Research × Coaching × Lived Experience"
-          title="Three perspectives, brought into one practice."
-          description="Each matters on its own. The special part is how they work together."
+          title="How that translates into coaching."
+          description="My approach is influenced by three things."
           align="center"
         />
         <div className="mt-10 grid gap-5 md:grid-cols-3">
@@ -199,59 +246,33 @@ export function AboutPage() {
             );
           })}
         </div>
-        <div className="mx-auto mt-8 max-w-3xl border-t pt-6 text-center">
-          <p className="text-muted-foreground leading-relaxed">
-            These perspectives shape how I coach and teach: understanding your starting point,
-            building what you can do and making movement work in everyday life.
-          </p>
-          <div className="mt-6 flex flex-wrap justify-center gap-3">
-            <Button asChild>
-              <Link href="/coaching">
-                Explore Coaching
-                <ArrowRight aria-hidden="true" className="h-4 w-4" />
-              </Link>
-            </Button>
-            <Button asChild variant="outline">
-              <Link href="/retreats">
-                Retreats &amp; Workshops
-                <ArrowRight aria-hidden="true" className="h-4 w-4" />
-              </Link>
-            </Button>
-          </div>
-        </div>
-      </MarketingSection>
-
-      <MarketingSection className="bg-brand-warm">
-        <div className="mx-auto flow-root max-w-5xl">
-          <div className="hidden lg:float-right lg:mb-8 lg:ml-10 lg:block lg:w-[42%]">
-            <PullQuote
-              quote="Evidence does not replace lived experience. It changes the questions you know to ask."
-              attribution="Shruti Turner"
-            />
-          </div>
-          <SectionHeading
-            eyebrow="My Story"
-            title="This work became personal while I was finishing my PhD."
+        <div className="mx-auto mt-8 max-w-3xl">
+          <PullQuote
+            quote="Evidence does not replace lived experience. It changes the questions you know to ask."
+            attribution="Shruti Turner"
           />
-          <div className="text-muted-foreground mt-7 space-y-5 leading-relaxed">
-            {storyParagraphs.map((paragraph) => (
-              <p key={paragraph}>{paragraph}</p>
-            ))}
-          </div>
-          <div className="mt-8 lg:hidden">
-            <PullQuote
-              quote="Evidence does not replace lived experience. It changes the questions you know to ask."
-              attribution="Shruti Turner"
-            />
-          </div>
         </div>
       </MarketingSection>
-
+      <MarketingSection className="bg-brand-warm" contentClassName="max-w-3xl">
+        <SectionHeading title="One of my favourite parts of this job?" />
+        <div className="text-muted-foreground mt-7 space-y-5 leading-relaxed">
+          <p>Watching someone do something they didn't think they could.</p>
+          <p>
+            Sometimes it's lifting a weight they'd previously walked straight past. Sometimes it's
+            returning to an activity they've missed or realising they know how to adjust their own
+            training.
+          </p>
+          <p>
+            I particularly enjoy the moment someone starts asking whether they could try something a
+            little more challenging.
+          </p>
+          <p>That's usually a rather lovely conversation to have.</p>
+        </div>
+      </MarketingSection>
       <MarketingSection className="section-divider">
         <SectionHeading
-          eyebrow="Qualifications"
-          title="The detail, when you want it."
-          description="Click the category to explore my qualifications."
+          title="If you'd like to see the qualifications."
+          description="I've always enjoyed learning. As you might gather from the list below."
           align="center"
         />
         <Accordion type="single" collapsible className="mx-auto mt-10 max-w-3xl">
@@ -279,20 +300,19 @@ export function AboutPage() {
       <PreFooterCtaSection
         compact
         className="-mb-24"
-        eyebrow="Work Together"
-        title="Ready to find support that fits?"
-        description="Explore the coaching options or enquire."
+        title="Enough about me. What about you?"
+        description="I'd love to hear what you're working towards, what you enjoy and what you'd like to be able to do more of."
         actions={[
           {
-            href: "/coaching",
-            label: "Explore coaching",
-            icon: ArrowRight,
-          },
-          {
             href: "/coaching/enquire",
-            label: "Enquire",
+            label: "Tell me about your goals",
             icon: MessageCircle,
             iconPosition: "start",
+          },
+          {
+            href: "/coaching",
+            label: "Explore ways to work together",
+            icon: ArrowRight,
             variant: "secondary",
           },
         ]}

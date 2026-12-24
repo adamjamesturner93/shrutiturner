@@ -15,10 +15,14 @@ export function stirlingTerms(
   if (date.externalDateId !== stirlingDateId) return undefined;
   const deadline = new Date(ukDay.format(date.startsAt));
   deadline.setUTCDate(deadline.getUTCDate() - refundDays);
-  const refundDeadline = ukLabel.format(deadline);
+  return depositTerms(ukDay.format(deadline), basisPoints);
+}
+
+function depositTerms(depositRefundThrough: string, basisPoints: number) {
+  const refundDeadline = ukLabel.format(new Date(depositRefundThrough));
   const percentage = `${basisPoints / 100}%`;
   return {
-    depositRefundThrough: ukDay.format(deadline),
+    depositRefundThrough,
     basisPoints,
     refundDeadline,
     percentage,
@@ -54,11 +58,13 @@ export function bookedStirlingTerms(booking: {
   retreatDate: { externalDateId: string; startsAt: Date };
   refundPolicySnapshotJson?: unknown;
 }) {
-  if (booking.giftPurchaseId || booking.retreatDate.externalDateId !== stirlingDateId) return;
+  if (booking.retreatDate.externalDateId !== stirlingDateId) return;
   const snapshot = booking.refundPolicySnapshotJson;
   if (
     !snapshot ||
     typeof snapshot !== "object" ||
+    (booking.giftPurchaseId &&
+      !("giftTermsVersion" in snapshot && snapshot.giftTermsVersion === 1)) ||
     !("depositRefundThrough" in snapshot) ||
     typeof snapshot.depositRefundThrough !== "string" ||
     !("notice" in snapshot) ||
@@ -90,7 +96,9 @@ export function stirlingRefund(
     ? Math.min(actualPaidPence, Math.max(0, deposit - alreadyRefundedPence))
     : 0;
   return {
-    ...terms,
+    depositRefundThrough: terms.depositRefundThrough,
+    basisPoints: terms.basisPoints,
+    notice: terms.notice,
     refundableAmountPence: minimum,
     manualReview: !eligible || actualPaidPence > minimum || alreadyRefundedPence > 0,
   };
@@ -128,4 +136,35 @@ export function balanceDate(
   return date.externalDateId === stirlingDateId && bookingDue
     ? bookingDue
     : (instalmentDue ?? bookingDue);
+}
+
+// GiftPurchase has no policy snapshot column. Keep the public deadline and rate
+// in a versioned prefix on newly issued codes. Read only the stored code, never
+// a submitted code, and copy the terms onto the booking when the gift is claimed.
+export function retreatGiftCode(terms: ReturnType<typeof stirlingTerms>) {
+  const prefix = terms ? `S1-${terms.depositRefundThrough}-${terms.basisPoints}-` : "";
+  return `GIFT-RT-${prefix}${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+}
+
+export function stirlingGiftTerms(code: string, date?: { externalDateId: string } | null) {
+  if (date?.externalDateId !== stirlingDateId) return;
+  const match = /^GIFT-RT-S1-(\d{4}-\d{2}-\d{2})-(\d+)-[A-F0-9]{8}$/.exec(code);
+  if (!match) return;
+  return { ...depositTerms(match[1], Number(match[2])), giftTermsVersion: 1 };
+}
+
+export function stirlingGiftRefund(
+  gift: { code: string; totalPaidPence: number; refundedAmountPence: number },
+  date: { externalDateId: string } | null,
+  requestedAt: Date
+) {
+  const terms = stirlingGiftTerms(gift.code, date);
+  if (!terms) return;
+  return stirlingRefund(
+    terms,
+    requestedAt,
+    gift.totalPaidPence,
+    Math.max(0, gift.totalPaidPence - gift.refundedAmountPence),
+    gift.refundedAmountPence
+  );
 }

@@ -444,20 +444,25 @@ export function DashboardRetreats({
                         {gift.status === "redeemed"
                           ? "The recipient has claimed this gift."
                           : gift.status === "refunded"
-                            ? "This gift has been cancelled and its policy-based refund submitted."
+                            ? gift.refundedAmountPence
+                              ? "This gift has been cancelled and its refund submitted."
+                              : "This gift has been cancelled without a refund."
                             : gift.deliveredAt
                               ? "The gift email has been sent and is waiting to be claimed."
                               : "Payment is complete and delivery is being prepared."}
                       </p>
                     </div>
                     <div className="flex flex-col gap-2 md:min-w-48">
+                      {gift.refundNotes && <p className="max-w-sm text-sm">{gift.refundNotes}</p>}
                       {gift.cancellation ? (
                         <p
                           className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900"
                           role="status"
                         >
-                          Cancellation {gift.cancellation.status.replaceAll("_", " ")} · estimated
-                          refund {formatCurrency(gift.cancellation.refundableAmountPence)}
+                          Cancellation {gift.cancellation.status.replaceAll("_", " ")} ·{" "}
+                          {gift.cancellation.manualReview
+                            ? "Refund under review"
+                            : `Estimated refund ${formatCurrency(gift.cancellation.refundableAmountPence)}`}
                         </p>
                       ) : null}
                       {gift.canRequestCancellation ? (

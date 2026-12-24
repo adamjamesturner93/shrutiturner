@@ -180,6 +180,8 @@ test("blog post shows the logged-out comment prompt", async ({ page }) => {
     .locator("section")
     .filter({ has: page.getByRole("heading", { name: "Discussion" }) })
     .first();
+  const collapsed = page.locator("details:not([open]) > summary").filter({ hasText: "Discussion" });
+  if (await collapsed.isVisible()) await collapsed.click();
   await expect(discussion.getByRole("link", { name: "Log in" })).toBeVisible();
   await expect(discussion.getByText("to add a comment or reply.")).toBeVisible();
   await expect(page.getByRole("button", { name: "React with heart" }).first()).toContainText(
@@ -227,6 +229,8 @@ test("authenticated readers can post a comment and a reply", async ({ page }) =>
   await loginWithEmail(page, email);
   await page.goto("/blog/strength-training-chronic-illness");
 
+  const collapsed = page.locator("details:not([open]) > summary").filter({ hasText: "Discussion" });
+  if (await collapsed.isVisible()) await collapsed.click();
   await page.getByPlaceholder("Add your thoughts...").fill(commentText);
   const commentResponse = page.waitForResponse(
     (response) =>

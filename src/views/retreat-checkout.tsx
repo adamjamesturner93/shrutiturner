@@ -718,6 +718,20 @@ export function RetreatCheckoutPage({
                           <p className="text-muted-foreground mt-3 text-sm leading-relaxed">
                             Gift purchases reserve this exact {optionLabel} and date in full.
                           </p>
+                          {selectedDate?.paymentCopy && (
+                            <>
+                              <p className="mt-3 text-sm">{selectedDate.paymentCopy.notice}</p>
+                              <Link
+                                className="text-brand-accent underline"
+                                href={`/retreats/${retreat.slug}?date=${encodeURIComponent(selectedDate.id)}#cancellation`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                              >
+                                Cancellation arrangements
+                                <span className="sr-only"> (opens in a new tab)</span>
+                              </Link>
+                            </>
+                          )}
                         </>
                       ) : (
                         <>
@@ -1130,9 +1144,13 @@ export function RetreatCheckoutPage({
                                   {getRoomAvailabilityLabel(roomOption)}
                                 </span> */}
                                     </div>
-                                    <p className="text-muted-foreground text-sm leading-relaxed">
-                                      {roomOption.description}
-                                    </p>
+                                    {(roomOption.bookingUnit !== "online_live_place" ||
+                                      selectedDate.isRecorded !== false) &&
+                                      roomOption.description && (
+                                        <p className="text-muted-foreground text-sm leading-relaxed">
+                                          {roomOption.description}
+                                        </p>
+                                      )}
                                     <div className="text-muted-foreground flex flex-wrap gap-4 text-sm">
                                       <span className="inline-flex items-center gap-2">
                                         <Users className="h-4 w-4" />
@@ -1426,6 +1444,9 @@ export function RetreatCheckoutPage({
                           ? "Gift recipient details"
                           : "Second guest details (optional for now)"}
                       </h2>
+                      {isOnlineExperience && retreat.eventPage?.joiningDetails && (
+                        <p className="my-3 text-sm">{retreat.eventPage.joiningDetails}</p>
+                      )}
                       {isOnlineExperience ? (
                         <label>
                           Send the invitation to
@@ -1817,6 +1838,9 @@ export function RetreatCheckoutPage({
                     </div>
                   </div>
                   <div className="bg-secondary/20 text-muted-foreground mt-4 rounded-xl border p-4 text-sm">
+                    {selectedDate?.paymentCopy && (
+                      <p className="mb-3">{selectedDate.paymentCopy.notice}</p>
+                    )}
                     {termsState && !termsState.isCurrent ? (
                       termsChecklist
                     ) : termsState?.isCurrent ? (

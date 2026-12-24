@@ -351,3 +351,19 @@ describe("retreat pricing", () => {
     ).toBe(0);
   });
 });
+
+it.each([3500, 5000])(
+  "applies the online cancellation boundary to a %i pence booking",
+  (actualPaidPence) => {
+    const refund = (requestedAt: Date) =>
+      calculateRetreatRefund({
+        retreatType: "online",
+        actualPaidPence,
+        nonRefundableAmountPence: calculateOnlineNonRefundableAmount(actualPaidPence),
+        startsAt: new Date("2027-02-14T09:30:00Z"),
+        requestedAt,
+      });
+    expect(refund(new Date("2027-01-31T09:29:59.999Z"))).toBe(actualPaidPence - 1000);
+    expect(refund(new Date("2027-01-31T09:30:00Z"))).toBe(0);
+  }
+);

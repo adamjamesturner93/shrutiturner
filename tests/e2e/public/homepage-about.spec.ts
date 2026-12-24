@@ -228,10 +228,9 @@ test("homepage follows the streamlined structure and opens the accessible Venn d
   const mainNavigation = page.getByRole("navigation", { name: "Main navigation" });
   await expect(mainNavigation.getByRole("link", { name: "About", exact: true })).toBeVisible();
   await expect(mainNavigation.getByRole("link", { name: "Coaching", exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Enquire", exact: true }).first()).toHaveAttribute(
-    "href",
-    "/coaching/enquire"
-  );
+  await expect(
+    page.getByRole("link", { name: "Tell me about your goals", exact: true }).first()
+  ).toHaveAttribute("href", "/coaching/enquire");
   await expect(mainNavigation.getByRole("link", { name: "Contact", exact: true })).toHaveCount(0);
   const retreatMenu = mainNavigation.locator("summary").filter({ hasText: "Retreats & Workshops" });
   await retreatMenu.click();
@@ -277,10 +276,12 @@ test("about page presents the concise story and collapsible qualifications", asy
   await page.goto("/about");
 
   const main = page.getByRole("main");
-  await expect(page).toHaveTitle("About Shruti Turner | Personal Trainer & Rehabilitation PhD");
+  await expect(page).toHaveTitle(
+    "About Shruti Turner | Strength Coach, Yoga Teacher & Rehabilitation PhD"
+  );
   await expect(page.locator('meta[name="description"]')).toHaveAttribute(
     "content",
-    "Meet Shruti Turner, a Personal Trainer, yoga teacher and rehabilitation researcher bringing together research, coaching and lived experience to support movement and strength."
+    "Meet Shruti, a strength and conditioning coach and yoga teacher combining rehabilitation research, coaching and lived experience."
   );
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
     "href",
@@ -300,14 +301,8 @@ test("about page presents the concise story and collapsible qualifications", asy
   );
   await expect(
     main.getByRole("heading", {
-      name: "Research-led coaching, shaped by a complicated body of my own.",
+      name: "I'm fascinated by what our bodies can do.",
     })
-  ).toBeVisible();
-  await expect(
-    main.getByText(
-      "I bring together research & experience in rehabilitation, fitness and wellbeing to help people move and train in ways that fit their bodies and their real lives. The work is evidence-informed, practical and personal.",
-      { exact: true }
-    )
   ).toBeVisible();
   await expect(main.getByText("PhD", { exact: true })).toBeVisible();
   await expect(main.getByText("Rehabilitation", { exact: true })).toBeVisible();
@@ -321,72 +316,24 @@ test("about page presents the concise story and collapsible qualifications", asy
   ).toBeVisible();
   await expect(
     main.getByRole("heading", {
-      name: "I’m interested in what happens when good movement advice meets real life.",
+      name: "A little about me.",
     })
   ).toBeVisible();
   await expect(
-    main.getByText(
-      "My background spans rehabilitation research, personal training and yoga, but my approach has also been shaped by living with a body that can fluctuate and by working in very different environments, from academia and corporate roles to shift work and self-employment.",
-      { exact: true }
-    )
-  ).toBeVisible();
-  await expect(
-    main.getByText("I know there isn’t one version of a “normal” body, schedule or lifestyle.", {
-      exact: true,
-    })
-  ).toBeVisible();
-  const aboutVideoButton = main.getByRole("button", {
-    name: "Play About Shruti Turner video",
-  });
-  await expect(aboutVideoButton).toHaveAttribute("data-youtube-id", "XYOTSf6EIek");
-  await expect(
-    main.getByText("Research × Coaching × Lived Experience", { exact: true })
-  ).toBeVisible();
-  await expect(
-    main.getByText("Each matters on its own. The special part is how they work together.", {
-      exact: true,
-    })
-  ).toBeVisible();
-  await expect(main.getByRole("heading", { name: "Research", exact: true })).toBeVisible();
-  await expect(main.getByRole("heading", { name: "Coaching", exact: true })).toBeVisible();
-  await expect(main.getByRole("heading", { name: "Lived experience", exact: true })).toBeVisible();
-  await expect(
-    main.getByText(
-      "PhD and further research in biomechanics and rehabilitation shape how I consider movement, loading and adaptation.",
-      { exact: true }
-    )
-  ).toBeVisible();
-  await expect(
-    main.getByText(
-      "Personal training, strength and conditioning and yoga give us practical ways to turn theory into tangible steps.",
-      { exact: true }
-    )
-  ).toBeVisible();
-  await expect(
-    main.getByRole("heading", { name: "This work became personal while I was finishing my PhD." })
-  ).toBeVisible();
-  await expect(
-    main.getByText(
-      "I was diagnosed with psoriatic arthritis while completing my PhD in rehabilitation. A body I'd largely been able to rely on suddenly became much less predictable.",
-      { exact: true }
-    )
-  ).toBeVisible();
-  await expect(
-    main.getByText(
-      "That doesn't mean your experience will be the same as mine. It means I know the value of asking better questions, understanding the context and finding an approach that actually fits.",
-      { exact: true }
-    )
-  ).toBeVisible();
-  await expect(
-    main.getByText(
-      "Evidence does not replace lived experience. It changes the questions you know to ask.",
-      { exact: true }
-    )
-  ).toBeVisible();
-  await expect(
-    main.getByText("Click the category to explore my qualifications.", { exact: true })
-  ).toBeVisible();
-
+    main.getByRole("button", { name: "Play About Shruti Turner video" })
+  ).toHaveAttribute("data-youtube-id", "XYOTSf6EIek");
+  for (const name of [
+    "Things got a little complicated during my PhD.",
+    "How that translates into coaching.",
+    "Research",
+    "Coaching and teaching",
+    "Lived experience",
+    "One of my favourite parts of this job?",
+    "If you'd like to see the qualifications.",
+  ]) {
+    await expect(main.getByRole("heading", { name, exact: true })).toBeVisible();
+  }
+  await expect(main.getByText(/Evidence does not replace lived experience/)).toHaveCount(1);
   const researchQualifications = main.getByRole("button", {
     name: "Research & Rehabilitation",
   });
@@ -433,13 +380,10 @@ test("about page presents the concise story and collapsible qualifications", asy
     "href",
     "/coaching"
   );
-  await expect(main.getByRole("link", { name: "Enquire", exact: true })).toHaveAttribute(
-    "href",
-    "/coaching/enquire"
-  );
   await expect(
-    main.getByText("Explore the coaching options or enquire.", { exact: true })
-  ).toBeVisible();
+    main.getByRole("link", { name: "Tell me about your goals", exact: true })
+  ).toHaveAttribute("href", "/coaching/enquire");
+  await expect(main.getByText("Enough about me. What about you?", { exact: true })).toBeVisible();
 
   const structuredDataScripts = await page
     .locator('script[type="application/ld+json"]')
@@ -472,7 +416,7 @@ test("about page presents the concise story and collapsible qualifications", asy
     .analyze();
   expect(accessibilityResults.violations).toEqual([]);
 
-  await aboutVideoButton.click();
+  await main.getByRole("button", { name: "Play About Shruti Turner video" }).click();
   await expect(main.getByTitle("About Shruti Turner")).toHaveAttribute(
     "src",
     "https://www.youtube-nocookie.com/embed/XYOTSf6EIek?autoplay=1"

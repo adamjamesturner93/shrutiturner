@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { parseBlogPostBody, parseLegalDocumentBody } from "@/lib/content/structured-text";
+import {
+  parseBlogArticle,
+  parseBlogPostBody,
+  parseLegalDocumentBody,
+} from "@/lib/content/structured-text";
 
 describe("structured text parsing", () => {
   it("removes a duplicate article title and preserves semantic content blocks", () => {
@@ -43,4 +47,23 @@ This is the introduction.
       },
     ]);
   });
+});
+
+it.each(["## The science behind this article", "### References:", "## Sources"])(
+  "keeps %s and consecutive citations together after the conclusion",
+  (heading) => {
+    const { body, references } = parseBlogArticle(
+      "Conclusion\n" + heading + "\nOne (2020)\nTwo (2021)\n\nPhoto credit",
+      "Title"
+    );
+    expect(body).toEqual([{ type: "paragraph", text: "Conclusion" }]);
+    expect(references).toMatchObject([
+      { type: "heading" },
+      { text: "One (2020)\nTwo (2021)" },
+      { text: "Photo credit" },
+    ]);
+  }
+);
+it("keeps an article without a bibliography intact", () => {
+  expect(parseBlogArticle("## Training\nConclusion", "Title").references).toEqual([]);
 });

@@ -51,6 +51,8 @@ import {
   stirlingTerms,
   stirlingPaymentCopy,
   bookedStirlingTerms,
+  retreatGiftCode,
+  stirlingGiftRefund,
   registrationInstructions,
   stirlingRefund,
   needsRefundReview,
@@ -71,6 +73,7 @@ import {
   resolveRetreatDepositRule,
   getRoomPriceDeposit,
   canExtendPublishedEarlyBirdRate,
+  DEFAULT_ONLINE_REFUND_CUTOFF_DAYS,
   calculateRetreatRefund,
   calculateRetreatNonRefundableAmount,
   getEffectiveRetreatRatePricePence,
@@ -297,7 +300,7 @@ function getRetreatRefundPolicySnapshot(input: {
     totalPence: input.totalPence,
     depositPence: input.depositPence,
   });
-  const cutoffDays = input.retreatType === "online" ? 14 : 56;
+  const cutoffDays = input.retreatType === "online" ? DEFAULT_ONLINE_REFUND_CUTOFF_DAYS : 56;
   return {
     retreatType: input.retreatType,
     nonRefundableAmountPence,
@@ -1181,6 +1184,7 @@ async function buildOperationalRetreatFromTemplate(input: {
       retreatType: mappedDates[0]?.retreatType || null,
     }),
     gallery: input.template.gallery,
+    eventPage: input.template.eventPage,
     testimonialIds: input.template.testimonialIds,
     shortDescription: input.template.shortDescription,
     fullDescription: input.template.fullDescription,
@@ -1836,6 +1840,10 @@ export async function createRetreatCheckout(input: {
       })
     : undefined;
 
+  const terms =
+    depositRule.depositType === "percentage"
+      ? stirlingTerms(retreatDate, depositRule.depositPercentageBasisPoints)
+      : undefined;
   if (input.purchaseMode === "gift") {
     const recipientFirstName = normalizeText(input.recipientFirstName || "", 80);
     const recipientLastName = normalizeText(input.recipientLastName || "", 80);
@@ -1863,7 +1871,7 @@ export async function createRetreatCheckout(input: {
       await assertRoomInventoryAvailableForUpdate(tx, roomOption.id, 1);
       return tx.giftPurchase.create({
         data: {
-          code: `GIFT-RT-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
+          code: retreatGiftCode(terms),
           type: "retreat",
           status: GiftPurchaseStatus.pending_payment,
           purchaserUserId: input.purchaserUserId || undefined,
@@ -1880,7 +1888,7 @@ export async function createRetreatCheckout(input: {
           currency: retreatDate.currency,
           originalTotalPence: workshopProductId ? giftTotalPence : undefined,
           totalPaidPence: giftTotalPence,
-          nonRefundableAmountPence: giftNonRefundableAmountPence,
+          nonRefundableAmountPence: terms ? 0 : giftNonRefundableAmountPence,
           retreatDateId: retreatDate.id,
           retreatRoomOptionId: roomOption.id,
           retreatRatePlanId:
@@ -1995,10 +2003,6 @@ export async function createRetreatCheckout(input: {
     requiresFullPayment && retreatType === "in_person"
       ? 0
       : accommodationDepositPence + addonTotalPence;
-  const terms =
-    depositRule.depositType === "percentage"
-      ? stirlingTerms(retreatDate, depositRule.depositPercentageBasisPoints)
-      : undefined;
   const refundPolicySnapshot = getRetreatRefundPolicySnapshot({
     retreatType,
     totalPence: payableTotalPence,
@@ -5596,6 +5600,7 @@ export async function getAdminRetreatDetail(retreatDateId: string) {
       }))
     ),
     gifts: bookingRows.giftPurchases.map((gift) => ({
+      minimumRefundPence: stirlingGiftRefund(gift, bookingRows, new Date())?.refundableAmountPence,
       id: gift.id,
       purchaserName: `${gift.purchaserFirstName} ${gift.purchaserLastName}`.trim(),
       purchaserEmail: gift.purchaserEmail,
@@ -5614,6 +5619,7 @@ export async function getAdminRetreatDetail(retreatDateId: string) {
       liveReminder1hSentAt: gift.liveReminder1hSentAt?.toISOString() || null,
       cancellationRequest: gift.cancellationRequests[0]
         ? {
+            manualReview: needsRefundReview(gift.cancellationRequests[0]),
             id: gift.cancellationRequests[0].id,
             status: gift.cancellationRequests[0].status,
             reason: gift.cancellationRequests[0].reason,

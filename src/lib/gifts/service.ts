@@ -1,3 +1,9 @@
+import {
+  stirlingGiftTerms,
+  stirlingGiftRefund,
+  needsRefundReview,
+  reviewedRefund,
+} from "@/lib/retreats/stirling";
 import { getWorkshopPayment } from "@/lib/retreats/workshop-payment";
 import { calculateRetreatNonRefundableAmount } from "@/lib/retreats/pricing";
 import {
@@ -131,9 +137,11 @@ async function sendRetreatGiftAdminNotification(giftId: string) {
 async function sendGiftDeliveryEmail(giftId: string) {
   const gift = await db.giftPurchase.findUnique({
     where: { id: giftId },
+    include: { retreatDate: { select: { externalDateId: true } } },
   });
   if (!gift || gift.deliveryEmailSentAt) return;
 
+  const refundNotes = stirlingGiftTerms(gift.code, gift.retreatDate)?.notice;
   const redemptionUrl = buildAbsoluteUrl(`/gift/redeem/${gift.code}`);
   const to = gift.deliveryTarget === "recipient" ? gift.recipientEmail : gift.purchaserEmail;
 
@@ -149,12 +157,14 @@ async function sendGiftDeliveryEmail(giftId: string) {
       productTitle: gift.productTitleSnapshot,
       giftMessage: gift.recipientMessage,
       redemptionUrl,
+      refundNotes,
       sendToBuyer: gift.deliveryTarget === "buyer",
     }),
     textBody:
-      gift.deliveryTarget === "recipient"
+      (gift.deliveryTarget === "recipient"
         ? `${gift.purchaserFirstName} ${gift.purchaserLastName} has sent you a gift for ${gift.productTitleSnapshot}.\nRedeem it here: ${redemptionUrl}`
-        : `Your gift link for ${gift.productTitleSnapshot} is ready.\nOpen it here: ${redemptionUrl}`,
+        : `Your gift link for ${gift.productTitleSnapshot} is ready.\nOpen it here: ${redemptionUrl}`) +
+      (refundNotes ? `\n${refundNotes}` : ""),
     tag: "gift-delivery",
     templateKey: "gift-delivery",
     metadata: {
@@ -508,6 +518,7 @@ export async function refundUnredeemedRetreatGift(input: {
   giftPurchaseId: string;
   actorUserId: string;
   refundAmountPence?: number;
+  reviewedAmountPence?: unknown;
 }) {
   const gift = await db.giftPurchase.findFirst({
     where: {
@@ -515,7 +526,14 @@ export async function refundUnredeemedRetreatGift(input: {
       retreatDateId: input.retreatDateId,
       type: "retreat",
     },
-    include: { retreatDate: true, retreatBooking: true },
+    include: {
+      retreatDate: true,
+      retreatBooking: true,
+      cancellationRequests: {
+        where: { status: { in: ["requested", "processing", "approved", "failed"] } },
+        take: 1,
+      },
+    },
   });
   if (!gift?.retreatDate) throw new Error("NOT_FOUND");
   if (gift.retreatBooking || gift.status === GiftPurchaseStatus.redeemed) {
@@ -533,13 +551,22 @@ export async function refundUnredeemedRetreatGift(input: {
   }
 
   const actualPaidPence = Math.max(gift.totalPaidPence - gift.refundedAmountPence, 0);
-  const policyRefundPence = calculateRetreatRefund({
-    actualPaidPence,
-    nonRefundableAmountPence: Math.min(gift.nonRefundableAmountPence, gift.totalPaidPence),
-    startsAt: gift.retreatDate.startsAt,
-    requestedAt: new Date(),
-    retreatType: gift.retreatDate.retreatType === "online" ? "online" : "in_person",
-  });
+  const exception = stirlingGiftRefund(gift, gift.retreatDate, new Date());
+  if (exception && input.refundAmountPence === undefined && gift.cancellationRequests.length)
+    throw new Error("GIFT_NOT_REFUNDABLE");
+  const policyRefundPence = exception
+    ? reviewedRefund(
+        input.refundAmountPence ?? input.reviewedAmountPence,
+        exception.refundableAmountPence,
+        actualPaidPence
+      )
+    : calculateRetreatRefund({
+        actualPaidPence,
+        nonRefundableAmountPence: Math.min(gift.nonRefundableAmountPence, gift.totalPaidPence),
+        startsAt: gift.retreatDate.startsAt,
+        requestedAt: new Date(),
+        retreatType: gift.retreatDate.retreatType === "online" ? "online" : "in_person",
+      });
   const refundableAmountPence = Math.min(
     input.refundAmountPence ?? policyRefundPence,
     actualPaidPence
@@ -583,9 +610,11 @@ export async function refundUnredeemedRetreatGift(input: {
         react: RetreatGiftRefundEmail({
           firstName: gift.purchaserFirstName,
           retreatName: gift.retreatDate.retreatTitleSnapshot,
-          refundAmount: formatCurrency(refundableAmountPence, gift.currency),
+          refundAmount: refundableAmountPence
+            ? formatCurrency(refundableAmountPence, gift.currency)
+            : null,
         }),
-        textBody: `Your unredeemed gift purchase for ${gift.retreatDate.retreatTitleSnapshot} has been cancelled. Refund submitted: ${formatCurrency(refundableAmountPence, gift.currency)}.`,
+        textBody: `Your unredeemed gift purchase for ${gift.retreatDate.retreatTitleSnapshot} has been cancelled. ${refundableAmountPence ? `Refund submitted: ${formatCurrency(refundableAmountPence, gift.currency)}.` : "No refund is due."}`,
         tag: "retreat-gift-refund",
         templateKey: "retreat-gift-refund",
         metadata: { giftPurchaseId: gift.id, retreatDateId: gift.retreatDate.id },
@@ -649,13 +678,16 @@ export async function requestGiftCancellation(input: {
       return { gift, request: latest, created: false };
     }
     const actualPaidPence = Math.max(gift.totalPaidPence - gift.refundedAmountPence, 0);
-    const refundableAmountPence = calculateRetreatRefund({
-      actualPaidPence,
-      nonRefundableAmountPence: Math.min(gift.nonRefundableAmountPence, actualPaidPence),
-      startsAt: gift.retreatDate.startsAt,
-      requestedAt,
-      retreatType: gift.retreatDate.retreatType === "online" ? "online" : "in_person",
-    });
+    const exception = stirlingGiftRefund(gift, gift.retreatDate, requestedAt);
+    const refundableAmountPence =
+      exception?.refundableAmountPence ??
+      calculateRetreatRefund({
+        actualPaidPence,
+        nonRefundableAmountPence: Math.min(gift.nonRefundableAmountPence, actualPaidPence),
+        startsAt: gift.retreatDate.startsAt,
+        requestedAt,
+        retreatType: gift.retreatDate.retreatType === "online" ? "online" : "in_person",
+      });
     const request = await tx.giftCancellationRequest.create({
       data: {
         giftPurchaseId: gift.id,
@@ -664,6 +696,7 @@ export async function requestGiftCancellation(input: {
         reason,
         refundableAmountPence,
         policySnapshotJson: {
+          ...exception,
           requestedAt: requestedAt.toISOString(),
           actualPaidPence,
           refundableAmountPence,
@@ -676,6 +709,9 @@ export async function requestGiftCancellation(input: {
   });
 
   if (result.created) {
+    const refundLabel = needsRefundReview(result.request)
+      ? "Manual review required"
+      : formatCurrency(result.request.refundableAmountPence, result.gift.currency);
     const dashboardUrl = buildAbsoluteUrl("/dashboard/retreats");
     const dates = formatDateRange(
       result.gift.retreatDate!.startsAt,
@@ -690,14 +726,11 @@ export async function requestGiftCancellation(input: {
           retreatName: result.gift.retreatDate!.retreatTitleSnapshot,
           retreatDates: dates,
           status: "requested",
-          refundableAmount: formatCurrency(
-            result.request.refundableAmountPence,
-            result.gift.currency
-          ),
+          refundableAmount: refundLabel,
           dashboardUrl,
           reason,
         }),
-        textBody: `Your gift cancellation request has been received. Calculated refund: ${formatCurrency(result.request.refundableAmountPence, result.gift.currency)}.`,
+        textBody: `Your gift cancellation request has been received. Refund: ${refundLabel}.`,
         tag: "retreat-gift-cancellation-requested",
         templateKey: "retreat-gift-cancellation-requested",
         metadata: { giftPurchaseId: result.gift.id, requestId: result.request.id },
@@ -713,10 +746,7 @@ export async function requestGiftCancellation(input: {
             customerEmail: result.gift.purchaserEmail,
             retreatName: result.gift.retreatDate!.retreatTitleSnapshot,
             retreatDates: dates,
-            refundableAmount: formatCurrency(
-              result.request.refundableAmountPence,
-              result.gift.currency
-            ),
+            refundableAmount: refundLabel,
             reason,
             adminUrl: buildAbsoluteUrl(`/admin/retreats/${result.gift.retreatDateId}`),
           }),
@@ -733,6 +763,7 @@ export async function requestGiftCancellation(input: {
 }
 
 export async function approveGiftCancellation(input: {
+  reviewedAmountPence?: unknown;
   requestId: string;
   actorUserId: string;
   reason?: string | null;
@@ -753,9 +784,17 @@ export async function approveGiftCancellation(input: {
   ) {
     throw new Error("CANCELLATION_ALREADY_DECIDED");
   }
+  const refundAmountPence = needsRefundReview(request)
+    ? reviewedRefund(
+        input.reviewedAmountPence,
+        request.refundableAmountPence,
+        request.giftPurchase.totalPaidPence - request.giftPurchase.refundedAmountPence
+      )
+    : request.refundableAmountPence;
   await db.giftCancellationRequest.update({
-    where: { id: request.id },
+    where: { id: request.id, status: request.status },
     data: {
+      refundableAmountPence: refundAmountPence,
       status: RetreatCancellationStatus.processing,
       reviewedByUserId: input.actorUserId,
       reviewedAt: new Date(),
@@ -767,7 +806,7 @@ export async function approveGiftCancellation(input: {
       retreatDateId: request.giftPurchase.retreatDateId!,
       giftPurchaseId: request.giftPurchaseId,
       actorUserId: input.actorUserId,
-      refundAmountPence: request.refundableAmountPence,
+      refundAmountPence,
     });
     return db.giftCancellationRequest.update({
       where: { id: request.id },
@@ -873,8 +912,10 @@ export async function getMyRetreatGiftPurchases(userId: string) {
             purchasedAt: gift.purchasedAt?.toISOString() || null,
             deliveredAt: gift.deliveryEmailSentAt?.toISOString() || null,
             redeemedAt: gift.redeemedAt?.toISOString() || null,
+            refundNotes: stirlingGiftTerms(gift.code, gift.retreatDate)?.notice,
             cancellation: gift.cancellationRequests[0]
               ? {
+                  manualReview: needsRefundReview(gift.cancellationRequests[0]),
                   id: gift.cancellationRequests[0].id,
                   status: gift.cancellationRequests[0].status,
                   refundableAmountPence: gift.cancellationRequests[0].refundableAmountPence,
@@ -958,6 +999,7 @@ export async function redeemGiftPurchase(input: {
       const setup = await getWorkshopSetupState(user.id);
       if (!setup.complete) throw new Error("WORKSHOP_SETUP_REQUIRED");
     }
+    const giftTerms = stirlingGiftTerms(gift.code, gift.retreatDate);
     const retreatGuestCount = Math.max(
       gift.retreatGuestCount ?? gift.retreatRoomOption.guestsIncluded,
       1
@@ -1024,6 +1066,7 @@ export async function redeemGiftPurchase(input: {
           attendeeCount: retreatGuestCount,
           guestsIncluded: retreatGuestCount,
           giftPurchaseId: gift.id,
+          refundPolicySnapshotJson: giftTerms,
           promotionCodeSnapshot: gift.promotionCodeSnapshot,
           stripePromotionCodeId: gift.stripePromotionCodeId,
           originalTotalPence: gift.originalTotalPence,
@@ -1112,10 +1155,11 @@ export async function redeemGiftPurchase(input: {
         purchaserName: `${gift.purchaserFirstName} ${gift.purchaserLastName}`.trim(),
         productTitle: gift.retreatDate.retreatTitleSnapshot,
         giftMessage: null,
+        refundNotes: giftTerms?.notice,
         redemptionUrl: buildAbsoluteUrl(nextUrl),
         sendToBuyer: false,
       }),
-      textBody: `Your retreat place is linked to your account. Open it here: ${buildAbsoluteUrl(nextUrl)}`,
+      textBody: `Your retreat place is linked to your account. Open it here: ${buildAbsoluteUrl(nextUrl)}${giftTerms ? `\n${giftTerms.notice}` : ""}`,
       tag: "retreat-gift-claimed",
       templateKey: "retreat-gift-claimed",
       metadata: { giftPurchaseId: gift.id, bookingId: booking.id },

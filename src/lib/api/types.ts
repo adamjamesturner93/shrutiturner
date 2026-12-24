@@ -358,7 +358,9 @@ export type RetreatGiftPurchaseSummaryDto = {
   deliveredAt: string | null;
   redeemedAt: string | null;
   canRequestCancellation: boolean;
+  refundNotes?: string;
   cancellation: null | {
+    manualReview?: boolean;
     id: string;
     status: string;
     refundableAmountPence: number;
@@ -646,7 +648,9 @@ export type AdminRetreatDetailDto = {
     deliveryEmailSentAt: string | null;
     liveReminder24hSentAt: string | null;
     liveReminder1hSentAt: string | null;
+    minimumRefundPence?: number;
     cancellationRequest: null | {
+      manualReview?: boolean;
       id: string;
       status: string;
       reason: string | null;

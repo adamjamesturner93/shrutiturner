@@ -34,7 +34,23 @@ export const retreatImageSchema = z.object({
     .default({ x: 50, y: 50 }),
 });
 
+const eventPageSchema = z.object({
+  overviewHeading: shortOptionalText.optional(),
+  audienceHeading: shortOptionalText.optional(),
+  includedHeading: shortOptionalText.optional(),
+  hostHeading: shortOptionalText.optional(),
+  hostDescription: optionalText.optional(),
+  accommodationHeading: shortOptionalText.optional(),
+  foodHeading: shortOptionalText.optional(),
+  pairInvitation: shortOptionalText.optional(),
+  bookingInvitation: shortOptionalText.optional(),
+  giftLabel: shortOptionalText.optional(),
+  faqMarkdown: optionalText.optional(),
+  joiningDetails: optionalText.optional(),
+});
+export type EventPageContent = z.infer<typeof eventPageSchema>;
 export const retreatExperienceContentSchema = z.object({
+  eventPage: eventPageSchema.optional(),
   testimonialIds: z
     .array(z.string().trim().min(1).max(128))
     .max(3)

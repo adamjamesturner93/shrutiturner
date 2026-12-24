@@ -9,6 +9,7 @@ interface GiftRedemptionEmailProps {
   giftMessage?: string | null;
   redemptionUrl: string;
   sendToBuyer?: boolean;
+  refundNotes?: string;
 }
 
 export default function GiftRedemptionEmail({
@@ -18,6 +19,7 @@ export default function GiftRedemptionEmail({
   giftMessage,
   redemptionUrl,
   sendToBuyer = false,
+  refundNotes,
 }: GiftRedemptionEmailProps) {
   return (
     <EmailLayout
@@ -37,6 +39,7 @@ export default function GiftRedemptionEmail({
           : `${purchaserName} has gifted you ${productTitle}.`}
       </Text>
 
+      {refundNotes && <Text style={bodyTextStyle}>{refundNotes}</Text>}
       {giftMessage ? (
         <Section
           style={{

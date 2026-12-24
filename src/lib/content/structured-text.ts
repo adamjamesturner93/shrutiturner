@@ -9,8 +9,7 @@ function normalizeLines(value: string) {
 }
 
 export type LegalTextBlock =
-  | StructuredTextBlock
-  | { type: "table"; headers: string[]; rows: string[][] };
+  StructuredTextBlock | { type: "table"; headers: string[]; rows: string[][] };
 export function parseLegalDocumentBody(value: string): LegalTextBlock[] {
   const blocks: LegalTextBlock[] = [];
   const paragraph: string[] = [];
@@ -180,4 +179,15 @@ export function parseBlogPostBody(
   flushParagraph();
   flushList();
   return blocks;
+}
+
+export function parseBlogArticle(value: string, title: string) {
+  const boundary = value.search(
+    /^#{1,3}[ \t]+(?:the science behind this article|references(?: and further reading)?|sources|bibliography|further reading):?[ \t]*$/im
+  );
+  if (boundary < 0) return { body: parseBlogPostBody(value, title), references: [] };
+  return {
+    body: parseBlogPostBody(value.slice(0, boundary), title),
+    references: parseBlogPostBody(value.slice(boundary), title, true),
+  };
 }

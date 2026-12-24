@@ -16,21 +16,26 @@ const quote = (
 describe("curated testimonial placements", () => {
   beforeEach(() => getEntries.mockReset());
   it("keeps coaching stories in editorial order and honours the placement permissions", async () => {
-    const megan = "2N8sDzfcG75CxwWOjIyEKC";
-    const lesley = "11wUcaeunvRhGaI3zyR5va";
-    const entries = ["class", lesley, megan].map((id) => ({
+    const entries = ["class", "lift", "training"].map((id) => ({
       sys: { id },
-      fields: { authorName: id, quote: id, reviewAreas: ["Home", "Coaching"] },
+      fields: {
+        authorName: id,
+        quote: id,
+        featured: true,
+        reviewAreas: id === "class" ? ["Home"] : ["Home", "Coaching"],
+      },
     }));
     getEntries.mockResolvedValue({ items: entries });
     expect((await getApprovedTestimonials("home")).map((item) => item.id)).toEqual([
-      megan,
-      lesley,
+      "lift",
+      "training",
       "class",
     ]);
-    expect((await getCoachingStories()).map((item) => item.id)).toEqual([megan, lesley]);
-    entries[2].fields.reviewAreas = ["Home"];
-    expect((await getCoachingStories()).map((item) => item.id)).toEqual([lesley]);
+    expect((await getCoachingStories()).map((item) => item.id)).toEqual(["lift", "training"]);
+    entries[1].fields.reviewAreas = ["Home"];
+    expect((await getCoachingStories()).map((item) => item.id)).toEqual(["training"]);
+    entries[2].fields.featured = false;
+    expect(await getCoachingStories()).toEqual([]);
   });
   it("maps editor labels to the correct areas without accepting unknown values", async () => {
     getEntries.mockResolvedValue({

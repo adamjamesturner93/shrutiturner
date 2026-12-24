@@ -602,24 +602,28 @@ export function AdminRetreatDetail({
     }
   };
 
+  const promptRefund = (minimum?: number) => {
+    if (minimum !== undefined) {
+      const value = window.prompt(
+        `Enter the total refund in GBP, including the eligible deposit (minimum ${formatCurrency(minimum)}).`
+      );
+      if (value === null) return null;
+      if (!/^\d+(?:\.\d{1,2})?$/.test(value.trim()) || Math.round(Number(value) * 100) < minimum) {
+        setError(`Enter a refund of at least ${formatCurrency(minimum)} in pounds and pence.`);
+        return null;
+      }
+      return Math.round(Number(value) * 100);
+    }
+    return undefined;
+  };
   const decideCancellation = async (
     requestId: string,
     action: "approve" | "reject",
     minimum?: number
   ) => {
     if (!retreat) return;
-    let reviewedAmountPence: number | undefined;
-    if (minimum !== undefined) {
-      const value = window.prompt(
-        `Enter the total refund in GBP, including the eligible deposit (minimum ${formatCurrency(minimum)}).`
-      );
-      if (value === null) return;
-      if (!/^\d+(?:\.\d{1,2})?$/.test(value.trim()) || Math.round(Number(value) * 100) < minimum) {
-        setError(`Enter a refund of at least ${formatCurrency(minimum)} in pounds and pence.`);
-        return;
-      }
-      reviewedAmountPence = Math.round(Number(value) * 100);
-    }
+    const reviewedAmountPence = promptRefund(minimum);
+    if (reviewedAmountPence === null) return;
     const reason = window.prompt(
       action === "approve"
         ? "Optional note to include with the approval:"
@@ -1742,22 +1746,43 @@ export function AdminRetreatDetail({
                         {gift.cancellationRequest &&
                         ["requested", "failed"].includes(gift.cancellationRequest.status) ? (
                           <div className="flex flex-wrap justify-end gap-2">
+                            {gift.cancellationRequest.manualReview && (
+                              <p className="text-sm">
+                                Manual review required. Minimum refund{" "}
+                                {formatCurrency(gift.cancellationRequest.refundableAmountPence)}
+                              </p>
+                            )}
                             <Button
                               type="button"
                               size="sm"
                               disabled={actionLoading !== ""}
-                              onClick={() =>
+                              onClick={() => {
+                                const request = gift.cancellationRequest!;
+                                const reviewedAmountPence = promptRefund(
+                                  request.manualReview ? request.refundableAmountPence : undefined
+                                );
+                                if (reviewedAmountPence === null) return;
+                                if (
+                                  reviewedAmountPence !== undefined &&
+                                  !window.confirm(
+                                    `Approve the gift cancellation and submit ${formatCurrency(reviewedAmountPence)} to Stripe?`
+                                  )
+                                )
+                                  return;
                                 void runRetreatAction("gift-cancellation", () =>
                                   fetch(
                                     `/api/admin/retreats/gift-cancellations/${gift.cancellationRequest!.id}`,
                                     {
                                       method: "POST",
                                       headers: { "Content-Type": "application/json" },
-                                      body: JSON.stringify({ action: "approve" }),
+                                      body: JSON.stringify({
+                                        action: "approve",
+                                        reviewedAmountPence,
+                                      }),
                                     }
                                   )
-                                )
-                              }
+                                );
+                              }}
                             >
                               {gift.cancellationRequest.status === "failed"
                                 ? "Retry refund"
@@ -1842,9 +1867,13 @@ export function AdminRetreatDetail({
                               variant="outline"
                               disabled={actionLoading !== ""}
                               onClick={() => {
+                                const reviewedAmountPence = promptRefund(gift.minimumRefundPence);
+                                if (reviewedAmountPence === null) return;
                                 if (
                                   !window.confirm(
-                                    "Cancel this unredeemed gift and submit the policy-based refund? This cannot be undone."
+                                    reviewedAmountPence === undefined
+                                      ? "Cancel this unredeemed gift and submit the policy-based refund? This cannot be undone."
+                                      : `Cancel this unredeemed gift and submit ${formatCurrency(reviewedAmountPence)} to Stripe? This cannot be undone.`
                                   )
                                 ) {
                                   return;
@@ -1854,6 +1883,8 @@ export function AdminRetreatDetail({
                                     `/api/admin/retreats/${retreat.id}/gifts/${gift.id}/refund`,
                                     {
                                       method: "POST",
+                                      headers: { "Content-Type": "application/json" },
+                                      body: JSON.stringify({ reviewedAmountPence }),
                                     }
                                   )
                                 );

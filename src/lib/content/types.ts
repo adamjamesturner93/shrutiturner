@@ -191,6 +191,7 @@ export interface BlogPostContent {
   authors: AuthorProfileContent[];
   date: string;
   tags: string[];
+  contextualCta?: "coaching" | "newsletter" | "workshop";
   category?: "rehabilitation" | "fitness" | "wellbeing";
   readTime: string;
   coverImage: string;
@@ -263,6 +264,7 @@ export interface TestimonialContent {
 }
 
 export interface RetreatTemplateContent {
+  eventPage?: import("@/lib/retreats/experience-schema").EventPageContent;
   testimonialIds?: string[];
   id: string;
   slug: string;
@@ -354,6 +356,7 @@ export interface RetreatInstanceContent {
 }
 
 export interface RetreatCombinedContent {
+  eventPage?: import("@/lib/retreats/experience-schema").EventPageContent;
   testimonialIds?: string[];
   id: string;
   slug: string;

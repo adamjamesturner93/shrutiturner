@@ -1,3 +1,4 @@
+import connectionCopy from "../../../scripts/fixtures/nature-of-connection-2027-copy.json";
 import stirlingCopy from "../../../scripts/fixtures/stirling-2027-copy.json";
 import { describe, expect, it } from "vitest";
 import {
@@ -94,4 +95,16 @@ it("retains independent crop settings through JSON round-trips without changing 
       })
     ).toThrow();
   }
+});
+
+it("preserves the workshop inclusions and equipment when updating the six-part schedule", () => {
+  const existing = {
+    title: "The Nature of Connection",
+    included: ["Extended Yin yoga practice"],
+    whatToBring: ["A notebook"],
+  };
+  const merged = parsePublishableRetreatExperienceContent({ ...existing, ...connectionCopy });
+  expect(merged).toMatchObject({ ...existing, ...connectionCopy });
+  expect(merged.scheduleMarkdown.match(/^### /gm)).toHaveLength(6);
+  expect(merged.fullDescription.match(/^## /gm)).toHaveLength(3);
 });

@@ -6,10 +6,10 @@ const ABOUT_SOCIAL_IMAGE = "https://shrutiturner.co.uk/social/about";
 
 export async function generateMetadata(): Promise<Metadata> {
   return buildSeoMetadata({
-    title: "About Shruti Turner | Personal Trainer & Rehabilitation PhD",
+    title: "About Shruti Turner | Strength Coach, Yoga Teacher & Rehabilitation PhD",
     absoluteTitle: true,
     description:
-      "Meet Shruti Turner, a Personal Trainer, yoga teacher and rehabilitation researcher bringing together research, coaching and lived experience to support movement and strength.",
+      "Meet Shruti, a strength and conditioning coach and yoga teacher combining rehabilitation research, coaching and lived experience.",
     canonicalUrl: "https://shrutiturner.co.uk/about",
     openGraphTitle: "Meet Shruti Turner | Research, Coaching & Lived Experience",
     openGraphDescription:

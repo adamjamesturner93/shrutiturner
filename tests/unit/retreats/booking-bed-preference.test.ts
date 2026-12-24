@@ -1,3 +1,9 @@
+import {
+  stirlingDateId,
+  stirlingGiftTerms,
+  retreatGiftCode,
+  publishedStirlingTerms,
+} from "@/lib/retreats/stirling";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type Stripe from "stripe";
 
@@ -15,7 +21,9 @@ const db = {
     create: vi.fn(),
     update: vi.fn(),
   },
+  giftCancellationRequest: { findUnique: vi.fn(), update: vi.fn() },
   giftPurchase: {
+    findFirst: vi.fn(),
     findUnique: vi.fn(),
     updateMany: vi.fn(),
     count: vi.fn(),
@@ -460,5 +468,66 @@ describe("online pair tickets", () => {
     db.retreatBooking.aggregate.mockResolvedValue({ _sum: { attendeeCount: 9 } });
     await expect(createRetreatCheckout(details)).rejects.toThrow("RETREAT_CAPACITY_UNAVAILABLE");
     expect(stripeCreate).not.toHaveBeenCalled();
+  });
+});
+
+describe("Stirling gift cancellation review", () => {
+  it("saves the deadline at checkout for a two-guest room paid in full", async () => {
+    const occurrence = {
+      ...date,
+      externalDateId: stirlingDateId,
+      startsAt: new Date("2027-06-11T14:00Z"),
+      endsAt: new Date("2027-06-13T12:00Z"),
+    };
+    db.retreatDate.findFirstOrThrow.mockResolvedValue(occurrence);
+    db.retreatDate.findUnique.mockResolvedValue(occurrence);
+    await createRetreatCheckout({
+      ...input,
+      retreatDateId: stirlingDateId,
+      bedPreference: "twin",
+      purchaseMode: "gift",
+      recipientFirstName: "Test",
+      recipientLastName: "Guest",
+      recipientEmail: "gift@example.com",
+    });
+    const gift = db.giftPurchase.create.mock.calls[0][0].data;
+    expect(gift).toMatchObject({ totalPaidPence: 91000, nonRefundableAmountPence: 0 });
+    expect(stirlingGiftTerms(gift.code, occurrence)).toMatchObject(publishedStirlingTerms);
+  });
+  it.each([undefined, 22749, 91001])(
+    "rejects an invalid reviewed amount %s even after the deadline",
+    async (reviewedAmountPence) => {
+      const { approveGiftCancellation } = await import("@/lib/gifts/service");
+      db.giftCancellationRequest.findUnique.mockResolvedValue({
+        status: "requested",
+        policySnapshotJson: { manualReview: true },
+        refundableAmountPence: 22750,
+        giftPurchase: { totalPaidPence: 91000, refundedAmountPence: 0 },
+      });
+      await expect(
+        approveGiftCancellation({ requestId: "request", actorUserId: "staff", reviewedAmountPence })
+      ).rejects.toThrow("INVALID_REVIEWED_REFUND");
+      expect(db.giftCancellationRequest.update).not.toHaveBeenCalled();
+    }
+  );
+  it("requires a review even for a direct admin cancellation", async () => {
+    const { refundUnredeemedRetreatGift } = await import("@/lib/gifts/service");
+    db.giftPurchase.findFirst.mockResolvedValue({
+      status: "purchased",
+      code: retreatGiftCode(publishedStirlingTerms),
+      retreatDate: { externalDateId: stirlingDateId },
+      totalPaidPence: 91000,
+      refundedAmountPence: 0,
+      stripePaymentIntentId: "mock",
+      cancellationRequests: [],
+    });
+    await expect(
+      refundUnredeemedRetreatGift({
+        giftPurchaseId: "gift",
+        retreatDateId: "date",
+        actorUserId: "staff",
+      })
+    ).rejects.toThrow("INVALID_REVIEWED_REFUND");
+    expect(db.giftPurchase.update).not.toHaveBeenCalled();
   });
 });

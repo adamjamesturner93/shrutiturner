@@ -3,6 +3,9 @@ import { render } from "@react-email/render";
 import RetreatBookingEmail from "@/emails/retreat-booking";
 import { describe, expect, it } from "vitest";
 import {
+  retreatGiftCode,
+  stirlingGiftTerms,
+  stirlingGiftRefund,
   balanceDate,
   bookedStirlingTerms,
   publishedStirlingTerms,
@@ -174,5 +177,35 @@ describe("Stirling cancellation and booking", () => {
       manualReview: true,
       refundableAmountPence: 9625,
     });
+  });
+});
+
+describe("Stirling gift terms", () => {
+  it.each([42500, 91000])(
+    "preserves the %i pence gift terms before and after redemption",
+    (totalPaidPence) => {
+      const gift = { code: retreatGiftCode(terms), totalPaidPence, refundedAmountPence: 0 };
+      const snapshot = stirlingGiftTerms(gift.code, date);
+      expect(snapshot).toMatchObject(terms);
+      const saved = bookedStirlingTerms({
+        giftPurchaseId: "gift",
+        retreatDate: date,
+        refundPolicySnapshotJson: snapshot,
+      })!;
+      for (const [when, minimum] of [
+        ["2027-03-13T23:59:59.999Z", totalPaidPence / 4],
+        ["2027-03-14T00:00:00Z", 0],
+      ] as const) {
+        const at = new Date(when);
+        const result = stirlingGiftRefund(gift, date, at);
+        expect(result).toMatchObject({ manualReview: true, refundableAmountPence: minimum });
+        expect(stirlingRefund(saved, at, totalPaidPence, totalPaidPence, 0)).toEqual(result);
+      }
+    }
+  );
+  it("does not apply the exception to existing codes or another event", () => {
+    expect(stirlingGiftTerms("GIFT-RT-00AE4FDD", date)).toBeUndefined();
+    expect(stirlingGiftTerms(retreatGiftCode(terms), { externalDateId: "other" })).toBeUndefined();
+    expect(retreatGiftCode(undefined)).toMatch(/^GIFT-RT-[0-9A-F]{8}$/);
   });
 });

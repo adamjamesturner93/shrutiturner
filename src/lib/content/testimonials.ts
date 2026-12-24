@@ -7,10 +7,8 @@ import {
 } from "./testimonial-policy";
 import type { TestimonialContent } from "./types";
 
-// Approved lifting and coaching accounts from Megan W and Lesley R.
-const coachingStories = ["2N8sDzfcG75CxwWOjIyEKC", "11wUcaeunvRhGaI3zyR5va"];
-export function getCoachingStories() {
-  return getApprovedTestimonials("coaching", coachingStories);
+export async function getCoachingStories() {
+  return (await getApprovedTestimonials("coaching")).filter((item) => item.featured).slice(0, 3);
 }
 
 export async function getApprovedTestimonials(
@@ -44,9 +42,12 @@ export async function getApprovedTestimonials(
   });
   const approved = selectApprovedTestimonials(quotes, placement, ids);
   if (placement !== "home" || ids) return approved;
-  const priority = (id: string) =>
-    coachingStories.includes(id) ? coachingStories.indexOf(id) : coachingStories.length;
-  return approved.sort((a, b) => priority(a.id) - priority(b.id));
+  // Prioritise coaching stories on the homepage within the editor's featured selection.
+  return approved.sort(
+    (a, b) =>
+      Number(b.approvedPlacements?.includes("coaching")) -
+      Number(a.approvedPlacements?.includes("coaching"))
+  );
 }
 
 export async function getRetreatOverviewTestimonials() {

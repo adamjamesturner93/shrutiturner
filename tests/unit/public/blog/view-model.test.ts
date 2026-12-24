@@ -81,7 +81,20 @@ describe("blog view model helpers", () => {
 
   it("selects contextual article CTAs from post topics", () => {
     expect(getBlogPostContextualCta(blogPosts[0]!).href).toBe("/coaching");
-    expect(getBlogPostContextualCta(blogPosts[0]!).label).toBe("Explore coaching");
-    expect(getBlogPostContextualCta(blogPosts[1]!).href).toBe("/coaching");
+    expect(getBlogPostContextualCta(blogPosts[0]!).label).toBe("Explore personal coaching");
+    const post = { ...blogPosts[1]!, category: "wellbeing" as const };
+    expect(getBlogPostContextualCta(post).href).toBe("/subscribe");
+    expect(getBlogPostContextualCta({ ...post, contextualCta: "workshop" }).href).toBe("/retreats");
+    expect(getBlogPostContextualCta({ ...post, contextualCta: "coaching" }).href).toBe("/coaching");
   });
+});
+
+it("preserves edited author profile fields from Contentful", () => {
+  const author = {
+    ...blogAuthors[0]!,
+    name: "Dr Shruti Turner",
+    bio: "Updated biography",
+    role: "Updated role",
+  };
+  expect(getPostAuthors({ ...blogPosts[0]!, authors: [author] })).toEqual([author]);
 });

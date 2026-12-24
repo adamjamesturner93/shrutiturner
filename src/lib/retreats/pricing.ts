@@ -98,7 +98,7 @@ export function canExtendPublishedEarlyBirdRate(input: {
 
 const DEFAULT_PAY_IN_FULL_DISCOUNT_PERCENT = 5;
 const DEFAULT_PAY_IN_FULL_DISCOUNT_CAP_PENCE = 5000;
-const DEFAULT_ONLINE_REFUND_CUTOFF_DAYS = 14;
+export const DEFAULT_ONLINE_REFUND_CUTOFF_DAYS = 14;
 const DEFAULT_IN_PERSON_REFUND_CUTOFF_DAYS = 56;
 
 export function calculatePercentageDeposit(totalPence: number, basisPoints: number) {

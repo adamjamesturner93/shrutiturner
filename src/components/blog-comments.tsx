@@ -257,55 +257,59 @@ export function BlogComments({ postId }: BlogCommentsProps) {
 
   return (
     <section className="mt-16 border-t pt-12">
-      <div className="mb-8 flex items-center gap-3">
-        <MessageCircle className="text-brand-accent h-5 w-5" />
-        <h2 className="text-2xl md:text-3xl">Discussion</h2>
-        <span className="text-muted-foreground text-sm">({commentCount})</span>
-      </div>
-
-      {!isAuthenticated ? (
-        <div className="bg-secondary/20 mb-8 rounded-lg border p-5">
-          <p className="text-muted-foreground text-sm leading-relaxed">
-            <Link href="/login" className="text-primary underline">
-              Log in
-            </Link>{" "}
-            to add a comment or reply.
-          </p>
-        </div>
-      ) : (
-        <div className="mb-8 space-y-3 rounded-lg border p-5">
-          <Textarea
-            value={newComment}
-            onChange={(event) => setNewComment(event.target.value)}
-            placeholder="Add your thoughts..."
-            rows={4}
-          />
-          <div className="flex justify-end">
-            <PendingButton
-              onClick={() => void postComment(newComment)}
-              disabled={!newComment.trim() || submitting}
-              pending={submitting}
-              pendingLabel="Posting comment…"
-            >
-              Post comment
-            </PendingButton>
+      <details open={commentCount > 0 || Boolean(error)}>
+        <summary className="mb-6 cursor-pointer">
+          <h2 className="inline text-2xl md:text-3xl">
+            <MessageCircle aria-hidden="true" className="text-brand-accent mx-2 inline h-5 w-5" />
+            Discussion
+          </h2>{" "}
+          <span className="text-muted-foreground text-sm">({commentCount})</span>
+        </summary>
+        {!isAuthenticated ? (
+          <div className="bg-secondary/20 mb-8 rounded-lg border p-5">
+            <p className="text-muted-foreground text-sm leading-relaxed">
+              <Link href="/login" className="text-primary underline">
+                Log in
+              </Link>{" "}
+              to add a comment or reply.
+            </p>
           </div>
-        </div>
-      )}
+        ) : (
+          <div className="mb-8 space-y-3 rounded-lg border p-5">
+            <Textarea
+              value={newComment}
+              onChange={(event) => setNewComment(event.target.value)}
+              aria-label="Add your thoughts"
+              placeholder="Add your thoughts..."
+              rows={4}
+            />
+            <div className="flex justify-end">
+              <PendingButton
+                onClick={() => void postComment(newComment)}
+                disabled={!newComment.trim() || submitting}
+                pending={submitting}
+                pendingLabel="Posting comment…"
+              >
+                Post comment
+              </PendingButton>
+            </div>
+          </div>
+        )}
 
-      {error ? <p className="mb-4 text-sm text-red-600">{error}</p> : null}
+        {error ? <p className="mb-4 text-sm text-red-600">{error}</p> : null}
 
-      {loading ? <InlineLoadingStatus label="Loading comments…" /> : null}
+        {loading ? <InlineLoadingStatus label="Loading comments…" /> : null}
 
-      {!loading && comments.length === 0 ? (
-        <div className="text-muted-foreground rounded-lg border border-dashed p-6 text-sm">
-          No comments yet. Start the conversation.
-        </div>
-      ) : null}
+        {!loading && comments.length === 0 ? (
+          <div className="text-muted-foreground rounded-lg border border-dashed p-6 text-sm">
+            No comments yet. Start the conversation.
+          </div>
+        ) : null}
 
-      {!loading && comments.length > 0 ? (
-        <div className="space-y-1">{comments.map((comment) => renderComment(comment))}</div>
-      ) : null}
+        {!loading && comments.length > 0 ? (
+          <div className="space-y-1">{comments.map((comment) => renderComment(comment))}</div>
+        ) : null}
+      </details>
     </section>
   );
 }

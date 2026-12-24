@@ -20,7 +20,7 @@ export const blogAuthors: AuthorProfileContent[] = [
     slug: "shruti-turner",
     name: "Shruti Turner",
     role: "Movement & Fitness Coach",
-    bio: "Shruti brings together biomechanics research, rehabilitation expertise, personal training, strength and conditioning, yoga and lived experience to help people build movement and training around their body, goals and real life.",
+    bio: "I'm a strength and conditioning coach and yoga teacher with a PhD in Rehabilitation. I spend rather a lot of time asking questions about movement, health and fitness, and helping people make sense of the answers.",
     avatarImageUrl: "/images/shruti.jpeg",
     avatarAlt: "Shruti Turner",
     websiteUrl: "/about",

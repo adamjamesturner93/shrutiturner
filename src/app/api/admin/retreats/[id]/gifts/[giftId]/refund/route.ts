@@ -5,14 +5,16 @@ import { refundUnredeemedRetreatGift } from "@/lib/gifts/service";
 import { getAdminRetreatDetail } from "@/lib/retreats/service";
 
 export async function POST(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string; giftId: string }> }
 ) {
   await connection();
   try {
     const user = await requireStaffAdminUser();
     const { id, giftId } = await context.params;
+    const body = request.body ? await request.json().catch(() => null) : null;
     await refundUnredeemedRetreatGift({
+      reviewedAmountPence: body?.reviewedAmountPence,
       retreatDateId: id,
       giftPurchaseId: giftId,
       actorUserId: user.id,
@@ -23,6 +25,11 @@ export async function POST(
     revalidateTag("retreats-public", "max");
     return NextResponse.json(await getAdminRetreatDetail(id));
   } catch (error) {
+    if (error instanceof Error && error.message === "INVALID_REVIEWED_REFUND")
+      return NextResponse.json(
+        { message: "Enter a refund between the eligible deposit and the amount paid." },
+        { status: 400 }
+      );
     if (error instanceof Error && error.message === "UNAUTHORIZED") {
       return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
     }

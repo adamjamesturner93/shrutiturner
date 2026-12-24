@@ -67,7 +67,7 @@ export function BlogReactions({ postId }: BlogReactionsProps) {
               ? "border-destructive bg-destructive/10 text-destructive hover:border-destructive hover:bg-destructive/15 hover:text-destructive focus-visible:ring-destructive/25"
               : "border-brand-accent/45 bg-brand-warm/70 text-brand-accent hover:border-destructive/45 hover:bg-destructive/8 hover:text-destructive focus-visible:ring-brand-accent/25"
           )}
-          aria-label={hasReacted ? "Remove reaction" : "React with heart"}
+          aria-label={`${count > 0 ? count : "Helpful"} · ${hasReacted ? "Remove reaction" : "React with heart"}`}
           aria-pressed={hasReacted}
         >
           {pending ? (

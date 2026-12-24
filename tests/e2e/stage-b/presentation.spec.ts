@@ -45,11 +45,11 @@ for (const route of ["/", "/about", "/coaching", "/retreats", "/subscribe"]) {
       await expect(page.getByText("Next Up", { exact: true })).toHaveCount(0);
     }
     if (route === "/about") {
-      await expect(page.getByRole("link", { name: "Explore Coaching", exact: true })).toHaveClass(
-        /bg-primary/
-      );
       await expect(
-        page.getByText("I've also worked in very different environments", { exact: false })
+        page.getByRole("link", { name: "Explore coaching", exact: true })
+      ).toHaveAttribute("href", "/coaching");
+      await expect(
+        page.getByText("In November 2025, I completed the multiday O Trek", { exact: false })
       ).toBeVisible();
     }
     if (route === "/coaching") {

@@ -547,6 +547,12 @@ function mapBlogPostContent(
     authors,
     date: getContentfulPublishedDate("blogPost", item),
     tags: parseStringArray(item.fields.tags),
+    contextualCta:
+      item.fields.contextualCta === "coaching" ||
+      item.fields.contextualCta === "newsletter" ||
+      item.fields.contextualCta === "workshop"
+        ? item.fields.contextualCta
+        : undefined,
     category:
       item.fields.category === "rehabilitation" ||
       item.fields.category === "fitness" ||
@@ -939,9 +945,7 @@ export async function getClassDefinitions(): Promise<ClassDefinitionContent[]> {
     name: requireStringField("classDefinition", item, "name"),
     type: requireStringField("classDefinition", item, "type") as "Yoga" | "Strength" | "HIIT",
     classCategory: requireStringField("classDefinition", item, "classCategory") as
-      | "yoga"
-      | "strength"
-      | "small-group",
+      "yoga" | "strength" | "small-group",
     day: optionalStringField(item.fields, "defaultDay") || "Monday",
     time: optionalStringField(item.fields, "defaultTime") || "09:00",
     duration: requireStringField("classDefinition", item, "duration"),

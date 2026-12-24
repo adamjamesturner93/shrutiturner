@@ -8,7 +8,11 @@ export const POST = handleApiRoute(
   async ({ request, sessionUser }, routeContext?: { params: Promise<{ requestId: string }> }) => {
     await connection();
     const { requestId } = await routeContext!.params;
-    const body = await parseJsonBody<{ action?: unknown; reason?: unknown }>(request);
+    const body = await parseJsonBody<{
+      action?: unknown;
+      reason?: unknown;
+      reviewedAmountPence?: unknown;
+    }>(request);
     if (body.action !== "approve" && body.action !== "reject") {
       throw badRequest("Action must be approve or reject.");
     }
@@ -17,7 +21,12 @@ export const POST = handleApiRoute(
     try {
       const result =
         body.action === "approve"
-          ? await approveGiftCancellation({ requestId, actorUserId: sessionUser!.id, reason })
+          ? await approveGiftCancellation({
+              reviewedAmountPence: body.reviewedAmountPence,
+              requestId,
+              actorUserId: sessionUser!.id,
+              reason,
+            })
           : await rejectGiftCancellation({ requestId, actorUserId: sessionUser!.id, reason });
       revalidatePath("/admin/retreats");
       revalidatePath("/dashboard/retreats");
@@ -25,6 +34,8 @@ export const POST = handleApiRoute(
       if (!retreatDateId) throw notFound("Retreat not found.");
       return Response.json(await getAdminRetreatDetail(retreatDateId));
     } catch (error) {
+      if (error instanceof Error && error.message === "INVALID_REVIEWED_REFUND")
+        throw badRequest("Enter a refund between the eligible deposit and the amount paid.");
       if (error instanceof Error && error.message === "NOT_FOUND")
         throw notFound("Request not found.");
       if (error instanceof Error && error.message === "CANCELLATION_ALREADY_DECIDED") {
