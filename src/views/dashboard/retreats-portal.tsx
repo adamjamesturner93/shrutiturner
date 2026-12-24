@@ -388,6 +388,9 @@ export function DashboardRetreatDetail({
                     </div>
                   </div>
                 ) : null}
+                {booking.refundNotes && (
+                  <p className="col-span-full text-sm">{booking.refundNotes}</p>
+                )}
                 {booking.balanceAmountPence > 0 && (
                   <div>
                     <p className="text-muted-foreground text-xs tracking-wide uppercase">
@@ -686,8 +689,9 @@ export function DashboardRetreatDetail({
                       Request {booking.latestCancellation.status.replaceAll("_", " ")}
                     </p>
                     <p className="text-muted-foreground mt-2">
-                      Refund under the terms recorded for this request:{" "}
-                      {formatCurrency(booking.latestCancellation.refundableAmountPence)}.
+                      {booking.latestCancellation.manualReview
+                        ? "Refund pending manual review."
+                        : `Refund under the terms recorded for this request: ${formatCurrency(booking.latestCancellation.refundableAmountPence)}.`}
                     </p>
                     {booking.latestCancellation.adminDecisionReason ? (
                       <p className="text-muted-foreground mt-2">

@@ -14,7 +14,11 @@ export const POST = handleApiRoute(
   async ({ request, sessionUser }, routeContext?: { params: Promise<{ requestId: string }> }) => {
     await connection();
     const { requestId } = await routeContext!.params;
-    const body = await parseJsonBody<{ action?: unknown; reason?: unknown }>(request);
+    const body = await parseJsonBody<{
+      action?: unknown;
+      reason?: unknown;
+      reviewedAmountPence?: unknown;
+    }>(request);
     if (body.action !== "approve" && body.action !== "reject") {
       throw badRequest("Action must be approve or reject.");
     }
@@ -30,6 +34,7 @@ export const POST = handleApiRoute(
       const result =
         action === "approve"
           ? await approveRetreatCancellation({
+              reviewedAmountPence: body.reviewedAmountPence,
               requestId,
               actorUserId: sessionUser!.id,
               reason: reason || null,
@@ -54,6 +59,11 @@ export const POST = handleApiRoute(
       }
       if (error instanceof Error && error.message === "DECISION_REASON_REQUIRED") {
         throw badRequest("Add a reason before rejecting this request.");
+      }
+      if (error instanceof Error && error.message === "INVALID_REVIEWED_REFUND") {
+        throw badRequest(
+          "Enter a refund covering the eligible deposit and no more than the remaining amount paid."
+        );
       }
       throw error;
     }

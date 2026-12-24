@@ -44,7 +44,13 @@ export function DashboardRetreats({
 }: {
   initialData?: RetreatBookingSummaryDto[] | null;
   initialGifts?: RetreatGiftPurchaseSummaryDto[] | null;
-  registrations?: Array<{ id: string; bookingId?: string; title: string; complete: boolean; startsAt: string }>;
+  registrations?: Array<{
+    id: string;
+    bookingId?: string;
+    title: string;
+    complete: boolean;
+    startsAt: string;
+  }>;
   registrationLoadFailed?: boolean;
 }) {
   const [bookings, setBookings] = useState<RetreatBookingSummaryDto[]>(initialData || []);
@@ -57,8 +63,12 @@ export function DashboardRetreats({
   const [reloadKey, setReloadKey] = useState(0);
   const [bookingLoadError, setBookingLoadError] = useState("");
   const [giftLoadError, setGiftLoadError] = useState("");
-  const separateRegistrations = registrations.filter((registration) =>
-    !bookings.some((booking) => booking.id === registration.bookingId && booking.registrations?.length));
+  const separateRegistrations = registrations.filter(
+    (registration) =>
+      !bookings.some(
+        (booking) => booking.id === registration.bookingId && booking.registrations?.length
+      )
+  );
 
   const requestGiftCancellation = async (gift: RetreatGiftPurchaseSummaryDto) => {
     const reason = giftReason;
@@ -208,7 +218,12 @@ export function DashboardRetreats({
           </DialogContent>
         </Dialog>
 
-        {registrationLoadFailed && <p role="alert">Registration status could not be loaded. Open your booking to check details or reload this page.</p>}
+        {registrationLoadFailed && (
+          <p role="alert">
+            Registration status could not be loaded. Open your booking to check details or reload
+            this page.
+          </p>
+        )}
         {separateRegistrations.length ? (
           <section className="space-y-4" aria-labelledby="my-registrations">
             <h2 id="my-registrations" className="text-xl">
@@ -276,14 +291,41 @@ export function DashboardRetreats({
                         </div>
                       </div>
 
-                      {booking.registrations?.length ? <div className="space-y-2">
-                        <p className="text-sm font-medium">{booking.registrations.length} {booking.registrations.length === 1 ? "guest" : "guests"} · booked together</p>
-                        {booking.registrations.map((registration) => <div key={registration.id} className="flex flex-wrap items-center gap-2 text-sm">
-                          <span>{registration.name}{registration.isOwn ? " (you)" : ""}</span>
-                          <Badge variant={registration.complete ? "secondary" : "outline"}>{registration.complete ? "Registration complete" : "Registration needed"}</Badge>
-                          {registration.isOwn && <Link className="text-primary underline" href={`/dashboard/retreats/registration/${registration.id}`}>{registration.complete ? "Review details" : "Complete registration"}</Link>}
-                        </div>)}
-                      </div> : null}
+                      {booking.registrations?.length ? (
+                        <div className="space-y-2">
+                          <p className="text-sm font-medium">
+                            {booking.registrations.length}{" "}
+                            {booking.registrations.length === 1 ? "guest" : "guests"} · booked
+                            together
+                          </p>
+                          {booking.registrations.map((registration) => (
+                            <div
+                              key={registration.id}
+                              className="flex flex-wrap items-center gap-2 text-sm"
+                            >
+                              <span>
+                                {registration.name}
+                                {registration.isOwn ? " (you)" : ""}
+                              </span>
+                              <Badge variant={registration.complete ? "secondary" : "outline"}>
+                                {registration.complete
+                                  ? "Registration complete"
+                                  : "Registration needed"}
+                              </Badge>
+                              {registration.isOwn && (
+                                <Link
+                                  className="text-primary underline"
+                                  href={`/dashboard/retreats/registration/${registration.id}`}
+                                >
+                                  {registration.complete
+                                    ? "Review details"
+                                    : "Complete registration"}
+                                </Link>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      ) : null}
                       <div className="grid gap-3 sm:grid-cols-3">
                         <div>
                           <p className="text-muted-foreground text-xs tracking-wide uppercase">
@@ -305,6 +347,9 @@ export function DashboardRetreats({
                         </div>
                       </div>
 
+                      {booking.refundNotes && (
+                        <p className="col-span-full text-sm">{booking.refundNotes}</p>
+                      )}
                       {booking.canPayBalance ? (
                         <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
                           Balance due

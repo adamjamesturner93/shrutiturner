@@ -16,6 +16,7 @@ type RetreatBalanceState = {
   retreatLocation: string;
   dateLabel: string;
   purchaserName: string;
+  refundNotes?: string;
   balanceAmountPence: number;
   currency: string;
   paymentStatus: string;
@@ -167,6 +168,7 @@ export function RetreatBalancePage({
                   {initialData.retreatLocation}
                 </p>
                 <p>{initialData.dateLabel}</p>
+                {initialData.refundNotes && <p>{initialData.refundNotes}</p>}
                 <p>Booking name: {initialData.purchaserName}</p>
                 {initialData.dueDate ? <p>Due by: {formatDate(initialData.dueDate)}</p> : null}
               </div>

@@ -499,6 +499,9 @@ export function RetreatDetailPage({
             <p className="text-brand-accent-light mx-auto mt-4 max-w-3xl text-xl leading-relaxed">
               {retreat.subtitle}
             </p>
+            {selectedDate?.refundNotes && (
+              <p className="mx-auto mt-4 max-w-xl text-sm">{selectedDate.refundNotes}</p>
+            )}
             <div className="mt-7 flex flex-wrap justify-center gap-3">
               <span className="border-brand-white/12 text-brand-white/84 rounded-full border bg-black/35 px-4 py-2 text-sm">
                 {priceSummary.isFromPrice ? "From " : ""}
@@ -837,6 +840,9 @@ export function RetreatDetailPage({
                 ) : isFullPaymentOnly ? (
                   <p className="text-muted-foreground mt-2 text-sm">Full payment at checkout</p>
                 ) : null}
+                {selectedDate?.refundNotes && (
+                  <p className="mt-2 text-sm">{selectedDate.refundNotes}</p>
+                )}
                 {hasEarlyBirdPricing ? (
                   <p className="text-muted-foreground mt-3 text-sm">
                     Early bird pricing until {fmtDate(retreat.earlyBirdDeadline)}. Standard prices

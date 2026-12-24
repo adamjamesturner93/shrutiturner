@@ -1,0 +1,88 @@
+import { describe, expect, it } from "vitest";
+import {
+  balanceDate,
+  needsRefundReview,
+  reviewedRefund,
+  stirlingDateId,
+  stirlingRefund,
+  stirlingTerms,
+} from "@/lib/retreats/stirling";
+import {
+  buildRetreatInstalmentPlan,
+  getRoomPriceDeposit,
+  quoteRetreatAccommodation,
+} from "@/lib/retreats/pricing";
+
+const date = { externalDateId: stirlingDateId, startsAt: new Date("2027-06-11T14:00:00Z") };
+const terms = stirlingTerms(date)!;
+const last = new Date("2027-03-13T23:59:59.999Z");
+const due = new Date("2027-03-08T14:00:00Z");
+
+describe("Stirling cancellation and booking", () => {
+  it("isolates the published occurrence and handles the UK clock change", () => {
+    const other = { ...date, externalDateId: "other" };
+    expect(stirlingTerms(other)).toBeUndefined();
+    expect(terms.depositRefundThrough).toBe("2027-03-13");
+    expect(terms.notice).toContain("13 March 2027");
+    const legacy = new Date("2027-04-16T14:00:00Z");
+    expect(balanceDate(date, due, legacy)).toEqual(due);
+    expect(balanceDate(other, due, legacy)).toEqual(legacy);
+  });
+
+  it.each([
+    ["bed_space", 1, 42500, 10625],
+    ["bed_space", 1, 45000, 11250],
+    ["whole_room", 1, 52500, 13125],
+    ["whole_room", 1, 55000, 13750],
+    ["whole_room", 2, 85000, 21250],
+    ["whole_room", 2, 90000, 22500],
+  ] as const)(
+    "quotes %s for %i at %i pence",
+    (bookingUnit, guestCount, totalPricePence, depositPence) => {
+      const depositRule = {
+        depositType: "percentage",
+        depositPercentageBasisPoints: 2500,
+      } as const;
+      const quote = quoteRetreatAccommodation({
+        bookingUnit,
+        guestCount,
+        quantity: 1,
+        ratePlans: [{ guestCount, totalPricePence }],
+        depositRule,
+      });
+      expect(
+        getRoomPriceDeposit({ normalPricePence: totalPricePence, depositRule }, totalPricePence)
+      ).toBe(depositPence);
+      expect(quote.depositPence).toBe(depositPence);
+      const plan = buildRetreatInstalmentPlan({
+        totalPence: totalPricePence,
+        depositPence,
+        startsAt: date.startsAt,
+        balanceDueAt: due,
+      });
+      expect(plan[1]).toMatchObject({ dueAt: due, amountPence: totalPricePence - depositPence });
+      expect(stirlingRefund(terms, last, totalPricePence, depositPence, 0)).toMatchObject({
+        manualReview: false,
+        refundableAmountPence: depositPence,
+      });
+      expect(
+        stirlingRefund(terms, new Date(last.getTime() + 1), totalPricePence, depositPence, 0)
+      ).toMatchObject({ manualReview: true, refundableAmountPence: 0 });
+    }
+  );
+
+  it("requires review beyond the deposit, validates amounts and retains the decision on retry", () => {
+    const policySnapshotJson = stirlingRefund(terms, due, 42500, 43500, 0);
+    expect(policySnapshotJson.refundableAmountPence).toBe(10625);
+    expect(needsRefundReview({ status: "requested", policySnapshotJson })).toBe(true);
+    expect(needsRefundReview({ status: "failed", policySnapshotJson })).toBe(false);
+    for (const value of [undefined, 10624, 43501, 20000.5])
+      expect(() => reviewedRefund(value, 10625, 43500)).toThrow();
+    expect(reviewedRefund(10625, 10625, 43500)).toBe(10625);
+    expect(reviewedRefund(43500, 10625, 43500)).toBe(43500);
+    expect(stirlingRefund(terms, due, 42500, 9625, 1000)).toMatchObject({
+      manualReview: true,
+      refundableAmountPence: 9625,
+    });
+  });
+});

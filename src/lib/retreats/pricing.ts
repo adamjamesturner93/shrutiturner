@@ -1,10 +1,6 @@
 export type RetreatType = "in_person" | "online";
 export type RetreatBookingUnitCode =
-  | "bed_space"
-  | "whole_room"
-  | "ticket"
-  | "addon"
-  | "online_live_place";
+  "bed_space" | "whole_room" | "ticket" | "addon" | "online_live_place";
 
 export type RetreatDepositRuleInput =
   | {
@@ -316,6 +312,7 @@ export function buildRetreatInstalmentPlan(input: {
   depositPence: number;
   startsAt: Date;
   paymentPlan?: RetreatPaymentPlan | null;
+  balanceDueAt?: Date | null;
   payInFull?: boolean;
 }): RetreatInstalmentDraft[] {
   const totalPence = Math.max(input.totalPence, 0);
@@ -374,7 +371,9 @@ export function buildRetreatInstalmentPlan(input: {
             kind: "balance" as const,
             label: "Balance",
             amountPence: balancePence,
-            dueAt: getDueDate(input.startsAt, undefined, DEFAULT_IN_PERSON_REFUND_CUTOFF_DAYS),
+            dueAt:
+              input.balanceDueAt ??
+              getDueDate(input.startsAt, undefined, DEFAULT_IN_PERSON_REFUND_CUTOFF_DAYS),
           },
         ]
       : []),

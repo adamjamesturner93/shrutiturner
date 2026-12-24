@@ -718,6 +718,9 @@ export function RetreatCheckoutPage({
                         </>
                       ) : (
                         <>
+                          {selectedDate?.refundNotes && (
+                            <p className="mb-3 text-sm">{selectedDate.refundNotes}</p>
+                          )}
                           <div className="flex items-center justify-between gap-4">
                             <span className="text-muted-foreground">Due today</span>
                             <span className="text-xl">
@@ -1558,6 +1561,9 @@ export function RetreatCheckoutPage({
               {purchaseMode === "self" && selectedRoom && !requiresFullPayment ? (
                 <div className="marketing-panel rounded-[1.5rem] p-4 sm:p-5">
                   <h2 className="text-2xl">Choose how to pay</h2>
+                  {selectedDate?.refundNotes && (
+                    <p className="mt-2 text-sm">{selectedDate.refundNotes}</p>
+                  )}
                   {requiresFullPayment ? (
                     <div className="border-brand-accent bg-brand-accent/5 mt-6 rounded-[1.25rem] border p-5">
                       <p className="text-xl">Full payment required</p>

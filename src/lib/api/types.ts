@@ -289,6 +289,7 @@ export type RetreatBookingSummaryDto = {
   depositPaidPence: number;
   balanceAmountPence: number;
   balanceDueAt: string | null;
+  refundNotes?: string;
   roomType: string | null;
   attendeeCount: number;
   addons: Array<{
@@ -304,6 +305,7 @@ export type RetreatBookingSummaryDto = {
   canPayBalance: boolean;
   canRequestCancellation: boolean;
   latestCancellation: {
+    manualReview?: boolean;
     id: string;
     status: string;
     reason: string | null;
@@ -699,6 +701,7 @@ export type AdminRetreatDetailDto = {
       paidAt: string | null;
     }>;
     cancellationRequests: Array<{
+      manualReview?: boolean;
       id: string;
       status: string;
       reason: string | null;

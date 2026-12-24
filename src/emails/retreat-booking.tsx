@@ -22,6 +22,7 @@ interface RetreatBookingEmailProps {
   retreatDetailsUrl?: string;
   transactionRef?: string;
   paidInFull?: boolean;
+  refundNotes?: string;
   extras?: string[];
   bedArrangement?: string;
 }
@@ -38,6 +39,7 @@ export default function RetreatBookingEmail({
   retreatDetailsUrl = "https://shrutiturner.co.uk/retreats/rest-and-restore",
   transactionRef = "RT-2026-0342",
   paidInFull = false,
+  refundNotes,
   extras = [],
   bedArrangement,
 }: RetreatBookingEmailProps) {
@@ -179,6 +181,7 @@ export default function RetreatBookingEmail({
         </Text>
 
         {/* Row items */}
+        {refundNotes && <Text style={bodyTextStyle}>{refundNotes}</Text>}
         {paymentRows.map((item, i) => (
           <Section
             key={item.label}

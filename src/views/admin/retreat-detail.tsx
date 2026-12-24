@@ -38,7 +38,7 @@ function formatCurrency(pence: number) {
   return new Intl.NumberFormat("en-GB", {
     style: "currency",
     currency: "GBP",
-    maximumFractionDigits: 0,
+    maximumFractionDigits: pence % 100 ? 2 : 0,
   }).format(pence / 100);
 }
 
@@ -539,9 +539,7 @@ export function AdminRetreatDetail({
         body: JSON.stringify({ ratePlans }),
       });
       const payload = (await response.json().catch(() => null)) as
-        | AdminRetreatDetailDto
-        | { message?: string }
-        | null;
+        AdminRetreatDetailDto | { message?: string } | null;
       if (!response.ok || !payload || !("id" in payload)) {
         throw new Error(
           payload && "message" in payload && payload.message
@@ -604,8 +602,24 @@ export function AdminRetreatDetail({
     }
   };
 
-  const decideCancellation = async (requestId: string, action: "approve" | "reject") => {
+  const decideCancellation = async (
+    requestId: string,
+    action: "approve" | "reject",
+    minimum?: number
+  ) => {
     if (!retreat) return;
+    let reviewedAmountPence: number | undefined;
+    if (minimum !== undefined) {
+      const value = window.prompt(
+        `Enter the total refund in GBP, including the eligible deposit (minimum ${formatCurrency(minimum)}).`
+      );
+      if (value === null) return;
+      if (!/^\d+(?:\.\d{1,2})?$/.test(value.trim()) || Math.round(Number(value) * 100) < minimum) {
+        setError(`Enter a refund of at least ${formatCurrency(minimum)} in pounds and pence.`);
+        return;
+      }
+      reviewedAmountPence = Math.round(Number(value) * 100);
+    }
     const reason = window.prompt(
       action === "approve"
         ? "Optional note to include with the approval:"
@@ -615,7 +629,7 @@ export function AdminRetreatDetail({
     if (
       action === "approve" &&
       !window.confirm(
-        "Approve this cancellation and submit the calculated refund to Stripe? This cannot be undone from this screen."
+        `Approve this cancellation and submit ${reviewedAmountPence === undefined ? "the calculated refund" : formatCurrency(reviewedAmountPence)} to Stripe? This cannot be undone from this screen.`
       )
     ) {
       return;
@@ -627,7 +641,7 @@ export function AdminRetreatDetail({
       const response = await fetch(`/api/admin/retreats/cancellations/${requestId}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action, reason }),
+        body: JSON.stringify({ action, reason, reviewedAmountPence }),
       });
       const payload = (await response.json().catch(() => null)) as
         | { success: true; data: { status: string } }
@@ -1880,7 +1894,10 @@ export function AdminRetreatDetail({
                           </div>
                           <p className="text-muted-foreground mt-1">{booking.purchaserEmail}</p>
                           <p className="mt-3">
-                            Calculated refund: {formatCurrency(request.refundableAmountPence)}
+                            {request.manualReview
+                              ? "Manual review required. Minimum refund"
+                              : "Refund"}{" "}
+                            {formatCurrency(request.refundableAmountPence)}
                           </p>
                           {request.reason ? (
                             <p className="text-muted-foreground mt-2">
@@ -1898,7 +1915,13 @@ export function AdminRetreatDetail({
                             <Button
                               type="button"
                               disabled={actionLoading !== ""}
-                              onClick={() => void decideCancellation(request.id, "approve")}
+                              onClick={() =>
+                                void decideCancellation(
+                                  request.id,
+                                  "approve",
+                                  request.manualReview ? request.refundableAmountPence : undefined
+                                )
+                              }
                             >
                               {request.status === "failed" ? "Retry refund" : "Approve and refund"}
                             </Button>

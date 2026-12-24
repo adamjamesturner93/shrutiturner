@@ -319,8 +319,8 @@ By accepting this waiver during onboarding or booking, you confirm that you unde
     id: "legal-refund-policy",
     slug: "refund-policy",
     title: "Refund & Cancellation Policy",
-    version: TERMS_AND_REFUND_VERSION,
-    effectiveDate: TERMS_AND_REFUND_VERSION,
+    version: "2026-12-24",
+    effectiveDate: "2026-12-24",
     seoTitle: "Refund & Cancellation Policy | Shruti Turner",
     seoDescription: "Cancellation, rescheduling and refund terms for Shruti Turner services.",
     body: `1. General approach
@@ -344,6 +344,8 @@ If Shruti Turner cancels an event, payments made directly for the cancelled serv
 Travel and other arrangements booked independently are separate from your booking. Flights, trains, taxis, fuel, parking, additional accommodation and other travel expenses are not reimbursed if an event is cancelled, except where the law requires otherwise.
 
 4. Retreats
+
+Stirling, 11–13 June 2027: the 25% accommodation deposit is refundable if you cancel by the end of 13 March 2027 (UK time, 90 days before arrival). Shruti reviews refunds for other payments and later cancellations individually. The standard charges below do not apply automatically to this retreat. The balance is due on 8 March 2027.
 
 Unless different terms are clearly shown for a particular retreat, the following standard cancellation charges apply if you cancel:
 
