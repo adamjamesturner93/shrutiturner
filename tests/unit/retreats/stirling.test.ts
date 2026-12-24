@@ -1,6 +1,13 @@
+import { createElement } from "react";
+import { render } from "@react-email/render";
+import RetreatBookingEmail from "@/emails/retreat-booking";
 import { describe, expect, it } from "vitest";
 import {
   balanceDate,
+  bookedStirlingTerms,
+  publishedStirlingTerms,
+  registrationInstructions,
+  stirlingPaymentCopy,
   needsRefundReview,
   reviewedRefund,
   stirlingDateId,
@@ -28,6 +35,72 @@ describe("Stirling cancellation and booking", () => {
     expect(balanceDate(date, due, legacy)).toEqual(due);
     expect(balanceDate(other, due, legacy)).toEqual(legacy);
   });
+
+  it("generates the published booking copy from UK dates and the active terms", () => {
+    expect(stirlingPaymentCopy(terms, due)).toMatchObject({
+      choice: "Secure your place with a 25% deposit or pay in full when you book.",
+      deadlines:
+        "Your deposit is refundable until 13 March 2027. Your remaining balance is due by 8 March 2027.",
+      depositOption: "Reserve your place today and pay the remaining balance by 8 March 2027.",
+    });
+    expect(publishedStirlingTerms).toEqual(terms);
+    expect(stirlingPaymentCopy(terms, null)).toBeUndefined();
+    expect(stirlingPaymentCopy(undefined, due)).toBeUndefined();
+    expect(stirlingPaymentCopy(terms, new Date("2027-04-10T23:30Z"))?.balanceDeadline).toBe(
+      "11 April 2027"
+    );
+  });
+
+  it("uses the agreed refund cutoff and rate even after the event is edited", () => {
+    const booking = {
+      retreatDate: { ...date, startsAt: new Date("2027-06-25") },
+      refundPolicySnapshotJson: terms,
+    };
+    const saved = bookedStirlingTerms(booking)!;
+    expect(saved.depositRefundThrough).toBe("2027-03-13");
+    expect(stirlingRefund(saved, new Date("2027-03-14T00:00Z"), 42500, 10625, 0).manualReview).toBe(
+      true
+    );
+    expect(
+      bookedStirlingTerms({
+        ...booking,
+        refundPolicySnapshotJson: {
+          notice: terms.notice,
+          depositRefundThrough: terms.depositRefundThrough,
+        },
+      })
+    ).toEqual(saved);
+    expect(
+      bookedStirlingTerms({
+        ...booking,
+        refundPolicySnapshotJson: { refundCutoffDaysBeforeStart: 56 },
+      })
+    ).toBeUndefined();
+    expect(bookedStirlingTerms({ ...booking, giftPurchaseId: "gift" })).toBeUndefined();
+  });
+
+  it.each([false, true])(
+    "explains guest registration and shows only outstanding dates (paid in full %s)",
+    async (paidInFull) => {
+      const html = await render(
+        createElement(RetreatBookingEmail, {
+          retreatName: "Stirling",
+          retreatDates: "11–13 June 2027",
+          totalPrice: "£900",
+          depositAmount: "£225",
+          remainderAmount: "£675",
+          remainderDueDate: stirlingPaymentCopy(terms, due)!.balanceDeadline,
+          refundNotes: terms.notice,
+          guestInstructions: registrationInstructions,
+          paidInFull,
+        })
+      );
+      expect(html).toContain("separate registration email");
+      expect(html).toContain("13 March 2027");
+      expect(html.includes("8 March 2027")).toBe(!paidInFull);
+      expect(html.includes("Remaining balance")).toBe(!paidInFull);
+    }
+  );
 
   it.each([
     ["bed_space", 1, 42500, 10625],
@@ -59,6 +132,23 @@ describe("Stirling cancellation and booking", () => {
         depositPence,
         startsAt: date.startsAt,
         balanceDueAt: due,
+      });
+      const full = buildRetreatInstalmentPlan({
+        totalPence: totalPricePence,
+        depositPence,
+        startsAt: date.startsAt,
+        balanceDueAt: due,
+        payInFull: true,
+      });
+      expect(full).toHaveLength(1);
+      expect(full[0]).toMatchObject({
+        amountPence: totalPricePence,
+        kind: "full_payment",
+        dueAt: null,
+      });
+      expect(stirlingRefund(terms, due, totalPricePence, totalPricePence, 0)).toMatchObject({
+        manualReview: true,
+        refundableAmountPence: depositPence,
       });
       expect(plan[1]).toMatchObject({ dueAt: due, amountPence: totalPricePence - depositPence });
       expect(stirlingRefund(terms, last, totalPricePence, depositPence, 0)).toMatchObject({

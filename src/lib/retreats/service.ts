@@ -49,6 +49,9 @@ import { sendPostmarkReactEmail } from "@/lib/postmark/client";
 import {
   balanceDate,
   stirlingTerms,
+  stirlingPaymentCopy,
+  bookedStirlingTerms,
+  registrationInstructions,
   stirlingRefund,
   needsRefundReview,
   reviewedRefund,
@@ -143,6 +146,7 @@ function formatCurrency(pence: number, currency = "GBP") {
 
 function formatDate(value: Date) {
   return new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/London",
     day: "numeric",
     month: "long",
     year: "numeric",
@@ -1025,6 +1029,10 @@ async function mapOperationalDate(
   }
 
   const activeDepositRule = date.depositRules.find((rule) => rule.active);
+  const terms =
+    activeDepositRule?.depositType === "percentage"
+      ? stirlingTerms(date, activeDepositRule.depositPercentageBasisPoints ?? undefined)
+      : undefined;
   const roomOptions = await Promise.all(
     date.roomOptions.map(async (roomOption) => {
       const mapped = mapOperationalRoomOption(
@@ -1093,7 +1101,8 @@ async function mapOperationalDate(
     paymentPolicy,
     balanceDueAt: date.balanceDueAt?.toISOString() || null,
     payInFullDiscountEnabled: date.payInFullDiscountEnabled,
-    refundNotes: stirlingTerms(date)?.notice,
+    refundNotes: terms?.notice,
+    paymentCopy: stirlingPaymentCopy(terms, date.balanceDueAt),
     onlineJoiningNotes: undefined,
     instructorProfileSlugs: undefined,
   };
@@ -1986,7 +1995,10 @@ export async function createRetreatCheckout(input: {
     requiresFullPayment && retreatType === "in_person"
       ? 0
       : accommodationDepositPence + addonTotalPence;
-  const terms = stirlingTerms(retreatDate);
+  const terms =
+    depositRule.depositType === "percentage"
+      ? stirlingTerms(retreatDate, depositRule.depositPercentageBasisPoints)
+      : undefined;
   const refundPolicySnapshot = getRetreatRefundPolicySnapshot({
     retreatType,
     totalPence: payableTotalPence,
@@ -2320,7 +2332,7 @@ async function sendDepositConfirmationEmail(bookingId: string) {
         )
       : buildAbsoluteUrl(`/retreats/${booking.retreatDate.retreatSlug}`);
   const paidInFull = booking.balanceAmountPence <= 0;
-  const refundNotes = stirlingTerms(booking.retreatDate)?.notice;
+  const refundNotes = bookedStirlingTerms(booking)?.notice;
   const paidAmountLabel = paidInFull ? "Payment received" : "Deposit paid";
   const bedArrangement = getBedPreferenceLabel(booking.bedPreference);
   const extras = booking.items.flatMap((item) =>
@@ -2333,6 +2345,7 @@ async function sendDepositConfirmationEmail(bookingId: string) {
     }`,
     react: RetreatBookingEmail({
       refundNotes,
+      guestInstructions: refundNotes ? registrationInstructions : undefined,
       firstName: booking.purchaserFirstName,
       retreatName: booking.retreatDate.retreatTitleSnapshot,
       retreatDates: formatDateRange(booking.retreatDate.startsAt, booking.retreatDate.endsAt),
@@ -2347,7 +2360,7 @@ async function sendDepositConfirmationEmail(bookingId: string) {
       bedArrangement,
       extras,
     }),
-    textBody: `${paidInFull ? "Payment" : "Deposit"} received for ${booking.retreatDate.retreatTitleSnapshot}\nDates: ${formatDateRange(booking.retreatDate.startsAt, booking.retreatDate.endsAt)}${bedArrangement ? `\nBed arrangement: ${bedArrangement}` : ""}\n${paidAmountLabel}: ${formatCurrency(paidInFull ? booking.totalPricePence : booking.depositAmountPence, booking.currency)}\nRemaining balance: ${formatCurrency(booking.balanceAmountPence, booking.currency)}${extras.length ? `\nExtras: ${extras.join(", ")}` : ""}${!paidInFull && booking.balanceDueAt ? `\nBalance due by ${formatDate(booking.balanceDueAt)}` : ""}${refundNotes ? `\n${refundNotes}` : ""}\nDetails: ${retreatDetailsUrl}`,
+    textBody: `${paidInFull ? "Payment" : "Deposit"} received for ${booking.retreatDate.retreatTitleSnapshot}\nDates: ${formatDateRange(booking.retreatDate.startsAt, booking.retreatDate.endsAt)}${bedArrangement ? `\nBed arrangement: ${bedArrangement}` : ""}\n${paidAmountLabel}: ${formatCurrency(paidInFull ? booking.totalPricePence : booking.depositAmountPence, booking.currency)}\nRemaining balance: ${formatCurrency(booking.balanceAmountPence, booking.currency)}${extras.length ? `\nExtras: ${extras.join(", ")}` : ""}${!paidInFull && booking.balanceDueAt ? `\nBalance due by ${formatDate(booking.balanceDueAt)}` : ""}${refundNotes ? `\n${refundNotes}\n${registrationInstructions}` : ""}\nDetails: ${retreatDetailsUrl}`,
     tag: "retreat-deposit-confirmation",
     templateKey: "retreat-deposit-confirmation",
     metadata: {
@@ -2969,16 +2982,21 @@ export async function getRetreatBalancePaymentStateByToken(token: string) {
     retreatLocation: booking.retreatDate.retreatLocationSnapshot,
     dateLabel: formatDateRange(booking.retreatDate.startsAt, booking.retreatDate.endsAt),
     purchaserName: `${booking.purchaserFirstName} ${booking.purchaserLastName}`.trim(),
-    balanceAmountPence: nextInstalment?.amountPence || booking.balanceAmountPence,
+    balanceAmountPence:
+      booking.paymentStatus === "paid_in_full"
+        ? 0
+        : nextInstalment?.amountPence || booking.balanceAmountPence,
     currency: booking.currency,
     paymentStatus: booking.paymentStatus,
-    refundNotes: booking.giftPurchaseId ? undefined : stirlingTerms(booking.retreatDate)?.notice,
+    refundNotes: bookedStirlingTerms(booking)?.notice,
     dueDate:
-      balanceDate(
-        booking.retreatDate,
-        booking.balanceDueAt,
-        nextInstalment?.dueAt
-      )?.toISOString() || null,
+      booking.paymentStatus === "paid_in_full"
+        ? null
+        : balanceDate(
+            booking.retreatDate,
+            booking.balanceDueAt,
+            nextInstalment?.dueAt
+          )?.toISOString() || null,
   };
 }
 
@@ -3029,9 +3047,9 @@ export async function getMyRetreatBookings(userId: string) {
       paymentStatus: booking.paymentStatus,
       totalPricePence: booking.totalPricePence,
       depositPaidPence: booking.depositPaidPence,
-      balanceAmountPence: booking.balanceAmountPence,
+      balanceAmountPence: booking.paymentStatus === "paid_in_full" ? 0 : booking.balanceAmountPence,
       balanceDueAt: booking.balanceDueAt?.toISOString() || null,
-      refundNotes: booking.giftPurchaseId ? undefined : stirlingTerms(booking.retreatDate)?.notice,
+      refundNotes: bookedStirlingTerms(booking)?.notice,
       roomType: booking.roomOptionLabelSnapshot || booking.roomType,
       attendeeCount: booking.attendeeCount,
       addons: booking.items.flatMap((item) =>
@@ -3110,9 +3128,9 @@ export async function getMyRetreatBookingDetail(userId: string, bookingId: strin
     paymentStatus: booking.paymentStatus,
     totalPricePence: booking.totalPricePence,
     depositPaidPence: booking.depositPaidPence,
-    balanceAmountPence: booking.balanceAmountPence,
+    balanceAmountPence: booking.paymentStatus === "paid_in_full" ? 0 : booking.balanceAmountPence,
     balanceDueAt: booking.balanceDueAt?.toISOString() || null,
-    refundNotes: booking.giftPurchaseId ? undefined : stirlingTerms(booking.retreatDate)?.notice,
+    refundNotes: bookedStirlingTerms(booking)?.notice,
     roomType: booking.roomOptionLabelSnapshot || booking.roomType,
     attendeeCount: booking.attendeeCount,
     addons: booking.items.flatMap((item) =>
@@ -3377,7 +3395,7 @@ export async function requestRetreatCancellation(input: {
       booking.depositPaidPence + booking.balancePaidPence - alreadyRefundedPence,
       0
     );
-    const terms = booking.giftPurchaseId ? undefined : stirlingTerms(booking.retreatDate);
+    const terms = bookedStirlingTerms(booking);
     const exception = terms
       ? stirlingRefund(
           terms,

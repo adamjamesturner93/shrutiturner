@@ -263,6 +263,7 @@ export function RetreatDetailPage({
   );
   const hasMultipleDates = retreat.dates.length > 1;
   const hasMultipleOptions = (selectedDate?.roomOptions.length || 0) > 1;
+  const paymentCopy = selectedDate?.paymentCopy;
   const selectedTimezone = selectedDate?.timezone || "Europe/London";
   const selectedVenue = selectedDate?.venue || retreat.venue;
   const selectedLocation = selectedDate?.location || selectedDate?.venueName || retreat.location;
@@ -304,16 +305,35 @@ export function RetreatDetailPage({
                     }{" "}
                     · {selectedGuestCount} {selectedGuestCount === 1 ? "guest" : "guests"}
                   </p>
-                  <p>
-                    {formatMoney(total, retreat.currency)} total ·{" "}
-                    {formatMoney(deposit, retreat.currency)} due today
-                  </p>
-                  <p className="text-muted-foreground">
-                    {formatMoney(Math.max(0, total - deposit), retreat.currency)} remaining balance
-                    {selectedDate?.balanceDueAt
-                      ? ` · due ${formatRetreatDate(selectedDate.balanceDueAt, selectedTimezone)}`
-                      : ""}
-                  </p>
+                  {paymentCopy ? (
+                    <dl className="space-y-1">
+                      {[
+                        ["Total cost", formatMoney(total, retreat.currency)],
+                        ["Due today", formatMoney(deposit, retreat.currency)],
+                        ["Remaining balance", formatMoney(total - deposit, retreat.currency)],
+                        ["Balance due", paymentCopy.balanceDeadline],
+                      ].map(([label, value]) => (
+                        <div className="flex flex-wrap justify-between gap-x-3" key={label}>
+                          <dt>{label}</dt>
+                          <dd>{value}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  ) : (
+                    <>
+                      <p>
+                        {formatMoney(total, retreat.currency)} total ·{" "}
+                        {formatMoney(deposit, retreat.currency)} due today
+                      </p>
+                      <p className="text-muted-foreground">
+                        {formatMoney(Math.max(0, total - deposit), retreat.currency)} remaining
+                        balance
+                        {selectedDate?.balanceDueAt
+                          ? ` · due ${formatRetreatDate(selectedDate.balanceDueAt, selectedTimezone)}`
+                          : ""}
+                      </p>
+                    </>
+                  )}
                 </div>
               );
             })()
@@ -796,6 +816,46 @@ export function RetreatDetailPage({
               </>
             )}
 
+            {paymentCopy && (
+              <section
+                id="cancellation"
+                aria-labelledby="cancellation-heading"
+                tabIndex={-1}
+                className="marketing-panel scroll-mt-40 space-y-4 rounded-[1.85rem] p-7 leading-relaxed md:p-8"
+              >
+                <h2 id="cancellation-heading" className="text-3xl md:text-4xl">
+                  Cancellation arrangements
+                </h2>
+                <p>
+                  I appreciate that circumstances can change, particularly when you're booking
+                  something several months in advance. Please get in touch as soon as possible if
+                  you're no longer able to join us.
+                </p>
+                <p>{paymentCopy.notice}</p>
+                <p>
+                  Your remaining balance is due by {paymentCopy.balanceDeadline}. If you’ve already
+                  paid some or all of the balance, I’ll review that payment separately.
+                </p>
+                <p>
+                  Independently booked travel and accommodation costs aren’t reimbursed unless the
+                  law requires it. Your statutory rights are unaffected.
+                </p>
+                <p>
+                  <Link className="text-brand-accent underline underline-offset-4" href="/contact">
+                    Get in touch
+                  </Link>{" "}
+                  or read the{" "}
+                  <Link
+                    className="text-brand-accent underline underline-offset-4"
+                    href="/refund-policy"
+                  >
+                    Refund &amp; Cancellation Policy
+                  </Link>
+                  .
+                </p>
+              </section>
+            )}
+
             {otherRetreatsAtVenue.length > 0 ? (
               <div className="border-brand-dark/10 bg-background rounded-[1.85rem] border p-7 shadow-[0_18px_40px_rgba(46,31,51,0.05)]">
                 <h2 className="text-3xl md:text-4xl">Other retreats at this venue</h2>
@@ -830,7 +890,18 @@ export function RetreatDetailPage({
                     From {formatMoney(priceSummary.lowestPricePence, retreat.currency)}
                   </p>
                 </div>
-                {depositFromPence > 0 && !isFullPaymentOnly ? (
+                {paymentCopy ? (
+                  <div className="space-y-2 text-sm leading-relaxed">
+                    <p className="font-medium">{paymentCopy.choice}</p>
+                    <p>{paymentCopy.deadlines}</p>
+                    <a
+                      className="text-brand-accent inline-block py-1 underline underline-offset-4"
+                      href="#cancellation"
+                    >
+                      View cancellation arrangements
+                    </a>
+                  </div>
+                ) : depositFromPence > 0 && !isFullPaymentOnly ? (
                   <p className="text-muted-foreground mt-2 text-sm">
                     Deposit from {formatMoney(depositFromPence, retreat.currency)}, balance{" "}
                     {selectedDate?.balanceDueAt
@@ -840,7 +911,7 @@ export function RetreatDetailPage({
                 ) : isFullPaymentOnly ? (
                   <p className="text-muted-foreground mt-2 text-sm">Full payment at checkout</p>
                 ) : null}
-                {selectedDate?.refundNotes && (
+                {!paymentCopy && selectedDate?.refundNotes && (
                   <p className="mt-2 text-sm">{selectedDate.refundNotes}</p>
                 )}
                 {hasEarlyBirdPricing ? (

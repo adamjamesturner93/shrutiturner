@@ -272,11 +272,7 @@ export interface RetreatTemplateContent {
   fullDescription: string;
   atmosphereDescription?: string;
   experienceType?:
-    | "residential_retreat"
-    | "day_retreat"
-    | "online_workshop"
-    | "in_person_workshop"
-    | "course";
+    "residential_retreat" | "day_retreat" | "online_workshop" | "in_person_workshop" | "course";
   deliveryMode?: "in_person" | "online_live" | "online_on_demand" | "hybrid";
   durationLabel?: string;
   audienceDescription?: string;
@@ -389,6 +385,7 @@ export interface RetreatCombinedContent {
     addons: RetreatAddonContent[];
     paymentPlan?: RetreatPaymentPlanContent;
     paymentPolicy?: "deposit" | "full_payment";
+    paymentCopy?: ReturnType<typeof import("@/lib/retreats/stirling").stirlingPaymentCopy>;
     balanceDueAt?: string | null;
     payInFullDiscountEnabled?: boolean;
     refundNotes?: string;

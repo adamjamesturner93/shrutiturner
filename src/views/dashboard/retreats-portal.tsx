@@ -38,6 +38,7 @@ function formatDateRange(start: string, end: string) {
 function formatDate(value: string | null) {
   if (!value) return null;
   return new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/London",
     day: "numeric",
     month: "long",
     year: "numeric",
@@ -604,13 +605,21 @@ export function DashboardRetreatDetail({
                   </div>
                   <div>
                     <p className="text-muted-foreground text-xs tracking-wide uppercase">
-                      Deposit paid
+                      {booking.refundNotes && booking.paymentStatus === "paid_in_full"
+                        ? "Paid in full"
+                        : "Deposit paid"}
                     </p>
-                    <p className="mt-1">{formatCurrency(booking.depositPaidPence)}</p>
+                    <p className="mt-1">
+                      {formatCurrency(
+                        booking.refundNotes && booking.paymentStatus === "paid_in_full"
+                          ? booking.totalPricePence
+                          : booking.depositPaidPence
+                      )}
+                    </p>
                   </div>
                   <div>
                     <p className="text-muted-foreground text-xs tracking-wide uppercase">
-                      Balance remaining
+                      {booking.refundNotes ? "Remaining balance" : "Balance remaining"}
                     </p>
                     <p className="mt-1">{formatCurrency(booking.balanceAmountPence)}</p>
                   </div>

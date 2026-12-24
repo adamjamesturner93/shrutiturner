@@ -356,9 +356,12 @@ export function RetreatCheckoutPage({
   const depositAmountPence = selectedRoom
     ? getDepositAmountForPricePence(selectedRoom, effectiveTotalPricePence)
     : 0;
-  const balanceDueLabel = selectedDate?.balanceDueAt
-    ? formatRetreatDate(selectedDate.balanceDueAt, selectedDate.timezone || "Europe/London")
-    : null;
+  const paymentCopy = purchaseMode === "self" ? selectedDate?.paymentCopy : undefined;
+  const balanceDueLabel =
+    paymentCopy?.balanceDeadline ??
+    (selectedDate?.balanceDueAt
+      ? formatRetreatDate(selectedDate.balanceDueAt, selectedDate.timezone || "Europe/London")
+      : null);
   const requiresFullPayment =
     selectedDate?.paymentPolicy === "full_payment" ||
     (effectiveTotalPricePence > 0 && depositAmountPence >= effectiveTotalPricePence);
@@ -694,7 +697,7 @@ export function RetreatCheckoutPage({
                   <>
                     <div className="bg-secondary/20 mt-6 rounded-[1.25rem] border p-4">
                       <div className="mb-4 flex items-center justify-between gap-4 border-b pb-4">
-                        <span>Total</span>
+                        <span>{paymentCopy ? "Total cost" : "Total"}</span>
                         <span className="text-xl font-semibold">
                           {formatMoney(
                             purchaseMode === "gift"
@@ -718,7 +721,7 @@ export function RetreatCheckoutPage({
                         </>
                       ) : (
                         <>
-                          {selectedDate?.refundNotes && (
+                          {!paymentCopy && selectedDate?.refundNotes && (
                             <p className="mb-3 text-sm">{selectedDate.refundNotes}</p>
                           )}
                           <div className="flex items-center justify-between gap-4">
@@ -727,7 +730,29 @@ export function RetreatCheckoutPage({
                               {formatMoney(dueTodayPence, retreat.currency)}
                             </span>
                           </div>
-                          {isPayingInFull ? (
+                          {paymentCopy ? (
+                            <div className="mt-3 space-y-3">
+                              <div className="flex flex-wrap justify-between gap-x-3">
+                                <span>Remaining balance</span>
+                                <span>{formatMoney(balanceAmountPence, retreat.currency)}</span>
+                              </div>
+                              {!isPayingInFull && (
+                                <div className="flex flex-wrap justify-between gap-x-3">
+                                  <span>Balance due</span>
+                                  <span>{paymentCopy.balanceDeadline}</span>
+                                </div>
+                              )}
+                              <Link
+                                href={`/retreats/${retreat.slug}?date=${encodeURIComponent(selectedDate.id)}#cancellation`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-brand-accent inline-block underline underline-offset-4"
+                              >
+                                Cancellation arrangements
+                                <span className="sr-only"> (opens in a new tab)</span>
+                              </Link>
+                            </div>
+                          ) : isPayingInFull ? (
                             <p className="text-muted-foreground mt-3 text-sm leading-relaxed">
                               This pays the {experienceLabel} balance in full.
                             </p>
@@ -758,9 +783,11 @@ export function RetreatCheckoutPage({
                         <p className="text-muted-foreground leading-relaxed">
                           {purchaseMode === "gift"
                             ? "The recipient completes their own registration details securely when they redeem the gift."
-                            : requiresPracticalRegistration
-                              ? "Each attendee completes their own health, access and emergency details securely in My Studio after payment."
-                              : "Your booking and access details stay together in your account."}
+                            : paymentCopy
+                              ? "Once you've booked, I'll send you a confirmation email with everything you need to know, including how to complete your guest details."
+                              : requiresPracticalRegistration
+                                ? "Each attendee completes their own health, access and emergency details securely in My Studio after payment."
+                                : "Your booking and access details stay together in your account."}
                         </p>
                       </div>
                       <div className="flex items-start gap-3 rounded-xl border p-4">
@@ -792,7 +819,7 @@ export function RetreatCheckoutPage({
               <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
                 {purchaseMode === "gift"
                   ? "Payment received. The gift email is on its way."
-                  : requiresFullPayment
+                  : requiresFullPayment || paymentCopy
                     ? "Payment received. Your booking confirmation has been sent by email."
                     : "Your deposit has been received. A confirmation and balance payment link have been sent to your email."}
               </div>
@@ -1585,15 +1612,22 @@ export function RetreatCheckoutPage({
                         }`}
                         onClick={() => setPaymentOption("deposit")}
                       >
-                        <p className="text-lg">Pay deposit</p>
+                        <p className="text-lg">{paymentCopy ? "Pay a deposit" : "Pay deposit"}</p>
                         <p className="mt-2 text-2xl font-semibold">
                           {formatMoney(depositAmountPence + addonTotalPence, retreat.currency)}
                         </p>
                         <p className="text-muted-foreground mt-2 text-sm leading-relaxed">
-                          Secure your place today. The remaining{" "}
-                          {formatMoney(depositBalanceAmountPence, retreat.currency)} is paid{" "}
-                          {balanceDueLabel ? `by ${balanceDueLabel}` : "later by balance link"}.
-                          Optional extras are included in today's payment.
+                          {paymentCopy ? (
+                            paymentCopy.depositOption
+                          ) : (
+                            <>
+                              Secure your place today. The remaining{" "}
+                              {formatMoney(depositBalanceAmountPence, retreat.currency)} is paid{" "}
+                              {balanceDueLabel ? `by ${balanceDueLabel}` : "later by balance link"}.
+                            </>
+                          )}
+                          {(!paymentCopy || addonTotalPence > 0) &&
+                            " Optional extras are included in today's payment."}
                         </p>
                       </button>
 
@@ -1612,8 +1646,9 @@ export function RetreatCheckoutPage({
                           {formatMoney(payInFullTotalPence + addonTotalPence, retreat.currency)}
                         </p>
                         <p className="text-muted-foreground mt-2 text-sm leading-relaxed">
-                          Secure your place with everything paid and no remaining balance to think
-                          about.
+                          {paymentCopy
+                            ? "Everything paid for in one go, with nothing left to organise later."
+                            : "Secure your place with everything paid and no remaining balance to think about."}
                         </p>
                       </button>
                     </div>

@@ -33,6 +33,7 @@ function formatCurrency(pence: number, currency: string) {
 function formatDate(value: string | null) {
   if (!value) return null;
   return new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/London",
     day: "numeric",
     month: "long",
     year: "numeric",

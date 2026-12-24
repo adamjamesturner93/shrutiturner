@@ -23,6 +23,7 @@ interface RetreatBookingEmailProps {
   transactionRef?: string;
   paidInFull?: boolean;
   refundNotes?: string;
+  guestInstructions?: string;
   extras?: string[];
   bedArrangement?: string;
 }
@@ -40,12 +41,13 @@ export default function RetreatBookingEmail({
   transactionRef = "RT-2026-0342",
   paidInFull = false,
   refundNotes,
+  guestInstructions,
   extras = [],
   bedArrangement,
 }: RetreatBookingEmailProps) {
   const paymentRows = [
     ...(bedArrangement ? [{ label: "Bed arrangement", value: bedArrangement }] : []),
-    { label: "Total retreat price", value: totalPrice },
+    { label: refundNotes ? "Total cost" : "Total retreat price", value: totalPrice },
     {
       label: paidInFull ? "Paid in full" : "Deposit paid",
       value: paidInFull ? totalPrice : depositAmount,
@@ -54,8 +56,8 @@ export default function RetreatBookingEmail({
     ...(paidInFull
       ? []
       : [
-          { label: "Remainder due", value: remainderAmount },
-          { label: "Due by", value: remainderDueDate },
+          { label: refundNotes ? "Remaining balance" : "Remainder due", value: remainderAmount },
+          { label: refundNotes ? "Balance due" : "Due by", value: remainderDueDate },
         ]),
     { label: "Reference", value: transactionRef },
   ];
@@ -98,6 +100,8 @@ export default function RetreatBookingEmail({
           ? "Wonderful news — your payment has been received and your place on the retreat is now secured. I'm so pleased you'll be joining."
           : "Wonderful news — your deposit has been received and your place on the retreat is now secured. I'm so pleased you'll be joining."}
       </Text>
+
+      {guestInstructions && <Text style={bodyTextStyle}>{guestInstructions}</Text>}
 
       {/* Retreat Details Card */}
       <Section

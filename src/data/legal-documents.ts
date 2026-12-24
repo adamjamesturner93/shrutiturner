@@ -1,3 +1,5 @@
+import { publishedStirlingTerms } from "@/lib/retreats/stirling";
+
 export type LegalDocumentSlug =
   | "terms"
   | "privacy"
@@ -345,7 +347,9 @@ Travel and other arrangements booked independently are separate from your bookin
 
 4. Retreats
 
-Stirling, 11–13 June 2027: the 25% accommodation deposit is refundable if you cancel by the end of 13 March 2027 (UK time, 90 days before arrival). Shruti reviews refunds for other payments and later cancellations individually. The standard charges below do not apply automatically to this retreat. The balance is due on 8 March 2027.
+The cancellation arrangements shown for your retreat when you book take precedence over the standard charges below wherever they differ.
+
+Stirling, 11–13 June 2027: ${publishedStirlingTerms.notice} The standard charges below do not apply automatically to this retreat. Your booking page and confirmation show the balance deadline.
 
 Unless different terms are clearly shown for a particular retreat, the following standard cancellation charges apply if you cancel:
 
