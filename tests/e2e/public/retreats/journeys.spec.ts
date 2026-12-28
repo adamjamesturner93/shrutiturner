@@ -31,13 +31,18 @@ test.describe("retreat catalogue", () => {
     );
 
     await expect(
-      page.getByRole("heading", { level: 1, name: "Space to move, learn and reset." })
+      page.getByRole("heading", {
+        level: 1,
+        name: "Time to move, think, ask questions and occasionally do absolutely nothing.",
+      })
     ).toBeVisible();
     await expect(
       page.getByRole("img", { name: "Shruti Turner moving outdoors beside the sea" })
     ).toHaveAttribute("src", /shruti-coaching\.jpeg/);
     const upcoming = page.locator("#retreats");
-    await expect(upcoming.getByRole("heading", { name: "Retreats", exact: true })).toBeVisible();
+    await expect(
+      upcoming.getByRole("heading", { name: "A little time away.", exact: true })
+    ).toBeVisible();
 
     const workshopHeading = page.getByRole("heading", {
       name: "The Middle Ground",
@@ -53,9 +58,7 @@ test.describe("retreat catalogue", () => {
     await expect(workshopCard).toContainText("£35");
     await expect(workshopCard).not.toContainText("From £35");
     await expect(workshopCard).toHaveCount(1);
-    await expect(
-      page.getByRole("heading", { name: "Your body. Your pace. Space to be yourself." })
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: "What can you expect?" })).toBeVisible();
     await expect(
       page.getByRole("heading", { name: "Useful details before you book" })
     ).toBeVisible();
@@ -122,7 +125,7 @@ test.describe("retreat catalogue", () => {
     const lightText = await breadcrumb
       .locator('[aria-current="page"]')
       .evaluate((element) => getComputedStyle(element).color);
-    const retreatLink = breadcrumb.getByRole("link", { name: "Retreats", exact: true });
+    const retreatLink = breadcrumb.getByRole("link", { name: "A little time away.", exact: true });
     await retreatLink.hover();
     await expect(retreatLink).toHaveCSS("color", lightText);
     await retreatLink.focus();

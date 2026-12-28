@@ -19,6 +19,8 @@ import { Textarea } from "@/components/ui/textarea";
 type EventKind = "residential_retreat" | "day_retreat" | "in_person_workshop" | "online_workshop";
 
 const eventPageFields = {
+  cardSummary: "Overview card summary",
+  cardLinkLabel: "Overview card button",
   overviewHeading: "Overview heading",
   audienceHeading: "Audience heading",
   includedHeading: "Inclusions heading",

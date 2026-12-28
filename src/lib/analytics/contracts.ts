@@ -19,6 +19,7 @@ export type Events = {
     cta_location: "hero" | "plan" | "final" | "navigation" | "content";
     plan_interest?: Plan;
   };
+  coaching_enquiry_start: { service_type: "coaching"; form_location: "coaching_enquire" };
   generate_lead: {
     service_type: "coaching";
     form_location: "coaching_enquire";
@@ -40,13 +41,7 @@ export type Events = {
   };
 };
 export type SignupLocation =
-  | "popup"
-  | "inline"
-  | "footer"
-  | "homepage"
-  | "subscribe"
-  | "holding-page"
-  | "unknown";
+  "popup" | "inline" | "footer" | "homepage" | "subscribe" | "holding-page" | "unknown";
 export function signupLocation(value: unknown): SignupLocation {
   return ["popup", "inline", "footer", "homepage", "subscribe", "holding-page"].includes(
     String(value)

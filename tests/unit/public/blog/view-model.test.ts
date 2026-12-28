@@ -9,6 +9,28 @@ import {
 } from "@/lib/blog/view-model";
 
 describe("blog view model helpers", () => {
+  it.each([
+    ["why-are-we-afraid-of-cortisol", "/coaching"],
+    ["the-science-of-thanking-yourself", "/retreats"],
+    ["do-your-reps-need-to-look-identical", "/coaching"],
+    ["is-it-too-late-to-improve-my-bone-health", "/coaching"],
+    ["good-form-is-personal-not-perfect", "/coaching"],
+    ["why-generic-fitness-advice-doesnt-work-for-everyone", "/coaching/enquire"],
+    ["collagen-supplements-useful-overhyped-or-both", "/subscribe"],
+    ["training-when-youre-tired-stressed-or-in-pain-what-actually-works", "/about"],
+    ["fitness-doesnt-reset-in-january", "/coaching"],
+    ["what-is-my-body-trying-to-tell-me", "/coaching"],
+    ["pain-when-should-you-push-through-and-when-should-you-stop", "/subscribe"],
+    ["cardio-vs-strength-training-which-is-better-for-your-health", "/coaching"],
+    ["hypermobility-is-end-range-really-dangerous", "/coaching"],
+    ["slim-is-not-the-same-as-healthy", "/coaching"],
+  ])("links %s to %s unless the editor overrides it", (id, href) => {
+    const post = { ...blogPosts[0]!, id, category: "wellbeing" as const };
+    expect(getBlogPostContextualCta(post).href).toBe(href);
+    expect(getBlogPostContextualCta({ ...post, contextualCta: "newsletter" }).href).toBe(
+      "/subscribe"
+    );
+  });
   const guestAuthor = {
     id: "guest-author",
     slug: "guest-author",

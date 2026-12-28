@@ -22,7 +22,7 @@ export async function generateMetadata({
     return { title: "Post Not Found" };
   }
 
-  const title = post.seoTitle || post.title;
+  const title = (post.seoTitle || post.title).replace(/(?:\s*\|\s*Shruti Turner)+\s*$/i, "");
   const description = post.seoDescription || post.excerpt;
   const canonical = `https://shrutiturner.co.uk/blog/${post.id}`;
 

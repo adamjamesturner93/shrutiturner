@@ -4,6 +4,13 @@ import { describe, expect, it } from "vitest";
 import { renderInlineMarkdown } from "@/lib/blog/inline-markdown";
 
 describe("renderInlineMarkdown", () => {
+  it("renders nested emphasis without exposing Markdown", () => {
+    expect(
+      renderToStaticMarkup(
+        React.createElement(Fragment, null, renderInlineMarkdown("*__Absolutely not!__*"))
+      )
+    ).toBe("<em><strong>Absolutely not!</strong></em>");
+  });
   it("renders underscore and asterisk bold markers as strong text", () => {
     const html = renderToStaticMarkup(
       React.createElement(Fragment, null, renderInlineMarkdown("Use __strength__ and **control**."))

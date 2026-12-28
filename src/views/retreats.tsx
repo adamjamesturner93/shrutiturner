@@ -22,7 +22,12 @@ import {
 } from "@/components/ui/accordion";
 import { Button } from "@/components/ui/button";
 import { getRetreatCardImageSrc, getRetreatImageStyle } from "@/lib/retreats/images";
-import { getRetreatCardDateLabels, getRetreatPriceSummary } from "@/lib/retreats/presentation";
+import { getEffectiveRetreatRatePricePence } from "@/lib/retreats/pricing";
+import {
+  getRetreatCardDateLabels,
+  getRetreatPriceSummary,
+  getRetreatRoomRatePlans,
+} from "@/lib/retreats/presentation";
 import type { FaqItemContent, RetreatCombinedContent } from "@/lib/content/types";
 
 interface RetreatsPageProps {
@@ -34,23 +39,29 @@ interface RetreatsPageProps {
 const DEFAULT_RETREAT_FAQS: FaqItemContent[] = [
   {
     slug: "faq-retreats-experience",
-    question: "Do I need yoga or fitness experience?",
+    question: "Do I need previous yoga or fitness experience?",
     answer:
-      "No. You don’t need to be fit, flexible or experienced at yoga or training to take part. Sessions include different options so you can find an approach that works for you.",
+      "No previous experience is needed unless a particular event says otherwise. I'll offer different options throughout our movement practices.",
     sortOrder: 10,
   },
   {
     slug: "faq-retreats-adapt",
-    question: "What if I need to adapt or sit something out?",
+    question: "What if I want to sit something out?",
     answer:
-      "That's completely fine. Choice is built into the way I teach. You can take a different option, pause, rest or choose not to take part in an activity.",
+      "You're very welcome to. You might decide to try a different option, take a break or enjoy some time to yourself.",
     sortOrder: 20,
+  },
+  {
+    slug: "faq-retreats-solo",
+    question: "Can I come on my own?",
+    answer: "Absolutely. You're welcome to join independently or bring someone along.",
+    sortOrder: 25,
   },
   {
     slug: "faq-retreats-accessibility",
     question: "Are your retreats accessible?",
     answer:
-      "Accessibility varies between venues and formats, so each event page includes relevant information. If you have a particular access need or would like to talk something through before booking, please get in touch.",
+      "Accessibility varies between venues. Please have a look at the individual event information or get in touch so we can talk through what you need.",
     sortOrder: 30,
   },
   {
@@ -78,28 +89,27 @@ const DEFAULT_RETREAT_FAQS: FaqItemContent[] = [
 
 const RETREAT_PRINCIPLES = [
   {
-    title: "Move your way",
+    title: "Movement you can make your own.",
     image: "/images/shruti-yoga-warrior.jpeg",
     description:
-      "Sessions include options so you can work with your body, experience and energy on the day.",
+      "Options to challenge yourself, try something unfamiliar or take things a little easier.",
   },
   {
-    title: "Learn something useful",
+    title: "Something to think about.",
     image: "/images/shruti-gym-training.jpeg",
     description:
-      "Explore movement, strength and wellbeing in a way that helps you understand your body and make more confident choices.",
+      "Research, philosophy and questions that might have you reconsidering things you've always taken for granted.",
   },
   {
-    title: "Make space for yourself",
+    title: "Interesting company.",
     image: "/images/shruti-coaching.jpeg",
     description:
-      "Step away from the usual routine with time to move, rest, reflect, connect or simply enjoy doing something different.",
+      "Small groups, different perspectives and opportunities to share as much or as little as you like.",
   },
   {
-    title: "Come as you are",
+    title: "Time that's yours.",
     image: "/images/shruti-hiking-selfie.jpeg",
-    description:
-      "You don’t need to be fit, flexible or experienced. Choose the options that feel right for you, take breaks and explore at your own pace.",
+    description: "Sometimes the most useful thing you can do is give yourself an afternoon off.",
   },
 ] as const;
 
@@ -162,18 +172,18 @@ export function RetreatsPage({ retreats, faqs, testimonials = [] }: RetreatsPage
   const eventGroups = [
     {
       id: "retreats",
-      title: "Retreats",
-      eyebrow: "Time away",
+      title: "A little time away.",
+      eyebrow: "Retreats",
       description:
-        "Step away from your usual routine. Explore day retreats and weekends with space for movement, rest and connection.",
+        "Leave the usual routine behind for a few days of movement, good food, interesting company and time to spend however you please.",
       cards: eventCards.filter((card) => !isWorkshop(card)),
     },
     {
       id: "workshops",
-      title: "Workshops",
-      eyebrow: "Time to explore",
+      title: "Something to get you thinking.",
+      eyebrow: "Workshops",
       description:
-        "Focused sessions to explore a theme, learn something useful and find what works for your body — online or in person.",
+        "Small-group workshops combining movement, science, philosophy and conversation. We take a theme, explore it from different perspectives and consider what it might mean in our own lives.",
       cards: eventCards.filter(isWorkshop),
     },
   ];
@@ -181,16 +191,23 @@ export function RetreatsPage({ retreats, faqs, testimonials = [] }: RetreatsPage
   return (
     <Layout>
       <EditorialHero
-        eyebrow="RETREATS & WORKSHOPS"
+        eyebrow="Retreats & workshops"
         size="compact"
         title={
           <>
-            Space to
-            <span className="text-brand-accent-light"> move, learn</span> and{" "}
-            <span className="text-brand-accent-light">reset</span>.
+            Time to move, think, ask questions and occasionally{" "}
+            <span className="text-brand-accent-light">do absolutely nothing.</span>
           </>
         }
-        description="Small-group retreats and online workshops bringing together movement, strength and wellbeing, with space to explore what works for your body and take something useful back into everyday life."
+        description={
+          <div className="space-y-4">
+            <p>
+              I love teaching movement. I also love the conversations that happen before, during and
+              after a class.
+            </p>
+            <p>My retreats and workshops give us a little more time for both.</p>
+          </div>
+        }
         primaryCta={{ href: "#retreats", label: "Explore retreats" }}
         secondaryCta={{ href: "#workshops", label: "Explore workshops" }}
         aside={
@@ -243,6 +260,13 @@ export function RetreatsPage({ retreats, faqs, testimonials = [] }: RetreatsPage
                 retreat.deliveryMode === "online_live" ||
                 retreat.deliveryMode === "online_on_demand" ||
                 date.retreatType === "online";
+              const ticket =
+                date.eventKind === "online_workshop" && date.roomOptions.length === 1
+                  ? date.roomOptions[0]
+                  : undefined;
+              const rates = ticket ? getRetreatRoomRatePlans(ticket) : [];
+              const one = rates.find((rate) => rate.guestCount === 1);
+              const two = rates.find((rate) => rate.guestCount === 2);
               const LocationIcon = isOnline ? MonitorPlay : MapPin;
               return (
                 <article
@@ -277,7 +301,7 @@ export function RetreatsPage({ retreats, faqs, testimonials = [] }: RetreatsPage
                       {retreat.title}
                     </h3>
                     <p className="text-muted-foreground mt-3 text-sm leading-relaxed">
-                      {retreat.subtitle}
+                      {retreat.eventPage?.cardSummary || retreat.subtitle}
                     </p>
                     <dl className="mt-5 space-y-3 text-sm">
                       <div className="flex gap-3">
@@ -338,20 +362,35 @@ export function RetreatsPage({ retreats, faqs, testimonials = [] }: RetreatsPage
 
                     <div className="mt-auto pt-6">
                       <div className="border-brand-dark/10 border-t pt-5">
-                        <p className="flex items-baseline gap-2">
-                          {priceSummary.isFromPrice ? (
-                            <span className="text-muted-foreground text-sm">From</span>
-                          ) : null}
-                          <span className="text-2xl font-semibold">
-                            {formatMoney(priceSummary.lowestPricePence, retreat.currency)}
-                          </span>
-                        </p>
+                        {one &&
+                        two &&
+                        ticket &&
+                        Math.min(date.availableSpaces, ticket.availableSpots) >= 2 ? (
+                          <p className="text-xl font-semibold">
+                            {formatMoney(getEffectiveRetreatRatePricePence(one), retreat.currency)}{" "}
+                            for one |{" "}
+                            {formatMoney(getEffectiveRetreatRatePricePence(two), retreat.currency)}{" "}
+                            for two
+                          </p>
+                        ) : (
+                          <p className="flex items-baseline gap-2">
+                            {priceSummary.isFromPrice ? (
+                              <span className="text-muted-foreground text-sm">From</span>
+                            ) : null}
+                            <span className="text-2xl font-semibold">
+                              {formatMoney(priceSummary.lowestPricePence, retreat.currency)}
+                            </span>
+                          </p>
+                        )}
                       </div>
                       <Button asChild className="mt-4 min-h-11 w-full justify-between rounded-lg">
                         <Link
                           href={`/retreats/${retreat.slug}?date=${encodeURIComponent(date.id)}`}
                         >
-                          Explore the {isWorkshop({ retreat, date }) ? "workshop" : "retreat"}
+                          {retreat.eventPage?.cardLinkLabel ||
+                            (isWorkshop({ retreat, date })
+                              ? "Explore the workshop"
+                              : "Explore the retreat")}
                           <ArrowRight aria-hidden="true" className="h-4 w-4" />
                         </Link>
                       </Button>
@@ -385,8 +424,8 @@ export function RetreatsPage({ retreats, faqs, testimonials = [] }: RetreatsPage
       >
         <SectionHeading
           eyebrow="Why join me"
-          title="Your body. Your pace. Space to be yourself."
-          description="Time to explore movement, rest and connection, with the freedom to find what works for you."
+          title="What can you expect?"
+          description="I take the planning of these experiences quite seriously. I don't expect you to take yourself quite so seriously whilst you're there."
         />
         <div
           className="mt-10 grid gap-4 sm:grid-cols-2 lg:flex"
@@ -400,7 +439,7 @@ export function RetreatsPage({ retreats, faqs, testimonials = [] }: RetreatsPage
               onMouseEnter={() => setActivePrinciple(index)}
               onFocus={() => setActivePrinciple(index)}
               onClick={() => setActivePrinciple(index)}
-              className={`focus-visible:outline-brand-accent relative isolate flex min-h-80 min-w-0 flex-col justify-end overflow-hidden rounded-[1.75rem] p-6 text-left text-white focus-visible:outline-2 focus-visible:outline-offset-4 motion-reduce:transition-none lg:h-[28rem] lg:basis-0 lg:transition-[flex-grow] lg:duration-500 ${activePrinciple === index ? "lg:grow-[3]" : "lg:grow"}`}
+              className={`focus-visible:outline-brand-accent relative isolate flex min-h-80 min-w-0 flex-col justify-end overflow-hidden rounded-[1.75rem] p-6 text-left text-white focus-visible:outline-2 focus-visible:outline-offset-4 motion-reduce:transition-none lg:h-[28rem] lg:basis-0 lg:transition-[flex-grow] lg:duration-500 ${activePrinciple === index ? "lg:grow-[2]" : "lg:grow"}`}
             >
               <ImageWithFallback
                 src={principle.image}
@@ -419,7 +458,7 @@ export function RetreatsPage({ retreats, faqs, testimonials = [] }: RetreatsPage
                 >
                   {principle.description}
                 </span>
-                <span className="block text-2xl leading-tight font-semibold">
+                <span className="block text-2xl leading-tight font-semibold lg:text-xl xl:text-2xl">
                   {principle.title}
                 </span>
               </span>
@@ -430,7 +469,7 @@ export function RetreatsPage({ retreats, faqs, testimonials = [] }: RetreatsPage
 
       {testimonials.length ? (
         <MarketingSection compact contentClassName="max-w-7xl">
-          <TestimonialQuotes testimonials={testimonials} />
+          <TestimonialQuotes title="What's it like to join me?" testimonials={testimonials} />
         </MarketingSection>
       ) : null}
       <MarketingSection compact className="bg-brand-warm" contentClassName="max-w-4xl">
@@ -448,21 +487,15 @@ export function RetreatsPage({ retreats, faqs, testimonials = [] }: RetreatsPage
       </MarketingSection>
 
       <PreFooterCtaSection
-        title="Want to hear about new dates?"
-        description="Join the newsletter and I’ll let you know when new retreats and workshops are announced, with enough information to decide whether they’re right for you."
+        title="Can't make these dates?"
+        description="I share upcoming retreats and workshops through my newsletter, alongside personal reflections, practical coaching ideas and the occasional research rabbit hole."
         layout="centered"
         compact
         actions={[
           {
             href: "/subscribe",
-            label: "Join my newsletter",
+            label: "Keep me posted",
             icon: ArrowRight,
-          },
-          {
-            href: "#retreats",
-            label: "Explore upcoming events",
-            icon: ArrowRight,
-            variant: "secondary",
           },
         ]}
       />

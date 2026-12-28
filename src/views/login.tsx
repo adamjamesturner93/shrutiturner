@@ -141,9 +141,14 @@ export function LoginPage({
                   <p className="text-brand-accent-light text-xs tracking-[0.28em] uppercase">
                     Client access
                   </p>
-                  <h1 className="mt-3 text-3xl leading-tight md:text-4xl">Private Studio</h1>
+                  <h1 className="mt-3 text-3xl leading-tight md:text-4xl">My Studio</h1>
                   <p className="text-brand-white/80 mt-3 max-w-sm leading-relaxed">
-                    Sign in to access your coaching, health details and account tools.
+                    Access your bookings, account details and the information you need for working
+                    with me.
+                  </p>
+                  <p className="text-brand-white/80 mt-3 max-w-sm leading-relaxed">
+                    Your individual training programme and coaching conversations are available
+                    through Everfit.
                   </p>
                 </div>
               </div>
@@ -173,7 +178,7 @@ export function LoginPage({
 
                   <div className="mb-8">
                     <p className="text-brand-accent text-xs tracking-[0.26em] uppercase">
-                      Private Studio
+                      My Studio
                     </p>
                     <h2 className="mt-3 text-3xl tracking-tight md:text-4xl">Sign in</h2>
                     <p className="text-muted-foreground mt-3 leading-relaxed">

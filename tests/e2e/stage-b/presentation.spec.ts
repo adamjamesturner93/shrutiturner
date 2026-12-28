@@ -179,7 +179,7 @@ test("newsletter popup traps focus, supports Escape and retains approved wording
   await page.getByRole("button", { name: "Reject analytics", exact: true }).click();
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
   const dialog = page.getByRole("dialog");
-  await expect(dialog.getByRole("heading")).toHaveText("What if your body has other plans?");
+  await expect(dialog.getByRole("heading")).toHaveText("Curious about how your body works?");
   await expect(
     dialog.getByRole("button", { name: "Join my newsletter", exact: true })
   ).toBeVisible();

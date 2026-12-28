@@ -10,39 +10,24 @@ test("blog uses the revised introductory and newsletter copy", async ({ page }) 
   await page.goto("/blog");
 
   await expect(
-    page.getByRole("heading", { name: "Evidence-based health and movement posts." })
+    page.getByRole("heading", {
+      level: 1,
+      name: "There's a lot of advice out there. How much of it is actually useful?",
+    })
   ).toBeVisible();
-  await expect(
-    page.getByText(
-      "Making science accessible without jargon or fluff — just clear explanations to help you understand your body.",
-      { exact: true }
-    )
-  ).toBeVisible();
-  for (const heading of [
-    "Understand your body.",
-    "Train with more confidence.",
-    "Make informed decisions.",
-  ]) {
-    await expect(page.getByText(heading, { exact: true })).toBeVisible();
-  }
+  await expect(page.getByText("This is where I share some of what I find.")).toBeVisible();
   const filterRowBounds = await Promise.all(
     [
       page.getByRole("button", { name: "All Articles", exact: true }),
       page.getByRole("button", { name: "wellbeing", exact: true }),
-      page.getByRole("button", { name: "Show more article filters" }),
+      page.getByRole("button", { name: "More filters" }),
       page.getByRole("combobox", { name: "Sort blog posts by" }),
     ].map((control) => control.boundingBox())
   );
   expect(filterRowBounds.every(Boolean)).toBe(true);
   const filterRowCentres = filterRowBounds.map((bounds) => bounds!.y + bounds!.height / 2);
   expect(Math.max(...filterRowCentres) - Math.min(...filterRowCentres)).toBeLessThan(2);
-  await expect(page.getByRole("heading", { name: "Join the newsletter." })).toBeVisible();
-  await expect(
-    page.getByText(
-      "Join my newsletter for new articles, coaching notes and practical ideas for movement, strength and wellbeing. As a welcome gift, I’ll send you “Rebuild Your Strength: How to train intelligently with chronic illness, pain or injury”.",
-      { exact: true }
-    )
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Fancy a little more of this?" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Join my newsletter" })).toBeVisible();
   await expect(page.locator("#main-content input[type='email']")).toHaveCount(1);
   await expect(page.locator("footer input[type='email']")).toHaveCount(0);
@@ -56,7 +41,7 @@ test("blog uses the revised introductory and newsletter copy", async ({ page }) 
 
 test("blog tag filtering updates the URL and survives refresh", async ({ page }) => {
   await page.goto("/blog");
-  await page.getByRole("button", { name: "Show more article filters" }).click();
+  await page.getByRole("button", { name: "More filters" }).click();
   await page.getByRole("button", { name: "yoga", exact: true }).click();
 
   await expect(page).toHaveURL(/tag=Yoga/);
@@ -79,7 +64,7 @@ test("blog pillar filtering uses the simplified brand categories", async ({ page
       name: "Strength Training for Hypermobility: What You Need to Know",
     })
   ).toBeVisible();
-  await expect(page.getByRole("button", { name: "Show more article filters" })).toHaveAttribute(
+  await expect(page.getByRole("button", { name: "More filters" })).toHaveAttribute(
     "aria-expanded",
     "false"
   );

@@ -42,6 +42,7 @@ export function NewsletterPopup({ isOpen, onClose }: NewsletterPopupProps) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!consent || !turnstileToken || isSubmitting) return;
     setError(null);
     setIsSubmitting(true);
     const result = await submitNewsletterSignup({
@@ -83,19 +84,20 @@ export function NewsletterPopup({ isOpen, onClose }: NewsletterPopupProps) {
           <>
             <div className="mb-6">
               <DialogTitle className="mb-2 pr-8 text-2xl">
-                What if your body has other plans?
+                Curious about how your body works?
               </DialogTitle>
               <DialogDescription className="text-muted-foreground">
-                Join me for honest reflections, accessible science and practical ideas to help you
-                build strength and confidence, even when what you can do changes from day to day.
+                Join me for honest reflections, accessible science and practical ideas for getting
+                stronger, looking after yourself and making sense of the advice we're given.
               </DialogDescription>
             </div>
 
             <div className="bg-secondary/20 flex items-center gap-3 rounded-xl p-4">
               <Gift aria-hidden="true" className="h-5 w-5 shrink-0" />
               <div>
-                <p className="text-sm">Your welcome gift</p>
-                <p className="font-medium">{welcomeGiftDisplayTitle(signupCopy.leadMagnetTitle)}</p>
+                <p className="font-medium">
+                  Your welcome gift · {welcomeGiftDisplayTitle(signupCopy.leadMagnetTitle)}
+                </p>
               </div>
             </div>
             <form onSubmit={handleSubmit} className="space-y-4">
@@ -184,6 +186,7 @@ export function NewsletterInline({ buttonLabel }: NewsletterInlineProps = {}) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!consent || !turnstileToken || isSubmitting) return;
     setError(null);
     setIsSubmitting(true);
     const result = await submitNewsletterSignup({

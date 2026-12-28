@@ -43,7 +43,7 @@ export function renderInlineMarkdown(input: string): ReactNode[] {
         </code>
       );
     } else if (emphasisText) {
-      nodes.push(<em key={key}>{emphasisText}</em>);
+      nodes.push(<em key={key}>{renderInlineMarkdown(emphasisText)}</em>);
     } else {
       nodes.push(match[0]);
     }

@@ -3,7 +3,8 @@ import { trackConfirmedEnquiry } from "@/lib/analytics/conversions";
 
 import { EnquiryPhoto } from "@/components/marketing/enquiry-photo";
 import Link from "next/link";
-import { useState } from "react";
+import { canMeasure, track } from "@/lib/analytics/client";
+import { useState, useRef } from "react";
 import { ArrowLeft, CheckCircle2 } from "lucide-react";
 import { Layout } from "@/components/layout";
 import { TurnstileWidget } from "@/components/turnstile-widget";
@@ -17,6 +18,7 @@ const ENQUIRY_CONSENT_TEXT =
   "I consent to Shruti Turner using the information in this form to respond to my enquiry. I understand this may include health or accessibility context I choose to share.";
 
 export function CoachingEnquirePage() {
+  const started = useRef(false);
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -113,7 +115,26 @@ export function CoachingEnquirePage() {
                 </p>
               </div>
             ) : (
-              <form className="space-y-6" onSubmit={handleSubmit}>
+              <form
+                className="space-y-6"
+                onSubmit={handleSubmit}
+                onInput={(event) => {
+                  const field = event.target;
+                  if (
+                    started.current ||
+                    !(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) ||
+                    !field.name ||
+                    field.name === "website" ||
+                    !canMeasure()
+                  )
+                    return;
+                  started.current = true;
+                  track("coaching_enquiry_start", {
+                    service_type: "coaching",
+                    form_location: "coaching_enquire",
+                  });
+                }}
+              >
                 <p className="text-muted-foreground text-sm">Fields marked with * are required.</p>
 
                 <fieldset className="grid gap-5 sm:grid-cols-2">

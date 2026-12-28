@@ -29,6 +29,10 @@ export const metadata: Metadata = {
 
 export default async function Page() {
   const retreats = await listOperationalRetreats();
+  const selected = new Set(retreats.flatMap((event) => event.testimonialIds ?? []));
+  const testimonials = (await getRetreatOverviewTestimonials()).sort(
+    (a, b) => Number(selected.has(b.id)) - Number(selected.has(a.id))
+  );
   return (
     <>
       <JsonLd
@@ -42,7 +46,7 @@ export default async function Page() {
           createRetreatItemListSchema(retreats),
         ]}
       />
-      <RetreatsPage retreats={retreats} testimonials={await getRetreatOverviewTestimonials()} />
+      <RetreatsPage retreats={retreats} testimonials={testimonials} />
     </>
   );
 }

@@ -1,3 +1,4 @@
+import { listOperationalRetreats } from "@/lib/retreats/service";
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { ContactPage } from "@/views/contact";
@@ -37,7 +38,11 @@ export default function Page(props: Props) {
 }
 async function ContactForm({ searchParams }: Props) {
   const { retreat } = await searchParams;
-  const title =
-    typeof retreat === "string" ? retreat.replace(/\s+/g, " ").trim().slice(0, 180) : "";
-  return <ContactPage retreat={title} />;
+  const event =
+    typeof retreat === "string" && retreat.trim() && retreat.length <= 180
+      ? (await listOperationalRetreats().catch(() => [])).find(
+          (item) => item.slug === retreat || item.title === retreat
+        )
+      : undefined;
+  return <ContactPage retreat={event?.title} />;
 }

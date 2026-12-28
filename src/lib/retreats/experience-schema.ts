@@ -35,6 +35,8 @@ export const retreatImageSchema = z.object({
 });
 
 const eventPageSchema = z.object({
+  cardSummary: shortOptionalText.optional(),
+  cardLinkLabel: shortOptionalText.optional(),
   overviewHeading: shortOptionalText.optional(),
   audienceHeading: shortOptionalText.optional(),
   includedHeading: shortOptionalText.optional(),

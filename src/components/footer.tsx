@@ -1,4 +1,4 @@
-import { NEWSLETTER_PENDING } from "@/lib/newsletter/lead-magnet";
+import { NEWSLETTER_PENDING, welcomeGiftDisplayTitle } from "@/lib/newsletter/lead-magnet";
 import { AnalyticsPreferencesButton } from "@/components/analytics/provider";
 import Link from "next/link";
 import { useState } from "react";
@@ -112,7 +112,7 @@ function MarketingFooter({ showNewsletter = true }: { showNewsletter?: boolean }
 
   const handleNewsletterSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email) return;
+    if (!email || !consent || isSubmitting || !turnstileToken) return;
     setError(null);
     setIsSubmitting(true);
     const result = await submitNewsletterSignup({
@@ -149,22 +149,31 @@ function MarketingFooter({ showNewsletter = true }: { showNewsletter?: boolean }
               <IconHorizontal tone="white" className="h-12 w-auto" />
             </div>
             <p className="text-brand-white/70 max-w-md leading-relaxed">
-              Personal movement and fitness coaching bringing together rehabilitation, fitness and
-              wellbeing. Built around your body, your goals and your real life.
+              Personal coaching, strength training and yoga to help you understand your body,
+              improve your fitness and enjoy doing more of the things you love.
             </p>
 
             {/* Newsletter in footer */}
             {showNewsletter ? (
               <div className="border-brand-white/15 bg-brand-white/5 rounded-lg border p-4">
                 <h4 className="text-brand-accent-light text-sm tracking-wide uppercase">
-                  Newsletter
+                  A little something for your inbox.
                 </h4>
-                <p className="text-brand-white/90 mt-2 text-sm">{signupCopy.hookText}</p>
+                <p className="text-brand-white/90 mt-2 text-sm">
+                  Personal reflections, accessible science and practical coaching ideas, alongside
+                  news of upcoming workshops and retreats.
+                </p>
                 <p className="text-brand-white/75 mt-2 mb-3 text-sm leading-relaxed">
-                  {signupCopy.popupDescription}
+                  I'll also send you my free guide,{" "}
+                  {welcomeGiftDisplayTitle(signupCopy.leadMagnetTitle)}, when you confirm your
+                  email.
                 </p>
                 {!subscribed ? (
-                  <form onSubmit={handleNewsletterSubmit} className="max-w-sm space-y-2">
+                  <form
+                    id="footer-newsletter"
+                    onSubmit={handleNewsletterSubmit}
+                    className="max-w-sm space-y-2"
+                  >
                     <Label htmlFor="footer-newsletter-first-name" className="sr-only">
                       First name
                     </Label>
@@ -177,7 +186,7 @@ function MarketingFooter({ showNewsletter = true }: { showNewsletter?: boolean }
                       required
                       className="border-brand-white/20 bg-brand-white/10 text-brand-white placeholder:text-brand-white/40"
                     />
-                    <div className="flex flex-col gap-2 sm:flex-row">
+                    <div className="flex flex-col gap-2">
                       <Label htmlFor="footer-newsletter-email" className="sr-only">
                         Email address
                       </Label>
@@ -210,20 +219,31 @@ function MarketingFooter({ showNewsletter = true }: { showNewsletter?: boolean }
                     />
                   </div>
                 ) : null}
-                <label className="text-brand-white/60 mt-2 flex cursor-pointer items-start gap-2 text-xs">
-                  <input
-                    type="checkbox"
-                    checked={consent}
-                    onChange={(e) => setConsent(e.target.checked)}
-                    className="accent-brand-accent-light mt-0.5 h-3.5 w-3.5"
-                    required
-                    aria-describedby="footer-newsletter-consent-copy"
-                  />
-                  <span>I want newsletter and update emails.</span>
-                </label>
-                <p id="footer-newsletter-consent-copy" className="text-brand-white/70 mt-1 text-xs">
-                  {signupCopy.consentText}
-                </p>
+                {!subscribed && (
+                  <>
+                    <label className="text-brand-white/80 mt-2 flex cursor-pointer items-start gap-2 text-xs">
+                      <input
+                        type="checkbox"
+                        form="footer-newsletter"
+                        checked={consent}
+                        onChange={(e) => setConsent(e.target.checked)}
+                        className="accent-brand-accent-light mt-0.5 h-3.5 w-3.5"
+                        required
+                        aria-describedby="footer-newsletter-consent-copy"
+                      />
+                      <span>
+                        I'd like to receive the newsletter and occasional updates about new
+                        articles, coaching and offers. I can unsubscribe at any time.
+                      </span>
+                    </label>
+                    <p
+                      id="footer-newsletter-consent-copy"
+                      className="text-brand-white/70 mt-1 text-xs"
+                    >
+                      {signupCopy.consentText}
+                    </p>
+                  </>
+                )}
                 {error ? <p className="mt-1 text-xs text-red-300">{error}</p> : null}
               </div>
             ) : null}
@@ -250,6 +270,11 @@ function MarketingFooter({ showNewsletter = true }: { showNewsletter?: boolean }
               <li>
                 <Link href="/blog" className="hover:text-brand-accent-light transition-colors">
                   Blog
+                </Link>
+              </li>
+              <li>
+                <Link href="/subscribe" className="hover:text-brand-accent-light transition-colors">
+                  Newsletter
                 </Link>
               </li>
               <li>

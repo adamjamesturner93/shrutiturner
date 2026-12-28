@@ -4,7 +4,7 @@ import { LoginPage } from "@/views/login";
 import { LoginPageLoading } from "@/components/public-loading";
 
 export const metadata: Metadata = {
-  title: { absolute: "Private Studio Login | Shruti Turner" },
+  title: { absolute: "My Studio Login | Shruti Turner" },
   description: "Sign in to your private Shruti Turner coaching studio.",
   alternates: { canonical: "https://shrutiturner.co.uk/login" },
   robots: { index: false, follow: true },

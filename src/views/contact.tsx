@@ -21,10 +21,10 @@ import { usePlatformSettings } from "@/context/platform-settings-context";
 
 const TOPIC_OPTIONS = [
   { value: "workshops-retreats-classes", label: "Workshops, retreats or classes" },
-  { value: "accessibility", label: "Accessibility" },
-  { value: "collaboration-speaking-content", label: "Collaboration, speaking or content" },
+  { value: "accessibility", label: "Accessibility or participation" },
+  { value: "collaboration-speaking-content", label: "Collaborations, speaking or guest teaching" },
   { value: "existing-client-support", label: "Existing client support" },
-  { value: "general", label: "General question or something else" },
+  { value: "general", label: "Something else" },
 ] as const;
 
 const CONTACT_CONSENT_TEXT =
@@ -40,7 +40,7 @@ function splitName(name: string) {
 }
 
 export function ContactPage({ retreat }: { retreat?: string }) {
-  const { contactEmail } = usePlatformSettings();
+  const contactEmail = usePlatformSettings().contactEmail || "shruti@shrutiturner.co.uk";
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -55,7 +55,7 @@ export function ContactPage({ retreat }: { retreat?: string }) {
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!turnstileToken || !formData.contactConsent || !formData.topic) return;
+    if (submitting || !turnstileToken || !formData.contactConsent || !formData.topic) return;
 
     setSubmitting(true);
     setError("");
@@ -99,15 +99,19 @@ export function ContactPage({ retreat }: { retreat?: string }) {
           <p className="text-brand-accent-light text-xs tracking-[0.3em] uppercase">Contact</p>
           <h1 className="mt-5 text-4xl leading-tight md:text-6xl">Get in touch.</h1>
           <p className="text-brand-white/80 mx-auto mt-6 max-w-2xl text-lg leading-relaxed md:text-xl">
-            Use this form for questions about workshops, retreats, accessibility, collaborations or
-            anything else. If you’re interested in personal coaching, start with the dedicated{" "}
+            Have a question about a retreat, workshop or class? Interested in working together on
+            something? Or is there something else you'd like to ask me?
+          </p>
+          <p className="mt-4 text-lg">I'd love to hear from you.</p>
+          <p className="mt-4">I usually reply within two working days.</p>
+          <p className="text-brand-white/80 mt-6">
+            Interested in personal coaching? Tell me a little about what you're working towards.{" "}
             <Link
               href="/coaching/enquire"
               className="text-brand-accent-light underline underline-offset-4"
             >
-              coaching enquiry
+              Coaching enquiry
             </Link>
-            .
           </p>
         </div>
       </section>
@@ -122,30 +126,18 @@ export function ContactPage({ retreat }: { retreat?: string }) {
                 aria-live="polite"
               >
                 <CheckCircle2 className="text-brand-accent mx-auto h-12 w-12" />
-                <h2 className="mt-6 text-3xl md:text-4xl">Thanks — your message has been sent.</h2>
-                <p className="text-muted-foreground mx-auto mt-4 max-w-xl leading-relaxed">
-                  I usually reply within two working days. Please check your spam folder if you have
-                  not heard back.
-                </p>
+                <h2 className="mt-6 text-3xl md:text-4xl">
+                  Thank you for getting in touch. I'll get back to you within two working days.
+                </h2>
                 <Button asChild variant="outline" className="mt-7">
                   <Link href="/">Return home</Link>
                 </Button>
               </div>
             ) : (
               <div className="marketing-panel rounded-[2rem] p-6 shadow-[0_24px_60px_rgba(46,31,51,0.08)] md:p-9">
-                <div>
-                  <p className="text-brand-accent text-xs tracking-[0.24em] uppercase">Message</p>
-                  <h2 className="mt-4 text-3xl md:text-4xl">
-                    What are you getting in touch about?
-                  </h2>
-                  <p className="text-muted-foreground mt-4 leading-relaxed">
-                    I usually reply within two working days.
-                  </p>
-                </div>
-
-                <form onSubmit={handleSubmit} className="mt-8 space-y-6">
+                <form onSubmit={handleSubmit} className="space-y-6">
                   <div className="space-y-2">
-                    <Label htmlFor="contact-name">Name *</Label>
+                    <Label htmlFor="contact-name">Your name</Label>
                     <Input
                       id="contact-name"
                       value={formData.name}
@@ -156,7 +148,7 @@ export function ContactPage({ retreat }: { retreat?: string }) {
                   </div>
 
                   <div className="space-y-2">
-                    <Label htmlFor="contact-email">Email *</Label>
+                    <Label htmlFor="contact-email">Email address</Label>
                     <Input
                       id="contact-email"
                       type="email"
@@ -168,12 +160,16 @@ export function ContactPage({ retreat }: { retreat?: string }) {
                   </div>
 
                   <div className="space-y-2">
-                    <Label htmlFor="contact-topic">What are you getting in touch about? *</Label>
+                    <Label htmlFor="contact-topic">What's on your mind?</Label>
                     <Select
+                      required
                       value={formData.topic}
                       onValueChange={(topic) => setFormData({ ...formData, topic })}
                     >
-                      <SelectTrigger id="contact-topic" className="w-full">
+                      <SelectTrigger
+                        id="contact-topic"
+                        className="min-h-10 w-full text-left whitespace-normal data-[size=default]:h-auto *:data-[slot=select-value]:line-clamp-none"
+                      >
                         <SelectValue placeholder="Choose a topic" />
                       </SelectTrigger>
                       <SelectContent>
@@ -188,7 +184,7 @@ export function ContactPage({ retreat }: { retreat?: string }) {
 
                   <div className="space-y-2">
                     {retreat && <p className="text-muted-foreground wrap-anywhere">{retreat}</p>}
-                    <Label htmlFor="contact-message">Message *</Label>
+                    <Label htmlFor="contact-message">Your message</Label>
                     <Textarea
                       id="contact-message"
                       rows={7}
@@ -223,12 +219,15 @@ export function ContactPage({ retreat }: { retreat?: string }) {
                       !formData.topic || !formData.contactConsent || !turnstileToken || submitting
                     }
                   >
-                    {submitting ? "Sending..." : "Send message"}
+                    {submitting ? "Sending..." : "Send my message"}
                     <ArrowRight className="h-4 w-4" />
                   </Button>
 
                   {error ? (
-                    <p className="rounded-[1.2rem] border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+                    <p
+                      role="alert"
+                      className="rounded-[1.2rem] border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+                    >
                       {error}
                     </p>
                   ) : null}
@@ -240,10 +239,10 @@ export function ContactPage({ retreat }: { retreat?: string }) {
               <div className="mt-8 flex flex-col items-center justify-center gap-3 text-center sm:flex-row">
                 <Mail className="text-brand-accent h-5 w-5" />
                 <p className="text-muted-foreground text-sm">
-                  Prefer email?{" "}
+                  Prefer to email me directly?{" "}
                   <a
                     href={`mailto:${contactEmail}`}
-                    className="text-primary font-medium underline underline-offset-4"
+                    className="text-primary font-medium wrap-anywhere underline underline-offset-4"
                   >
                     {contactEmail}
                   </a>

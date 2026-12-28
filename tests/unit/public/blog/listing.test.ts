@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { blogPosts } from "@/data/blog-data";
 import {
+  getStartingArticles,
   filterAndSortPosts,
   paginatePosts,
   resolveBlogPillar,
@@ -9,6 +10,11 @@ import {
 } from "@/lib/blog/listing";
 
 describe("blog listing helpers", () => {
+  it("keeps editorial order and skips missing and duplicate articles", () => {
+    const first = { ...blogPosts[0]!, id: "do-your-reps-need-to-look-identical" };
+    const last = { ...first, id: "the-science-of-thanking-yourself" };
+    expect(getStartingArticles([last, first, first])).toEqual([first, last]);
+  });
   const allTags = Array.from(new Set(blogPosts.flatMap((post) => post.tags))).sort();
 
   it("resolves a valid tag case-insensitively", () => {

@@ -36,6 +36,21 @@ describe("/blog/[slug] page", () => {
     expect(getBlogPostStaticParamsMock).toHaveBeenCalledTimes(1);
   });
 
+  it("leaves branding to the public title template and preserves the canonical URL", async () => {
+    getBlogPostBySlugMock.mockResolvedValue({
+      id: "known-post",
+      title: "Known post",
+      seoTitle: "Article title | Shruti Turner",
+      authors: [],
+      tags: [],
+    });
+    const metadata = await page.generateMetadata({
+      params: Promise.resolve({ slug: "known-post" }),
+    });
+    expect(metadata.title).toBe("Article title");
+    expect(metadata.alternates?.canonical).toBe("https://shrutiturner.co.uk/blog/known-post");
+  });
+
   it("calls notFound for unknown slugs", async () => {
     getBlogPostBySlugMock.mockResolvedValue(null);
 

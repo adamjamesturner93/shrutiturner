@@ -105,3 +105,13 @@ export function paginatePosts(posts: BlogPostContent[], page: number, pageSize: 
     items: posts.slice(start, start + pageSize),
   };
 }
+
+const startingArticles = [
+  "do-your-reps-need-to-look-identical",
+  "cardio-vs-strength-training-which-is-better-for-your-health",
+  "training-when-youre-tired-stressed-or-in-pain-what-actually-works",
+  "the-science-of-thanking-yourself",
+];
+export function getStartingArticles(posts: BlogPostContent[]) {
+  return startingArticles.flatMap((id) => posts.find((post) => post.id === id) ?? []);
+}

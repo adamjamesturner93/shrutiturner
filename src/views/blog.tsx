@@ -10,7 +10,7 @@ import { ChevronDown, Search } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { Badge } from "../components/ui/badge";
 import { Input } from "../components/ui/input";
-import { newsletterInvitation } from "@/lib/newsletter/lead-magnet";
+
 import { NewsletterInline } from "../components/newsletter";
 import { MarketingSection, SectionHeading } from "@/components/marketing/sections";
 import {
@@ -26,6 +26,7 @@ import { cn } from "@/components/ui/utils";
 import { getAuthorLabel, getPostAuthors } from "@/lib/blog/view-model";
 import {
   filterAndSortPosts,
+  getStartingArticles,
   paginatePosts,
   resolveBlogPillar,
   resolveSelectedPillar,
@@ -35,12 +36,11 @@ import {
 
 interface BlogPageProps {
   posts?: BlogPostContent[];
-  giftTitle?: string;
 }
 
 const BLOG_PAGE_SIZE = 6;
 
-export function BlogPage({ posts, giftTitle }: BlogPageProps) {
+export function BlogPage({ posts }: BlogPageProps) {
   const blogData = useMemo(() => posts ?? [], [posts]);
   const [sortBy, setSortBy] = useState<string>("newest");
   const [searchInput, setSearchInput] = useState("");
@@ -108,6 +108,14 @@ export function BlogPage({ posts, giftTitle }: BlogPageProps) {
     );
   }, [selectedTag, selectedPillar, sortBy, blogData, debouncedSearch]);
 
+  const startingPosts =
+    selectedPillar === "all" &&
+    selectedTag === "all" &&
+    !debouncedSearch &&
+    sortBy === "newest" &&
+    currentPage === 1
+      ? getStartingArticles(blogData)
+      : [];
   const featuredPost = filteredAndSortedPosts[0] || null;
   const recentPosts = useMemo(() => filteredAndSortedPosts.slice(1), [filteredAndSortedPosts]);
   const paginatedPosts = useMemo(
@@ -145,7 +153,7 @@ export function BlogPage({ posts, giftTitle }: BlogPageProps) {
           </Link>
         </h3>
 
-        <p className="text-muted-foreground text-sm leading-relaxed">{post.excerpt}</p>
+        <p className="text-muted-foreground line-clamp-3 text-sm leading-relaxed">{post.excerpt}</p>
 
         <div className="flex items-center gap-3">
           <div className="flex -space-x-2">
@@ -187,11 +195,11 @@ export function BlogPage({ posts, giftTitle }: BlogPageProps) {
           <span>{post.readTime}</span>
         </div>
 
-        <Link href={`/blog/${post.id}`}>
-          <Button variant="ghost" className="w-full justify-between">
-            Read Article
-          </Button>
-        </Link>
+        <Button asChild variant="ghost" className="w-full justify-between">
+          <Link href={`/blog/${post.id}`}>
+            Read Article<span className="sr-only"> {post.title}</span>
+          </Link>
+        </Button>
       </div>
     </article>
   );
@@ -206,47 +214,20 @@ export function BlogPage({ posts, giftTitle }: BlogPageProps) {
                 Blog & Resources
               </p>
               <h1 className="mt-3 text-[2.25rem] leading-[1.08] tracking-[-0.03em] sm:text-4xl md:text-[2.75rem]">
-                Evidence based health and movement posts.
+                There's a lot of advice out there. How much of it is actually useful?
               </h1>
-              <p className="text-brand-white/80 mt-4 max-w-2xl text-base leading-relaxed md:text-lg">
-                Making science accessible without jargon or fluff — just clear explanations to help
-                you understand your body.
-              </p>
             </div>
-
-            <div className="marketing-panel rounded-[1.75rem] p-4 md:p-5">
-              <p className="text-brand-accent text-xs tracking-[0.2em] uppercase">
-                What you&apos;ll find here
+            <div className="text-brand-white/80 space-y-4 text-base leading-relaxed md:text-lg">
+              <p>
+                I spend rather a lot of time reading research, questioning things we're told about
+                our bodies and wondering what it all means when we actually try to put it into
+                practice.
               </p>
-              <div className="mt-4 grid gap-3">
-                {[
-                  {
-                    title: "Understand your body.",
-                    description: "Accessible explanations of pain, recovery and movement.",
-                  },
-                  {
-                    title: "Train with more confidence.",
-                    description: "Practical guidance for strength and fitness.",
-                  },
-                  {
-                    title: "Make informed decisions.",
-                    description: "Research translated into real-world choices.",
-                  },
-                ].map((item) => (
-                  <div
-                    key={item.title}
-                    className="border-brand-dark/10 bg-background text-muted-foreground rounded-[1.2rem] border px-4 py-2.5 text-sm leading-relaxed"
-                  >
-                    <p className="text-foreground text-base">{item.title}</p>
-                    <p className="mt-0.5">{item.description}</p>
-                  </div>
-                ))}
-              </div>
+              <p>This is where I share some of what I find.</p>
             </div>
           </div>
         </div>
       </section>
-
       <section className="section-wash py-12 md:py-16">
         <div className="container mx-auto max-w-6xl px-4">
           <div className="marketing-panel mb-10 rounded-[1.75rem] p-5 md:p-6">
@@ -285,7 +266,7 @@ export function BlogPage({ posts, giftTitle }: BlogPageProps) {
                     ))}
                   </div>
                   <CollapsibleTrigger asChild>
-                    <Button variant="ghost" size="sm" aria-label="Show more article filters">
+                    <Button variant="ghost" size="sm">
                       More filters
                       <ChevronDown
                         className={cn(
@@ -364,7 +345,9 @@ export function BlogPage({ posts, giftTitle }: BlogPageProps) {
                         {featuredPost.title}
                       </Link>
                     </h2>
-                    <p className="text-muted-foreground leading-relaxed">{featuredPost.excerpt}</p>
+                    <p className="text-muted-foreground line-clamp-4 leading-relaxed">
+                      {featuredPost.excerpt}
+                    </p>
                   </div>
                   <div className="text-muted-foreground flex flex-wrap items-center gap-2 text-sm">
                     <span>{getAuthorLabel(featuredPost)}</span>
@@ -373,9 +356,9 @@ export function BlogPage({ posts, giftTitle }: BlogPageProps) {
                     <span aria-hidden="true">·</span>
                     <span>{featuredPost.readTime}</span>
                   </div>
-                  <Link href={`/blog/${featuredPost.id}`} className="w-fit">
-                    <Button>Read featured article</Button>
-                  </Link>
+                  <Button asChild className="w-fit">
+                    <Link href={`/blog/${featuredPost.id}`}>Read featured article</Link>
+                  </Button>
                 </div>
               </div>
             </article>
@@ -389,6 +372,29 @@ export function BlogPage({ posts, giftTitle }: BlogPageProps) {
             </div>
           ) : null}
 
+          {startingPosts.length > 0 && (
+            <section aria-labelledby="starting-articles" className="mb-10">
+              <h2 id="starting-articles" className="text-3xl">
+                Somewhere to start.
+              </h2>
+              <p className="text-muted-foreground mt-3">
+                If you're new here, these are a few of the questions I've particularly enjoyed
+                exploring.
+              </p>
+              <ul className="mt-5 grid gap-3 md:grid-cols-2">
+                {startingPosts.map((post) => (
+                  <li key={post.id}>
+                    <Link
+                      className="marketing-panel block h-full rounded-xl p-4 font-medium hover:underline"
+                      href={`/blog/${post.id}`}
+                    >
+                      {post.title}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           {paginatedPosts.items.length > 0 ? (
             <>
               <div className="mb-5 flex items-end justify-between gap-4">
@@ -437,12 +443,12 @@ export function BlogPage({ posts, giftTitle }: BlogPageProps) {
         <div className="marketing-panel rounded-[2rem] p-8 text-center md:p-10">
           <SectionHeading
             eyebrow="Newsletter"
-            title="Join the newsletter."
-            description={newsletterInvitation(giftTitle)}
+            title="Fancy a little more of this?"
+            description="Join me for personal reflections, accessible science and practical ideas for looking after your body, delivered straight to your inbox."
             align="center"
           />
           <div className="mt-8">
-            <NewsletterInline />
+            <NewsletterInline buttonLabel="Join my newsletter" />
           </div>
         </div>
       </MarketingSection>

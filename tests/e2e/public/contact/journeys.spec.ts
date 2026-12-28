@@ -21,27 +21,27 @@ test("contact page submits the enquiry form and shows the success state", async 
 
   await expect(mainContent.getByRole("heading", { name: "Get in touch." })).toBeVisible();
   await expect(
-    mainContent.getByText(
-      /questions about workshops, retreats, accessibility, collaborations or anything else/i
-    )
+    mainContent.getByText(/Have a question about a retreat, workshop or class/i)
   ).toBeVisible();
   await expect(mainContent.getByTestId("turnstile-bypass")).toBeVisible();
 
-  await mainContent.getByLabel("Name *").fill("Taylor Jordan");
-  await mainContent.getByLabel("Email *").fill("taylor@example.com");
+  await mainContent.getByLabel("Your name").fill("Taylor Jordan");
+  await mainContent.getByLabel("Email address").fill("taylor@example.com");
   await mainContent.locator("#contact-topic").click();
   await page.getByRole("option", { name: "Workshops, retreats or classes" }).click();
   await mainContent
-    .getByLabel("Message *")
+    .getByLabel("Your message")
     .fill("I want to ask whether the retreat pace would suit a fluctuating condition.");
   await mainContent
     .getByLabel(/I consent to Shruti Turner using the information in this form/i)
     .check();
 
-  await mainContent.getByRole("button", { name: "Send message" }).click();
+  await mainContent.getByRole("button", { name: "Send my message" }).click();
 
   await expect(
-    page.getByRole("heading", { name: "Thanks — your message has been sent." })
+    page.getByRole("heading", {
+      name: "Thank you for getting in touch. I'll get back to you within two working days.",
+    })
   ).toBeVisible();
   expect(requestBody).toMatchObject({
     firstName: "Taylor",

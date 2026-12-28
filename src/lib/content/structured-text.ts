@@ -161,6 +161,10 @@ export function parseBlogPostBody(
       continue;
     }
 
+    if (line === "-" || line === "*") {
+      flushList();
+      continue;
+    }
     const unordered = line.match(/^[-*]\s+(.+)$/);
     const ordered = line.match(/^\d+[.)]\s+(.+)$/);
     if (unordered || ordered) {
@@ -188,6 +192,11 @@ export function parseBlogArticle(value: string, title: string) {
   if (boundary < 0) return { body: parseBlogPostBody(value, title), references: [] };
   return {
     body: parseBlogPostBody(value.slice(0, boundary), title),
-    references: parseBlogPostBody(value.slice(boundary), title, true),
+    references: parseBlogPostBody(value.slice(boundary), title, true).flatMap(
+      (block): StructuredTextBlock[] =>
+        block.type === "paragraph"
+          ? block.text.split("\n").map((text) => ({ type: "paragraph", text }))
+          : [block]
+    ),
   };
 }

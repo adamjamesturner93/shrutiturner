@@ -5,7 +5,6 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { AlertTriangle, ArrowLeft, Check, Mail, ShieldCheck } from "lucide-react";
 import { Layout } from "@/components/layout";
-import { SectionHeading } from "@/components/marketing/sections";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -178,10 +177,10 @@ export function UnsubscribePage() {
                   <p className="text-brand-accent-light text-xs tracking-[0.3em] uppercase">
                     Email Preferences
                   </p>
-                  <h1 className="mt-5 text-4xl leading-tight md:text-5xl">Unsubscribe</h1>
+                  <h1 className="mt-5 text-4xl leading-tight md:text-5xl">Manage your emails.</h1>
                   <p className="text-brand-white/78 mt-5 max-w-md text-lg leading-relaxed">
-                    Stop receiving marketing emails. For security, we&apos;ll send a confirmation
-                    link to the email address you enter.
+                    Enter your email address and I'll send you a secure link to unsubscribe from
+                    marketing emails.
                   </p>
 
                   <div className="border-brand-white/10 bg-brand-white/8 mt-8 rounded-[1.5rem] border p-6">
@@ -190,20 +189,14 @@ export function UnsubscribePage() {
                       <h2 className="text-lg">What stays on</h2>
                     </div>
                     <p className="text-brand-white/74 mt-3 text-sm leading-relaxed">
-                      Transactional emails about bookings, payments, account access, or important
-                      service updates will still be sent when needed.
+                      You'll still receive essential emails relating to your bookings, payments and
+                      account.
                     </p>
                   </div>
                 </div>
               </div>
 
               <div className="marketing-panel rounded-[2rem] px-6 py-7 md:px-8 md:py-8">
-                <SectionHeading
-                  eyebrow="Secure Request"
-                  title="Update your marketing email preference"
-                  description="Use the secure link from your email, or enter the address you want removed and we'll send a confirmation link."
-                />
-
                 <form onSubmit={handleContinue} className="mt-8 space-y-5">
                   <label className="space-y-2 text-sm">
                     <span>Email address</span>
@@ -217,11 +210,6 @@ export function UnsubscribePage() {
                     />
                   </label>
 
-                  <div className="bg-secondary/20 text-muted-foreground rounded-[1.3rem] border p-4 text-left text-sm">
-                    This only affects marketing emails, including newsletters, launch updates and
-                    occasional offers.
-                  </div>
-
                   <Button type="submit" className="w-full" disabled={status === "processing"}>
                     {status === "processing" ? "Processing..." : "Continue"}
                   </Button>
@@ -234,8 +222,7 @@ export function UnsubscribePage() {
                 </form>
 
                 <p className="text-muted-foreground mt-6 text-sm leading-relaxed">
-                  Use the secure link from your email, or enter the address you want removed and
-                  we&apos;ll send a confirmation link. If you&apos;re having trouble, contact{" "}
+                  If you&apos;re having trouble, contact{" "}
                   <a
                     href="mailto:shruti@shrutiturner.co.uk"
                     className="text-primary font-medium underline decoration-2 underline-offset-3"

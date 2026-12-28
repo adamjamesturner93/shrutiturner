@@ -34,6 +34,7 @@ export function Header() {
     { path: "/coaching", label: "Coaching" },
     { path: "/retreats", label: "Retreats & Workshops" },
     { path: "/blog", label: "Blog" },
+    { path: "/contact", label: "Contact" },
   ];
 
   return (
@@ -46,7 +47,10 @@ export function Header() {
         </Link>
 
         {/* Desktop Navigation */}
-        <nav className="hidden items-center space-x-6 lg:flex" aria-label="Main navigation">
+        <nav
+          className="hidden items-center space-x-4 lg:flex xl:space-x-6"
+          aria-label="Main navigation"
+        >
           {navLinks.map((link) =>
             link.path === "/retreats" ? (
               <RetreatNavigation key={link.path} />
@@ -76,7 +80,9 @@ export function Header() {
           ) : (
             <>
               <Button asChild>
-                <Link href="/coaching/enquire">Enquire</Link>
+                <Link href="/coaching/enquire">
+                  Enquire<span className="hidden xl:inline"> about coaching</span>
+                </Link>
               </Button>
               <Link
                 href="/login"
@@ -136,7 +142,7 @@ export function Header() {
                 <>
                   <Button asChild className="w-full">
                     <Link href="/coaching/enquire" onClick={() => setMobileMenuPath(null)}>
-                      Enquire
+                      Enquire about coaching
                     </Link>
                   </Button>
                   <Link

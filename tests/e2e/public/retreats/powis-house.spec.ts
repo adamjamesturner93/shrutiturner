@@ -66,7 +66,7 @@ test("convertible private rooms retain the chosen beds through checkout @a11y", 
   await expect(bookingLink).toHaveAttribute("href", /guests=2&beds=twin/);
   await bookingLink.click();
   await expect(page).toHaveURL(/\/checkout\?/);
-  await expect(page.getByRole("heading", { name: "Complete Your Retreat Booking" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your retreat booking" })).toBeVisible();
   const summary = page.getByRole("complementary");
   await expect(page.getByRole("radio", { name: "Two single beds" })).toBeChecked();
   await expect(summary).toContainText("Two single beds");

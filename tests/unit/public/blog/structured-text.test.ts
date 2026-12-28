@@ -59,7 +59,8 @@ it.each(["## The science behind this article", "### References:", "## Sources"])
     expect(body).toEqual([{ type: "paragraph", text: "Conclusion" }]);
     expect(references).toMatchObject([
       { type: "heading" },
-      { text: "One (2020)\nTwo (2021)" },
+      { text: "One (2020)" },
+      { text: "Two (2021)" },
       { text: "Photo credit" },
     ]);
   }

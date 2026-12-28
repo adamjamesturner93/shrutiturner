@@ -90,10 +90,12 @@ function getDefaultGuestCount(roomOption: RetreatRoomOptionContent | null | unde
   return getRoomRatePlans(roomOption)[0]?.guestCount || 1;
 }
 
-function getGuestCountLabel(guestCount: number) {
-  if (guestCount === 1) return "Just me";
-  if (guestCount === 2) return "Two people";
-  return `${guestCount} people`;
+const bookingNextSteps =
+  "Once you've booked, you'll receive a confirmation email with your next steps. Each guest will complete their own health and participation information securely before the event.";
+function getGuestCountLabel(guestCount: number, mode: "self" | "gift") {
+  if (mode === "self")
+    return guestCount === 1 ? "Just me" : guestCount === 2 ? "Two people" : guestCount + " people";
+  return `${guestCount} ${guestCount === 1 ? "guest" : "guests"}`;
 }
 
 function getEarlyBirdSavingPence(ratePlan: ReturnType<typeof getRoomRatePlans>[number]) {
@@ -346,6 +348,10 @@ export function RetreatCheckoutPage({
   const requiresAccommodation = selectedEventKind === "residential_retreat";
   const requiresPracticalRegistration =
     requiresAccommodation || selectedEventKind === "day_retreat";
+  const showRoomChoices =
+    !selectedRoom ||
+    (selectedDate?.roomOptions.length || 0) > 1 ||
+    (requiresAccommodation && selectedRoomRatePlans.length > 1);
   const isSimpleCheckout = !requiresAccommodation;
   const experienceLabel = selectedEventKind.includes("workshop") ? "workshop" : "retreat";
   const optionLabel = requiresAccommodation ? "room" : "ticket";
@@ -598,11 +604,17 @@ export function RetreatCheckoutPage({
             <div>
               <h1 className="text-2xl leading-tight md:text-3xl">
                 {purchaseMode === "gift"
-                  ? `Gift This ${isOnlineExperience ? "Workshop" : "Retreat"}`
-                  : `Complete Your ${isOnlineExperience ? "Workshop" : "Retreat"} Booking`}
+                  ? "Give someone a little time for themselves."
+                  : selectedEventKind.includes("workshop")
+                    ? "Your workshop booking"
+                    : selectedDate?.paymentCopy && selectedDate.venueName
+                      ? `Your weekend at ${selectedDate.venueName}`
+                      : "Your retreat booking"}
               </h1>
               <p className="text-brand-white/80 mt-2 max-w-2xl text-base">
-                {retreat.title} · {retreat.location}
+                {purchaseMode === "gift"
+                  ? "Choose how you'd like to send your gift. Your recipient can complete their own registration details when they redeem it."
+                  : "Here's what you're booking."}
               </p>
             </div>
           </div>
@@ -663,7 +675,9 @@ export function RetreatCheckoutPage({
                   </div>
                   <div className="flex items-start justify-between gap-3">
                     <span className="text-muted-foreground">Guests</span>
-                    <span>{selectedRoom ? getGuestCountLabel(selectedGuestCount) : "TBC"}</span>
+                    <span>
+                      {selectedRoom ? getGuestCountLabel(selectedGuestCount, purchaseMode) : "TBC"}
+                    </span>
                   </div>
                   {requiresAccommodation && selectedRoom ? (
                     <div className="flex items-start justify-between gap-3">
@@ -716,7 +730,8 @@ export function RetreatCheckoutPage({
                             </span>
                           </div>
                           <p className="text-muted-foreground mt-3 text-sm leading-relaxed">
-                            Gift purchases reserve this exact {optionLabel} and date in full.
+                            Gift bookings are paid in full and reserve the selected room and dates
+                            for your recipient.
                           </p>
                           {selectedDate?.paymentCopy && (
                             <>
@@ -782,8 +797,8 @@ export function RetreatCheckoutPage({
                               </div>
                               <p className="text-muted-foreground mt-3 text-sm leading-relaxed">
                                 Pay the balance
-                                {balanceDueLabel ? ` by ${balanceDueLabel}` : " later"} from your
-                                dashboard or the secure link sent by email.
+                                {balanceDueLabel ? ` by ${balanceDueLabel}` : " later"} from your My
+                                Studio account or the secure link sent by email.
                               </p>
                             </>
                           )}
@@ -798,7 +813,7 @@ export function RetreatCheckoutPage({
                           {purchaseMode === "gift"
                             ? "The recipient completes their own registration details securely when they redeem the gift."
                             : paymentCopy
-                              ? "Once you've booked, I'll send you a confirmation email with everything you need to know, including how to complete your guest details."
+                              ? bookingNextSteps
                               : requiresPracticalRegistration
                                 ? "Each attendee completes their own health, access and emergency details securely in My Studio after payment."
                                 : "Your booking and access details stay together in your account."}
@@ -853,7 +868,7 @@ export function RetreatCheckoutPage({
             ) : null}
             {!user && !isOnlineExperience ? (
               <div className="border-brand-accent/20 bg-brand-accent/5 rounded-[1.25rem] border p-4 text-sm">
-                <p className="font-medium">Already have a Private Studio account?</p>
+                <p className="font-medium">Already have a My Studio account?</p>
                 <p className="text-muted-foreground mt-1">
                   Sign in before entering your details so this {experienceLabel} is linked to your
                   account immediately.
@@ -926,14 +941,12 @@ export function RetreatCheckoutPage({
                   </p>
                   <p className="text-muted-foreground">
                     {isOnlineExperience
-                      ? selectedDate.isRecorded
-                        ? "Live online + replay"
-                        : "Live online"
-                      : selectedDate.location || retreat.location}{" "}
-                    ·{" "}
-                    {requiresAccommodation
-                      ? selectedRoomSummary(selectedRoom, selectedGuestCount, bedPreference).label
-                      : selectedRoom.label}
+                      ? selectedDate.isRecorded === false
+                        ? "Live online · This workshop won't be recorded."
+                        : selectedDate.isRecorded
+                          ? "Live online · This workshop may be recorded."
+                          : "Live online"
+                      : selectedDate.location || retreat.location}
                   </p>
                   <p className="text-2xl font-semibold">
                     {formatMoney(dueTodayPence, retreat.currency)}
@@ -988,8 +1001,8 @@ export function RetreatCheckoutPage({
                   ) : null}
                   {isOnlineExperience && purchaseMode === "self" ? (
                     <p className="text-muted-foreground border-t pt-3 text-sm">
-                      After payment, sign in or create your account and complete your date of birth,
-                      health profile and current workshop agreements before joining.
+                      After payment, sign in or create your My Studio account and complete your date
+                      of birth, health profile and current workshop agreements before joining.
                     </p>
                   ) : null}
                 </section>
@@ -1045,9 +1058,7 @@ export function RetreatCheckoutPage({
                   </div>
                 </div>
               ) : null}
-              {!selectedRoom ||
-              (selectedDate?.roomOptions.length || 0) > 1 ||
-              selectedRoomRatePlans.length > 1 ? (
+              {showRoomChoices ? (
                 <div className="marketing-panel rounded-[1.5rem] p-4 sm:p-5">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <h2 className="text-2xl">
@@ -1102,7 +1113,7 @@ export function RetreatCheckoutPage({
                             }
                           </h3>
                           <p>
-                            {getGuestCountLabel(selectedGuestCount)} ·{" "}
+                            {getGuestCountLabel(selectedGuestCount, purchaseMode)} ·{" "}
                             {
                               selectedRoomSummary(selectedRoom, selectedGuestCount, bedPreference)
                                 .bedLabel
@@ -1241,62 +1252,65 @@ export function RetreatCheckoutPage({
                       )}
                     </div>
                   ) : null}
-                  {!requiresAccommodation && selectedRoom && selectedRoomRatePlans.length > 1 ? (
-                    isOnlineExperience ? (
-                      <RetreatTicketChoices
-                        rates={selectedRoomRatePlans}
-                        currency={retreat.currency}
-                        selected={selectedGuestCount}
-                        places={Math.min(
-                          selectedRoom.availableSpots,
-                          selectedDate?.availableSpaces ?? 0
-                        )}
-                        onSelect={setSelectedGuestCount}
-                      />
-                    ) : (
-                      <div className="mt-6">
-                        <p className="text-muted-foreground text-sm">
-                          How many people will use this {optionLabel}?
-                        </p>
-                        <div className="mt-3 grid gap-3 md:grid-cols-2">
-                          {selectedRoomRatePlans.map((ratePlan) => (
-                            <button
-                              key={ratePlan.guestCount}
-                              type="button"
-                              aria-pressed={selectedGuestCount === ratePlan.guestCount}
-                              onClick={() => setSelectedGuestCount(ratePlan.guestCount)}
-                              className={`rounded-[1rem] border p-4 text-left transition-colors ${
-                                selectedGuestCount === ratePlan.guestCount
-                                  ? "border-brand-accent bg-brand-accent/5"
-                                  : "hover:bg-secondary/20"
-                              }`}
-                            >
-                              <p className="text-base">{getGuestCountLabel(ratePlan.guestCount)}</p>
-                              <p className="text-muted-foreground mt-1 text-sm">
-                                {formatMoney(
-                                  getEffectiveRetreatRatePricePence(ratePlan),
-                                  retreat.currency
-                                )}{" "}
-                                total
+                </div>
+              ) : null}
+              {!requiresAccommodation && selectedRoom && selectedRoomRatePlans.length > 1 ? (
+                <div className="marketing-panel rounded-[1.5rem] p-4 sm:p-5">
+                  {isOnlineExperience ? (
+                    <RetreatTicketChoices
+                      rates={selectedRoomRatePlans}
+                      currency={retreat.currency}
+                      selected={selectedGuestCount}
+                      places={Math.min(
+                        selectedRoom.availableSpots,
+                        selectedDate?.availableSpaces ?? 0
+                      )}
+                      onSelect={setSelectedGuestCount}
+                    />
+                  ) : (
+                    <div className="mt-6">
+                      <p className="text-muted-foreground text-sm">
+                        How many people will use this {optionLabel}?
+                      </p>
+                      <div className="mt-3 grid gap-3 md:grid-cols-2">
+                        {selectedRoomRatePlans.map((ratePlan) => (
+                          <button
+                            key={ratePlan.guestCount}
+                            type="button"
+                            aria-pressed={selectedGuestCount === ratePlan.guestCount}
+                            onClick={() => setSelectedGuestCount(ratePlan.guestCount)}
+                            className={`rounded-[1rem] border p-4 text-left transition-colors ${
+                              selectedGuestCount === ratePlan.guestCount
+                                ? "border-brand-accent bg-brand-accent/5"
+                                : "hover:bg-secondary/20"
+                            }`}
+                          >
+                            <p className="text-base">
+                              {getGuestCountLabel(ratePlan.guestCount, purchaseMode)}
+                            </p>
+                            <p className="text-muted-foreground mt-1 text-sm">
+                              {formatMoney(
+                                getEffectiveRetreatRatePricePence(ratePlan),
+                                retreat.currency
+                              )}{" "}
+                              total
+                            </p>
+                            {isRetreatEarlyBirdActive({
+                              earlyBirdPricePence: ratePlan.earlyBirdPricePence,
+                              earlyBirdEndsAt: ratePlan.earlyBirdEndsAt,
+                              totalPricePence: ratePlan.totalPricePence,
+                            }) ? (
+                              <p className="text-muted-foreground mt-1 text-xs">
+                                Early bird saves{" "}
+                                {formatMoney(getEarlyBirdSavingPence(ratePlan), retreat.currency)}.
+                                Standard {formatMoney(ratePlan.totalPricePence, retreat.currency)}.
                               </p>
-                              {isRetreatEarlyBirdActive({
-                                earlyBirdPricePence: ratePlan.earlyBirdPricePence,
-                                earlyBirdEndsAt: ratePlan.earlyBirdEndsAt,
-                                totalPricePence: ratePlan.totalPricePence,
-                              }) ? (
-                                <p className="text-muted-foreground mt-1 text-xs">
-                                  Early bird saves{" "}
-                                  {formatMoney(getEarlyBirdSavingPence(ratePlan), retreat.currency)}
-                                  . Standard{" "}
-                                  {formatMoney(ratePlan.totalPricePence, retreat.currency)}.
-                                </p>
-                              ) : null}
-                            </button>
-                          ))}
-                        </div>
+                            ) : null}
+                          </button>
+                        ))}
                       </div>
-                    )
-                  ) : null}
+                    </div>
+                  )}
                 </div>
               ) : null}
               {!requiresAccommodation && requiresBedPreference(selectedRoom, selectedGuestCount) ? (
@@ -1460,8 +1474,8 @@ export function RetreatCheckoutPage({
                               })
                             }
                           >
-                            <option value="recipient">The recipient after payment</option>
-                            <option value="buyer">Me, to forward as a surprise</option>
+                            <option value="recipient">Email the gift directly to them.</option>
+                            <option value="buyer">Send me the gift link to share myself.</option>
                           </select>
                         </label>
                       ) : (
@@ -1730,8 +1744,9 @@ export function RetreatCheckoutPage({
                     )}
 
                     <p className="text-muted-foreground mt-4 text-sm">
-                      After payment, each attendee completes their own health, access and emergency
-                      details and participation agreements in My Studio before the event.
+                      {isSimpleCheckout
+                        ? bookingNextSteps
+                        : "Each guest completes their own details in My Studio."}
                     </p>
                   </div>
                 </>
@@ -1741,10 +1756,7 @@ export function RetreatCheckoutPage({
                     <Gift className="text-brand-accent h-5 w-5" />
                     Gift details
                   </h2>
-                  <p className="text-muted-foreground mt-3 text-sm leading-relaxed">
-                    Gift purchases reserve this {experienceLabel} place now. The recipient completes
-                    their own registration details later through the redemption link.
-                  </p>
+
                   <div className="mt-4 grid gap-4 md:grid-cols-2">
                     <div className="space-y-2">
                       <Label htmlFor="recipientFirstName">Recipient first name</Label>
@@ -1819,7 +1831,7 @@ export function RetreatCheckoutPage({
                         />
                         <span className="inline-flex items-center gap-2">
                           <Mail className="h-4 w-4" />
-                          Send the gift directly to the recipient
+                          Email the gift directly to them.
                         </span>
                       </label>
                       <label className="flex cursor-pointer items-center gap-3">
@@ -1833,7 +1845,7 @@ export function RetreatCheckoutPage({
                             }))
                           }
                         />
-                        <span>Send the redemption link to me to forward later</span>
+                        <span>Send me the gift link to share myself.</span>
                       </label>
                     </div>
                   </div>

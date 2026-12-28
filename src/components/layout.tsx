@@ -15,17 +15,7 @@ interface LayoutProps {
   footerVariant?: "marketing" | "utility";
 }
 
-const NO_POPUP_PATHS = [
-  "/coaching",
-  "/programmes",
-  "/retreats",
-  "/blog",
-  "/login",
-  "/dashboard",
-  "/unsubscribe",
-  "/subscribe",
-];
-
+const discoveryPages = new Set(["/", "/about", "/blog", "/retreats"]);
 function NewsletterPopupController({
   footerVariant,
 }: {
@@ -35,11 +25,7 @@ function NewsletterPopupController({
   const pathname = usePathname();
   const { isAuthenticated } = useAuth();
   const canShowPopup =
-    footerVariant === "marketing" &&
-    !isAuthenticated &&
-    !pathname.split("/").includes("checkout") &&
-    !NO_POPUP_PATHS.some((pathPrefix) => pathname.startsWith(pathPrefix));
-
+    footerVariant === "marketing" && !isAuthenticated && discoveryPages.has(pathname);
   useEffect(() => {
     if (!canShowPopup) {
       return;
