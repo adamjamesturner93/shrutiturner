@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { PrivacyRequestStatus, PrivacyRequestType, Prisma } from "@prisma/client";
 import { createAdminActionLog } from "@/lib/admin/action-log-service";
+import { getChargeableSubscriptions } from "@/lib/billing/chargeable-subscriptions";
 import { db } from "@/lib/db";
 import { createZipArchive } from "@/lib/privacy/zip";
 import { recordUserLifecycleEvent } from "@/lib/user-lifecycle";
@@ -459,6 +460,11 @@ export async function previewPrivacyDeletion(userId: string) {
 }
 
 export async function executePrivacyDeletion(actorUserId: string, userId: string) {
+  // Deletion does not cancel anything in Stripe, so someone deleting their own account has to end
+  // their subscription first.
+  if (actorUserId === userId && (await getChargeableSubscriptions(userId)).length)
+    throw new Error("ACTIVE_SUBSCRIPTION");
+
   const preview = await previewPrivacyDeletion(userId);
   const request = await db.privacyRequest.create({
     data: {

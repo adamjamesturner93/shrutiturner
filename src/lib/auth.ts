@@ -27,6 +27,13 @@ function normalizeAuthCode(value: string): string {
   return value.replace(/\D/g, "").slice(0, 6);
 }
 
+/** Logins are signed tokens, so deleting an account cannot remove them. Each use is checked. */
+async function isDeletedUser(id: string) {
+  if (!id) return false;
+  const user = await db.user.findUnique({ where: { id }, select: { deletedAt: true } });
+  return Boolean(user?.deletedAt);
+}
+
 function createAppAuthAdapter(): Adapter {
   const adapter = PrismaAdapter(db);
 
@@ -203,9 +210,18 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.id = String(user.id || token.sub || "");
         token.role = (user.role as UserRole | undefined) || "member";
       }
+      // Returning null ends the login everywhere: pages and API routes all use it.
+      try {
+        if (await isDeletedUser(String(token.id || token.sub || ""))) return null;
+      } catch (error) {
+        // A brief database problem must not sign everyone out.
+        console.error("[auth][jwt] failed to check the account", error);
+      }
       return token;
     },
     async signIn({ user, account }) {
+      // A linked Google account still points at the deleted user.
+      if (user.id && (await isDeletedUser(user.id))) return false;
       if (!user.email) return true;
       const shouldBeAdmin = isAdminEmail(user.email);
       if (shouldBeAdmin && !isOwnerAdminRole(user.role)) {

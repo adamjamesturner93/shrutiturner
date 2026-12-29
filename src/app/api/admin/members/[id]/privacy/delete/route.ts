@@ -33,6 +33,13 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
     if (error instanceof Error && error.message === "FORBIDDEN") {
       return NextResponse.json({ message: "Forbidden" }, { status: 403 });
     }
+    // Only when an admin deletes their own account.
+    if (error instanceof Error && error.message === "ACTIVE_SUBSCRIPTION") {
+      return NextResponse.json(
+        { message: "Cancel your own subscription before deleting your account." },
+        { status: 409 }
+      );
+    }
     if (error instanceof Error && error.message === "PRIVACY_DELETION_BLOCKED") {
       return NextResponse.json(
         { message: "Deletion is blocked by an active dispute hold." },
