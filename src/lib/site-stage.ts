@@ -7,6 +7,7 @@ export const HOLDING_PUBLIC_ALLOWLIST = [
   "/cookies",
   "/unsubscribe",
   "/account-deletion",
+  "/app/login",
 ];
 export const HOLDING_SITEMAP_PATHS = ["/"];
 

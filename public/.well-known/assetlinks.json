@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "uk.co.shrutiturner.app.preview",
+      "sha256_cert_fingerprints": [
+        "1D:17:FD:D7:B7:61:43:D8:2B:F3:F3:AD:DB:03:D7:3F:1F:3B:B2:EF:23:42:DF:11:E9:17:F1:39:31:EA:1B:09"
+      ]
+    }
+  }
+]
