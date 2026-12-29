@@ -1,4 +1,5 @@
 import { connection } from "next/server";
+import { requireAdmin } from "@/lib/auth";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AdminRetreatDetail } from "@/views/admin/retreat-detail";
@@ -15,6 +16,7 @@ export default function Page({ params }: { params: Promise<{ id: string }> }) {
 
 async function AdminRetreatContent({ params }: { params: Promise<{ id: string }> }) {
   await connection();
+  await requireAdmin();
   const { id } = await params;
   const initialData = await getAdminRetreatDetail(id).catch((error) => {
     if (error instanceof Error && error.message === "NOT_FOUND") return null;
