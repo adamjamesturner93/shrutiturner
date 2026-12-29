@@ -1,15 +1,29 @@
-import { Heading, Section, Text, Hr } from "@react-email/components";
+import { Heading, Link, Section, Text, Hr } from "@react-email/components";
 import { EmailLayout } from "./components/email-layout";
-import { colors, fonts, headingStyle, bodyTextStyle, mutedTextStyle, dividerStyle } from "./styles";
+import {
+  buttonStyle,
+  colors,
+  fonts,
+  headingStyle,
+  bodyTextStyle,
+  mutedTextStyle,
+  dividerStyle,
+} from "./styles";
+
+export const APP_LOGIN_NOTE =
+  "This button only works on the phone you asked from. On another device, type the code instead.";
 
 interface AuthCodeEmailProps {
   code?: string;
   expiryMinutes?: number;
+  /** Only for codes asked for in the mobile app. */
+  appLoginUrl?: string;
 }
 
 export default function AuthCodeEmail({
   code = "847 291",
   expiryMinutes = 10,
+  appLoginUrl,
 }: AuthCodeEmailProps) {
   return (
     <EmailLayout preview={`Your login code is ${code}`}>
@@ -64,6 +78,15 @@ export default function AuthCodeEmail({
           Expires in {expiryMinutes} minutes
         </Text>
       </Section>
+
+      {appLoginUrl ? (
+        <Section style={{ textAlign: "center" as const, margin: "0 0 28px" }}>
+          <Link href={appLoginUrl} style={buttonStyle}>
+            Log in to the app
+          </Link>
+          <Text style={{ ...mutedTextStyle, margin: "16px 0 0 0" }}>{APP_LOGIN_NOTE}</Text>
+        </Section>
+      ) : null}
 
       <Hr style={dividerStyle} />
 

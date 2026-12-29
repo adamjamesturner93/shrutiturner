@@ -3,7 +3,7 @@ import "server-only";
 
 import { render } from "@react-email/render";
 import { EmailDeliveryAttemptStatus, EmailDeliveryStatus, type Prisma } from "@prisma/client";
-import { ServerClient } from "postmark";
+import { ServerClient, type Models } from "postmark";
 import { db } from "@/lib/db";
 import { env, getPostmarkToken } from "@/lib/env";
 
@@ -23,6 +23,7 @@ type StoredEmailPayload = {
   textBody: string;
   replyTo?: string;
   attachments?: EmailAttachment[];
+  trackLinks?: "None";
 };
 
 const EMAIL_RETRY_DELAYS_MINUTES = [5, 30, 120, 720] as const;
@@ -94,6 +95,7 @@ async function sendPreparedPostmarkEmail(input: {
   messageStream?: string;
   metadata?: Record<string, string>;
   attachments?: EmailAttachment[];
+  trackLinks?: "None";
 }) {
   if (programmeTestRuntime())
     return {
@@ -113,6 +115,8 @@ async function sendPreparedPostmarkEmail(input: {
     HtmlBody: input.htmlBody,
     TextBody: input.textBody,
     Tag: input.tag,
+    // Left out unless set, so the Postmark server's own default applies.
+    ...(input.trackLinks ? { TrackLinks: input.trackLinks as Models.LinkTrackingOptions } : {}),
     ReplyTo: input.replyTo,
     MessageStream: input.messageStream || getPostmarkMessageStream(category),
     Metadata: {
@@ -255,6 +259,7 @@ export async function attemptEmailDelivery(deliveryId: string) {
         templateKey: existing.templateKey,
       },
       attachments: payload.attachments,
+      trackLinks: payload.trackLinks,
     });
     const response =
       rawResponse && typeof rawResponse === "object"
@@ -403,6 +408,8 @@ export async function sendPostmarkReactEmail(input: {
   retryable?: boolean;
   maxAttempts?: number;
   dispatchMode?: EmailDispatchMode;
+  /** "None" stops Postmark rewriting this email's links to track clicks. */
+  trackLinks?: "None";
   attachments?: Array<{
     name: string;
     content: string;
@@ -430,6 +437,7 @@ export async function sendPostmarkReactEmail(input: {
         textBody: input.textBody,
         replyTo: input.replyTo,
         attachments: input.attachments,
+        ...(input.trackLinks ? { trackLinks: input.trackLinks } : {}),
       } satisfies StoredEmailPayload as Prisma.InputJsonValue,
       metadataJson: toJsonValue(input.metadata),
     },

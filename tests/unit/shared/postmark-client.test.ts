@@ -68,6 +68,36 @@ describe("postmark delivery dispatcher", () => {
     transactionMock.mockResolvedValue(undefined);
   });
 
+  it.each([
+    ["turns off click tracking when asked", { trackLinks: "None" as const }],
+    ["otherwise leaves click tracking to the Postmark server", {}],
+  ])("%s", async (_name, option) => {
+    // Sent from what was stored, so a retry keeps the setting too.
+    emailDeliveryFindUniqueMock.mockImplementation(async () => ({
+      id: "delivery_123",
+      toEmail: "reader@example.com",
+      templateKey: "auth-code",
+      category: "transactional",
+      subject: "Your login code",
+      tag: "auth-code",
+      status: EmailDeliveryStatus.queued,
+      attemptCount: 0,
+      maxAttempts: 1,
+      payloadJson: emailDeliveryCreateMock.mock.calls[0][0].data.payloadJson,
+      metadataJson: null,
+    }));
+    await sendPostmarkReactEmail({
+      to: "reader@example.com",
+      subject: "Your login code",
+      react: createElement("div"),
+      textBody: "Hello",
+      tag: "auth-code",
+      ...option,
+    });
+    expect(sendEmailMock.mock.calls[0][0].TrackLinks).toBe(option.trackLinks);
+    expect("TrackLinks" in sendEmailMock.mock.calls[0][0]).toBe("trackLinks" in option);
+  });
+
   it("persists and sends a transactional email with delivery metadata", async () => {
     emailDeliveryFindUniqueMock.mockResolvedValue({
       id: "delivery_123",

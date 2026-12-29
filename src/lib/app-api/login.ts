@@ -53,7 +53,8 @@ export async function sendAppLoginCode(email: string, ip: string) {
       ip,
     });
     // A code sent moments ago from the website also works in the app.
-    if (issued.ok) await sendAuthCodeEmail(email, issued.code, issued.expiryMinutes);
+    if (issued.ok)
+      await sendAuthCodeEmail(email, issued.code, issued.expiryMinutes, { appLogin: true });
   } catch (error) {
     console.error("[app][login] failed to send a code", error);
   }
