@@ -195,6 +195,33 @@ export function getRetreatRoomOptionPriceSummary(
   return summarizePrices(prices, roomOption.normalPricePence);
 }
 
+/**
+ * The lowest price someone could book this date for now. Sold-out options only count when nothing
+ * is left. Residential prices are per person; tickets show the lowest total.
+ */
+export function getRetreatStartingPrice(
+  date: RetreatCombinedContent["dates"][number],
+  fallbackPricePence: number,
+  now = new Date()
+): RetreatPriceSummary & { perPerson: boolean } {
+  const perPerson = date.eventKind === "residential_retreat";
+  const open = date.roomOptions.filter((room) => room.availableSpots > 0 && !room.isWaitlistOnly);
+  const prices = (open.length ? open : date.roomOptions).flatMap((room) =>
+    getRetreatRoomRatePlans(room)
+      .filter(
+        (rate) =>
+          date.eventKind !== "online_workshop" ||
+          rate.guestCount === 1 ||
+          Math.min(room.availableSpots, date.availableSpaces) >= rate.guestCount
+      )
+      .map((rate) => {
+        const total = getEffectiveRetreatRatePricePence(rate, now);
+        return perPerson ? Math.round(total / Math.max(1, rate.guestCount)) : total;
+      })
+  );
+  return { ...summarizePrices(prices, fallbackPricePence), perPerson };
+}
+
 export function getRetreatPriceSummary(
   retreat: Pick<RetreatCombinedContent, "dates" | "normalPrice">,
   now: Date = new Date()

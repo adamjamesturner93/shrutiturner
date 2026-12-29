@@ -86,6 +86,7 @@ for (const route of ["/", "/about", "/coaching", "/retreats", "/subscribe"]) {
 test("accommodation follows daily rhythm and room selection remains available", async ({
   page,
 }) => {
+  test.skip(!process.env.CONTENTFUL_DELIVERY_TOKEN, "Its venue comes from Contentful");
   await page.goto("/retreats/local-powis-room-review");
   await expect(page.locator("#rhythm")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Unwind", exact: true })).toBeVisible();

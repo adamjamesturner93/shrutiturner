@@ -170,7 +170,7 @@ export function HomePage({ testimonials }: HomePageProps) {
             {
               title: "Personal Coaching",
               description:
-                "Whether you're starting something new or building on years of experience, we'll work together to develop your strength, fitness and understanding of your body.",
+                "Perhaps you'd like to get stronger, prepare for a skiing holiday or finally make progress with something you've been working towards for a while. We'll work together online to figure out what will help you get there, taking into account your starting point, your circumstances and what you enjoy.",
               label: "Explore personal coaching",
               href: "/coaching",
               image: "/images/shruti-gym-training.jpeg",

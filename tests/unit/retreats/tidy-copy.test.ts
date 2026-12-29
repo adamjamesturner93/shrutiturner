@@ -1,0 +1,75 @@
+import { describe, expect, it } from "vitest";
+import { evenBullets, sentenceCase, withRealNewlines } from "@/lib/retreats/tidy-copy";
+import { getRetreatStartingPrice } from "@/lib/retreats/presentation";
+import type { RetreatCombinedContent } from "@/lib/content/types";
+
+describe("event copy", () => {
+  it("turns escaped newlines into line breaks at any depth and leaves other values alone", () => {
+    const start = new Date(0);
+    expect(
+      withRealNewlines({ a: "One\\n\\nTwo", b: [{ c: "x\\r\\ny" }], d: 4, e: null, start })
+    ).toEqual({ a: "One\n\nTwo", b: [{ c: "x\ny" }], d: 4, e: null, start });
+  });
+
+  it("ends a list's bullets consistently", () => {
+    expect(evenBullets(["You love a walk.", "You would like a rest", "Really?"])).toEqual([
+      "You love a walk.",
+      "You would like a rest.",
+      "Really?",
+    ]);
+    expect(evenBullets(["Warm layers", " A book "])).toEqual(["Warm layers", "A book"]);
+  });
+
+  it("uses sentence case but keeps names", () => {
+    expect(sentenceCase("1:1 Movement Session with Shruti", ["Shruti"])).toBe(
+      "1:1 movement session with Shruti"
+    );
+    expect(sentenceCase("Movement Session", [])).toBe("Movement session");
+  });
+});
+
+describe("starting price", () => {
+  type EventDate = RetreatCombinedContent["dates"][number];
+  const room = (id: string, spots: number, plans: [number, number][]) => ({
+    id,
+    availableSpots: spots,
+    isWaitlistOnly: false,
+    normalPricePence: plans[0][1],
+    ratePlans: plans.map(([guestCount, totalPricePence]) => ({ guestCount, totalPricePence })),
+  });
+  const date = (eventKind: string, rooms: unknown[], availableSpaces = 10) =>
+    ({ eventKind, availableSpaces, roomOptions: rooms }) as unknown as EventDate;
+
+  it("is per person for a residential retreat and ignores sold-out rooms", () => {
+    const shared = room("shared", 0, [[1, 40000]]);
+    const whole = room("private", 1, [
+      [1, 55000],
+      [2, 90000],
+    ]);
+    expect(getRetreatStartingPrice(date("residential_retreat", [shared, whole]), 0)).toEqual({
+      lowestPricePence: 45000,
+      isFromPrice: true,
+      perPerson: true,
+    });
+  });
+
+  it("still shows a price when everything has sold out", () => {
+    const sold = date("residential_retreat", [room("shared", 0, [[1, 40000]])]);
+    expect(getRetreatStartingPrice(sold, 0).lowestPricePence).toBe(40000);
+  });
+
+  it("is the single ticket for a workshop, and only a from-price while a pair still fits", () => {
+    const ticket = room("ticket", 5, [
+      [1, 3500],
+      [2, 5000],
+    ]);
+    expect(getRetreatStartingPrice(date("online_workshop", [ticket]), 0)).toEqual({
+      lowestPricePence: 3500,
+      isFromPrice: true,
+      perPerson: false,
+    });
+    expect(getRetreatStartingPrice(date("online_workshop", [ticket], 1), 0).isFromPrice).toBe(
+      false
+    );
+  });
+});

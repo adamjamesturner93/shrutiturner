@@ -37,7 +37,11 @@ const env = {
 export default defineConfig({
   ...base,
   testIgnore: [],
-  testMatch: sandbox ? "sandbox.spec.ts" : late ? "late.spec.ts" : "journeys.spec.ts",
+  testMatch: sandbox
+    ? "sandbox.spec.ts"
+    : late
+      ? "late.spec.ts"
+      : ["journeys.spec.ts", "pages.spec.ts"],
   testDir: "./tests/e2e/events",
   globalSetup: "./tests/e2e/events/seed.ts",
   workers: 2,

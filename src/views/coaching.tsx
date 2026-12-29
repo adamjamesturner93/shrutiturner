@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ArrowRight, Check, MessageCircle, Youtube } from "lucide-react";
 import { ImageWithFallback } from "@/components/figma/ImageWithFallback";
 import { Layout } from "@/components/layout";
+import { MobileStickyLink } from "@/components/mobile-sticky-link";
 import {
   MarketingSection,
   PreFooterCtaSection,
@@ -24,7 +25,7 @@ const coachingFit = [
   {
     title: "Enjoying the adventure",
     description:
-      "You've booked a walking holiday and would quite like to enjoy the last day as much as the first.",
+      "You've booked a walking or skiing holiday and would quite like to enjoy the last day as much as the first.",
     image: "/images/shruti-outdoor-training.jpeg",
   },
   {
@@ -153,7 +154,7 @@ const faqs = [
   {
     question: "Can I purchase coaching immediately?",
     answer:
-      "No. Start with an enquiry and consultation so the level of support can be recommended before any agreement or payment step.",
+      "I'd like us to have a conversation first. It gives us both the opportunity to ask questions, explore what you're looking for and decide whether working together feels like a good fit.\n\nYour initial 30-minute consultation is complimentary, and there's no obligation to continue.",
   },
 ] as const;
 
@@ -196,7 +197,7 @@ export function CoachingPage({ testimonials = [] }: { testimonials?: Testimonial
               size="lg"
               className="bg-brand-accent-light text-brand-dark hover:bg-brand-accent-light/90"
             >
-              <Link href="/coaching/enquire">
+              <Link href="/coaching/enquire" data-hero-cta>
                 Enquire about coaching <ArrowRight aria-hidden="true" className="h-4 w-4" />
               </Link>
             </Button>
@@ -388,9 +389,19 @@ export function CoachingPage({ testimonials = [] }: { testimonials?: Testimonial
         <SectionHeading
           eyebrow="Levels of support"
           title="How often would you like us to check in?"
-          description="The main difference between my coaching options is how frequently we review your training and how much contact you'd like between sessions."
           align="center"
         />
+        <div className="text-muted-foreground mx-auto mt-5 max-w-3xl space-y-4 text-center text-lg leading-relaxed">
+          <p>
+            All coaching takes place online and starts with a complimentary 30-minute consultation.
+            There's no obligation to continue, and you don't need to have chosen an option before we
+            chat.
+          </p>
+          <p>
+            Every option includes a personalised training programme, a monthly 30-minute coaching
+            call and direct feedback from me through Everfit.
+          </p>
+        </div>
         <div className="mt-12 grid gap-6 lg:grid-cols-3">
           {marketingTiers.map((tier) => (
             <article
@@ -422,13 +433,9 @@ export function CoachingPage({ testimonials = [] }: { testimonials?: Testimonial
             </article>
           ))}
         </div>
-        <div className="mx-auto mt-8 max-w-3xl space-y-3 text-center leading-relaxed">
-          <p>
-            Unsure which option would suit you? That's something we can discuss during your
-            consultation. You don't need to decide before getting in touch.
-          </p>
-          <p className="text-muted-foreground text-sm">{cancellation}</p>
-        </div>
+        <p className="text-muted-foreground mx-auto mt-8 max-w-3xl text-center text-sm leading-relaxed">
+          {cancellation}
+        </p>
       </MarketingSection>
       <MarketingSection compact className="section-wash" contentClassName="max-w-4xl">
         <div className="marketing-panel overflow-hidden rounded-[2rem] p-3">
@@ -489,7 +496,7 @@ export function CoachingPage({ testimonials = [] }: { testimonials?: Testimonial
           {faqs.map((faq, index) => (
             <AccordionItem key={faq.question} value={`faq-${index}`}>
               <AccordionTrigger className="py-6 text-left text-lg">{faq.question}</AccordionTrigger>
-              <AccordionContent className="text-muted-foreground max-w-3xl leading-relaxed">
+              <AccordionContent className="text-muted-foreground max-w-3xl leading-relaxed whitespace-pre-line">
                 {faq.answer}
               </AccordionContent>
             </AccordionItem>
@@ -510,6 +517,7 @@ export function CoachingPage({ testimonials = [] }: { testimonials?: Testimonial
           },
         ]}
       />
+      <MobileStickyLink href="/coaching/enquire" label="Enquire about coaching" />
     </Layout>
   );
 }

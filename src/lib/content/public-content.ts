@@ -502,6 +502,7 @@ function renderContentfulRichText(value: unknown) {
 type ContentfulMappedEntry = {
   sys: {
     id: string;
+    firstPublishedAt?: string;
     publishedAt?: string;
     updatedAt?: string;
     createdAt?: string;
@@ -509,8 +510,11 @@ type ContentfulMappedEntry = {
   fields: Record<string, unknown>;
 };
 
+// The delivery API gives the first publication as createdAt; the preview API gives it as
+// firstPublishedAt. publishedAt and updatedAt move every time an entry is republished.
 function getContentfulPublishedDate(contentType: string, item: ContentfulMappedEntry) {
-  const value = item.sys.publishedAt || item.sys.updatedAt || item.sys.createdAt;
+  const value =
+    item.sys.firstPublishedAt || item.sys.createdAt || item.sys.publishedAt || item.sys.updatedAt;
   if (typeof value === "string" && value.trim()) {
     return value.trim();
   }
@@ -546,6 +550,7 @@ function mapBlogPostContent(
     author: authors.map((author) => author.name).join(", ") || undefined,
     authors,
     date: getContentfulPublishedDate("blogPost", item),
+    updatedAt: item.sys.publishedAt || item.sys.updatedAt,
     tags: parseStringArray(item.fields.tags),
     contextualCta:
       item.fields.contextualCta === "coaching" ||
@@ -889,7 +894,7 @@ export async function getNewsletterTemplates(): Promise<NewsletterTemplateConten
 
 export async function getBlogPosts(): Promise<BlogPostContent[]> {
   const res = await getEntries<Record<string, unknown>>("blogPost", {
-    order: "-sys.publishedAt",
+    order: "-sys.createdAt",
     limit: 200,
     include: 2,
   });

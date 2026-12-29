@@ -3,6 +3,7 @@ import { getContentfulConfig } from "./config";
 type EntryEnvelope<T> = {
   sys: {
     id: string;
+    firstPublishedAt?: string;
     publishedAt?: string;
     updatedAt?: string;
     createdAt?: string;

@@ -41,7 +41,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     postsResult.status === "fulfilled"
       ? postsResult.value.map((post) => ({
           url: toAbsoluteUrl(`/blog/${post.id}`),
-          lastModified: post.date ? new Date(post.date) : undefined,
+          lastModified: new Date(post.updatedAt || post.date),
         }))
       : [];
 

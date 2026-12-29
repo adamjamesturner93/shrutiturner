@@ -189,7 +189,10 @@ export interface BlogPostContent {
   content: string;
   author?: string;
   authors: AuthorProfileContent[];
+  /** When the post was first published. */
   date: string;
+  /** When the post was last published. */
+  updatedAt?: string;
   tags: string[];
   contextualCta?: "coaching" | "newsletter" | "workshop";
   category?: "rehabilitation" | "fitness" | "wellbeing";

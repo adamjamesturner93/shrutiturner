@@ -51,6 +51,8 @@ export default async function seed() {
     shortDescription: "Two nights in the Scottish countryside.",
     durationLabel: "Two nights",
     ...fixture("stirling-2027-copy"),
+    whatToBring: ["Warm layers", "A book"],
+    suitableFor: ["You'd love a change of scenery.", "You'd like someone else to organise things"],
   });
   const weekend = await db.retreatDate.create({
     data: {
@@ -140,6 +142,66 @@ export default async function seed() {
       label: `Room ${index + 1}`,
       capacityUnits: 2,
     })),
+  });
+
+  // One bed in a shared twin room, bookable by one person only.
+  const sharedPool = await db.retreatInventoryPool.create({
+    data: {
+      retreatDateId: weekend.id,
+      inventoryType: "bed_space",
+      name: "Shared beds",
+      totalQuantity: 4,
+    },
+  });
+  const sharedGroup = await db.retreatVenueRoomGroup.upsert({
+    where: { id: "events-test-shared-group" },
+    create: {
+      id: "events-test-shared-group",
+      venueProfileId: venue.id,
+      name: "Twin (Shared Bathroom)",
+      quantity: 2,
+      capacityPerRoom: 2,
+      bedSetup: "fixed_twin",
+      bathroomType: "shared",
+      allowShared: true,
+    },
+    update: {},
+  });
+  const shared = await db.retreatRoomOption.create({
+    data: {
+      retreatDateId: weekend.id,
+      venueRoomGroupId: sharedGroup.id,
+      externalRoomOptionId: "shared-twin",
+      inventoryPoolId: sharedPool.id,
+      label: "Twin (Shared Bathroom) — Shared room",
+      roomType: "shared_twin",
+      bookingUnit: "bed_space",
+      guestsIncluded: 1,
+      allowedGuestCountsJson: [1],
+      capacity: 4,
+      availableSpots: 4,
+      roomCount: 2,
+      pricePence: 42500,
+      ratePlans: { create: { guestCount: 1, totalPricePence: 42500 } },
+    },
+  });
+  await db.retreatRoomUnit.createMany({
+    data: [1, 2].map((index) => ({
+      retreatDateId: weekend.id,
+      roomOptionId: shared.id,
+      inventoryPoolId: sharedPool.id,
+      label: `Shared room ${index}`,
+      capacityUnits: 2,
+    })),
+  });
+
+  await db.retreatAddon.create({
+    data: {
+      retreatDateId: weekend.id,
+      name: "1:1 Movement Session with Shruti",
+      description: "Time to ask your own questions.",
+      pricePence: 6000,
+    },
   });
 
   const workshops = [
