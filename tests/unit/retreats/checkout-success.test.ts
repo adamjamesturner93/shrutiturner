@@ -24,6 +24,7 @@ beforeEach(() => {
   });
   mocks.booking.mockResolvedValue({
     id: "booking",
+    bookingStatus: "balance_due",
     retreatDate: date,
     stripeDepositSessionId: "cs_test",
     purchaserFirstName: "Test",
@@ -63,6 +64,8 @@ it("recognises a completed free order", async () => {
     metadata: { kind: "retreat_gift", giftPurchaseId: "gift" },
   });
   mocks.gift.mockResolvedValue({
+    status: "purchased",
+    purchasedAt: new Date("2027-01-10"),
     retreatDate: date,
     stripeCheckoutSessionId: "cs_test",
     retreatGuestCount: 1,
@@ -149,4 +152,20 @@ it("names the event on a gift purchase, without anyone's details", async () => {
     event_type: "retreat",
   });
   expect(JSON.stringify(analyticsPurchase)).not.toMatch(/private|cs_test/i);
+});
+
+it.each([
+  ["pending", { checking: true, returned: false }],
+  ["cancelled", { checking: false, returned: true }],
+])("counts no purchase while the booking is %s", async (bookingStatus, expected) => {
+  mocks.booking.mockResolvedValue({
+    ...(await mocks.booking()),
+    bookingStatus,
+    depositPaidPence: 0,
+    balancePaidPence: 0,
+  });
+  expect(await getRetreatCheckoutSuccessState("cs_test")).toMatchObject({
+    ...expected,
+    analyticsPurchase: null,
+  });
 });

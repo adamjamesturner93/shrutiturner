@@ -10,7 +10,8 @@ const deadline = new Date("2027-03-08T23:59:59.999Z");
 const ukDay = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/London" });
 const ukLabel = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: "Europe/London" });
 const reviewNotice = "Shruti reviews other payments and later cancellations individually.";
-export const stirlingFullPaymentNote = `From ${ukLabel.format(new Date(deadline.getTime() + 1))}, full payment is due when you book.`;
+export const stirlingFullPaymentNote =
+  "You can start a deposit payment before 11.29 pm UK time on 8 March. After that, you’ll need to pay in full when you book. The deadline for paying your balance or requesting a deposit refund is still 11.59 pm that evening.";
 
 export function stirlingTerms(
   date: { externalDateId: string },

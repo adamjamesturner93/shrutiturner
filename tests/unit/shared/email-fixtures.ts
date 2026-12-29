@@ -331,7 +331,7 @@ export const emailFixtures = [
     name: "retreat-payment-returned",
     element: createElement(RetreatPaymentReturnedEmail, {
       firstName: "Taylor",
-      ...paymentReturnedCopy("unavailable", "Pause, Move, Breathe", "£105.00"),
+      ...paymentReturnedCopy("unavailable", "Pause, Move, Breathe", "£105.00", "refunded"),
     }),
   },
   {

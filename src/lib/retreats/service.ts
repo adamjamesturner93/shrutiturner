@@ -106,9 +106,21 @@ import {
   getRetreatEventCapabilities,
 } from "@/lib/retreats/event-capabilities";
 import { getRetreatFormat } from "@/lib/retreats/format-service";
-import { RETREAT_PAYMENT_WINDOW_MS, retreatCheckoutExpiry } from "@/lib/retreats/payment-window";
+import {
+  depositCheckoutExpiry,
+  RETREAT_PAYMENT_WINDOW_MS,
+  retreatCheckoutExpiry,
+} from "@/lib/retreats/payment-window";
 import { getBookableRates } from "@/lib/retreats/presentation";
-import { returnUnappliedPayment } from "@/lib/retreats/unapplied-payment";
+import {
+  findBookingReturn,
+  processUnappliedRefundUpdated,
+  recordBookingReturn,
+  returnUnappliedPayment,
+  sendPaymentFailedEmail,
+  sendReturnEmails,
+} from "@/lib/retreats/unapplied-payment";
+import type { PaymentReturnedReason } from "@/emails/retreat-payment-returned";
 
 const ACTIVE_RETREAT_BOOKING_STATUSES: RetreatBookingStatus[] = [
   RetreatBookingStatus.deposit_paid,
@@ -926,6 +938,12 @@ export async function isLapsedRetreatPlaceFree(
     throw error;
   }
 }
+
+/** Money returned from the booking itself, not payments that were never applied to it. */
+const bookingRefunds = {
+  status: RetreatRefundStatus.succeeded,
+  cancellationRequestId: { not: null },
+} satisfies Prisma.RetreatRefundWhereInput;
 
 export const lockRetreatDate = (tx: Prisma.TransactionClient, retreatDateId: string) =>
   lockRetreatResource(tx, `retreat-date:${retreatDateId}`);
@@ -2337,9 +2355,28 @@ export async function createRetreatCheckout(input: {
     payInFull: !requiresFullPayment && effectivePaymentOption === "pay_in_full",
   });
 
+  // Time has passed since the deposit was allowed, so check again as the payment page is made.
+  const expiresAt =
+    terms && balanceAmountPence > 0
+      ? depositCheckoutExpiry(terms.balanceDueAt, programmeNow())
+      : retreatCheckoutExpiry();
+  if (!expiresAt) {
+    await db.retreatBooking.update({
+      where: { id: booking.id },
+      data: {
+        bookingStatus: RetreatBookingStatus.cancelled,
+        cancelledAt: new Date(),
+        instalments: {
+          updateMany: { where: {}, data: { status: RetreatInstalmentStatus.cancelled } },
+        },
+      },
+    });
+    throw new Error("RETREAT_DEPOSIT_CLOSED");
+  }
+
   const session = await stripe.checkout.sessions.create({
     mode: "payment",
-    expires_at: retreatCheckoutExpiry(),
+    expires_at: expiresAt,
     customer: customerId,
     customer_email: customerId ? undefined : purchaserEmail,
     success_url: successUrl,
@@ -2653,6 +2690,8 @@ export async function processRetreatCheckoutCompleted(session: Stripe.Checkout.S
     include: { retreatDate: true, items: true },
   });
   if (!booking) return false;
+  // Some payment methods finish later. Stripe tells us again once the money has arrived.
+  if (session.payment_status === "unpaid") return true;
   const workshopPayment =
     session.metadata?.workshopDiscountVersion === "2"
       ? await getWorkshopPayment({
@@ -2687,6 +2726,14 @@ export async function processRetreatCheckoutCompleted(session: Stripe.Checkout.S
       !["paid", "no_payment_required"].includes(session.payment_status))
   )
     throw new Error("WORKSHOP_PAYMENT_MISMATCH");
+  // Otherwise only a free booking can be complete without a payment.
+  if (
+    session.payment_status !== "paid" &&
+    !workshopPayment &&
+    !booking.stripePromotionCodeId &&
+    booking.totalPricePence > 0
+  )
+    throw new Error("RETREAT_PAYMENT_MISMATCH");
 
   const paymentIntentId =
     workshopPayment?.paymentIntentId ||
@@ -2694,88 +2741,138 @@ export async function processRetreatCheckoutCompleted(session: Stripe.Checkout.S
       ? session.payment_intent
       : session.payment_intent?.id);
 
-  const giveBack = async (reason: "unavailable" | "cancelled" | "duplicate") => {
-    await returnUnappliedPayment({
-      reason,
-      paymentIntentId,
-      amountPence: session.amount_total,
-      currency: booking.currency,
-      to: booking.purchaserEmail,
-      firstName: booking.purchaserFirstName,
-      retreatDate: booking.retreatDate,
-      reference: { bookingId: booking.id },
+  const amountPence = session.amount_total ?? 0;
+  type Outcome =
+    | { kind: "applied" }
+    | { kind: "settled" }
+    | { kind: "free"; reason: PaymentReturnedReason }
+    | { kind: "return"; id: string; reason: PaymentReturnedReason };
+  // Whether this payment can be used is decided from what is saved now, with the date locked.
+  // Notices can overlap, so what was read above may already be out of date.
+  const readLocked = async (tx: Prisma.TransactionClient) => {
+    await lockRetreatDate(tx, booking.retreatDateId);
+    const current = await tx.retreatBooking.findUniqueOrThrow({
+      where: { id: bookingId },
+      include: { retreatDate: true, items: true, instalments: true },
     });
+    return {
+      current,
+      eventCancelled: current.retreatDate.status === RetreatDateStatus.cancelled,
+      bookingClosed:
+        current.bookingStatus === RetreatBookingStatus.cancelled ||
+        current.bookingStatus === RetreatBookingStatus.refunded,
+      earlierReturn: paymentIntentId
+        ? await findBookingReturn(tx, bookingId, paymentIntentId)
+        : null,
+    };
+  };
+  const giveBack = async (
+    tx: Prisma.TransactionClient,
+    reason: PaymentReturnedReason
+  ): Promise<Outcome> =>
+    paymentIntentId && amountPence > 0
+      ? {
+          kind: "return",
+          reason,
+          id: await recordBookingReturn(tx, { booking, paymentIntentId, amountPence, reason }),
+        }
+      : { kind: "free", reason };
+  /** Returns true when there is nothing more to do for this payment. */
+  const finishUnlessApplied = async (outcome: Outcome) => {
+    if (outcome.kind === "applied") return false;
+    if (outcome.kind === "return")
+      await returnUnappliedPayment({
+        reference: { retreatRefundId: outcome.id },
+        reason: outcome.reason,
+        paymentIntentId,
+      });
+    if (outcome.kind === "free")
+      await sendReturnEmails(
+        {
+          to: booking.purchaserEmail,
+          firstName: booking.purchaserFirstName,
+          retreatDate: booking.retreatDate,
+          about: { bookingId },
+          amountPence: 0,
+          currency: booking.currency,
+        },
+        outcome.reason,
+        "free"
+      );
     return true;
   };
-  const eventCancelled = booking.retreatDate.status === RetreatDateStatus.cancelled;
-  const bookingClosed =
-    booking.bookingStatus === RetreatBookingStatus.cancelled ||
-    booking.bookingStatus === RetreatBookingStatus.refunded;
 
   if (kind === "retreat_instalment") {
     const instalmentSequence = Number(session.metadata?.instalmentSequence || "1");
     const paidAt = new Date();
-    const instalmentKey = {
-      bookingId_sequence: { bookingId: booking.id, sequence: instalmentSequence },
-    };
-    // The same payment can be reported more than once. A different payment for an instalment that
-    // is already settled was made by mistake, for example from a second browser tab.
-    const settled = async () => {
-      const current = await db.retreatBookingInstalment.findUnique({
-        where: instalmentKey,
-        select: { status: true, stripePaymentIntentId: true },
-      });
-      if (!current) return null;
-      const used =
-        current.status === RetreatInstalmentStatus.paid ||
-        current.status === RetreatInstalmentStatus.refunded;
-      // A fully discounted ticket has no payment to compare.
-      if (!paymentIntentId || !current.stripePaymentIntentId)
-        return used ? ("same" as const) : null;
-      if (current.stripePaymentIntentId === paymentIntentId) return "same" as const;
-      return used ? ("duplicate" as const) : null;
-    };
-    const earlier = await settled();
-    if (earlier === "same") return true;
-    if (earlier === "duplicate") return giveBack("duplicate");
+    const outcome = await db.$transaction(async (tx): Promise<Outcome> => {
+      const { current, eventCancelled, bookingClosed, earlierReturn } = await readLocked(tx);
+      if (earlierReturn) return { kind: "return", ...earlierReturn };
+      const instalment = current.instalments.find((item) => item.sequence === instalmentSequence);
+      if (!instalment) return { kind: "settled" };
+      if (
+        instalment.status === RetreatInstalmentStatus.paid ||
+        instalment.status === RetreatInstalmentStatus.refunded
+      )
+        // A different payment for a settled instalment was made by mistake, for example from a
+        // second browser tab. A fully discounted ticket has no payment to compare.
+        return paymentIntentId &&
+          instalment.stripePaymentIntentId &&
+          instalment.stripePaymentIntentId !== paymentIntentId
+          ? giveBack(tx, "duplicate")
+          : { kind: "settled" };
 
-    const outcome = await db.$transaction(async (tx) => {
       if (!eventCancelled) {
-        if (bookingClosed) return instalmentSequence === 1 ? "unavailable" : "cancelled";
-        if (instalmentSequence === 1 && booking.bookingStatus === RetreatBookingStatus.pending) {
-          await lockRetreatDate(tx, booking.retreatDateId);
-          const holdEnded = Date.now() - booking.createdAt.getTime() >= RETREAT_PAYMENT_WINDOW_MS;
-          const place = booking.items.find((item) => !item.addonId);
+        if (bookingClosed) {
+          // A free order has no record of its return, so its instalment shows it was dealt with.
+          if (!paymentIntentId && instalment.status === RetreatInstalmentStatus.cancelled)
+            return { kind: "settled" };
+          await tx.retreatBookingInstalment.update({
+            where: { id: instalment.id },
+            data: {
+              status: RetreatInstalmentStatus.cancelled,
+              stripePaymentIntentId: paymentIntentId || undefined,
+            },
+          });
+          return giveBack(tx, instalmentSequence === 1 ? "unavailable" : "cancelled");
+        }
+        if (instalmentSequence === 1 && current.bookingStatus === RetreatBookingStatus.pending) {
+          const holdEnded = Date.now() - current.createdAt.getTime() >= RETREAT_PAYMENT_WINDOW_MS;
+          const place = current.items.find((item) => !item.addonId);
           const option =
-            holdEnded && booking.roomOptionId
-              ? await tx.retreatRoomOption.findUnique({ where: { id: booking.roomOptionId } })
+            holdEnded && current.roomOptionId
+              ? await tx.retreatRoomOption.findUnique({ where: { id: current.roomOptionId } })
               : null;
           if (
             holdEnded &&
             !(await isLapsedRetreatPlaceFree(tx, {
-              retreatDate: booking.retreatDate,
-              guestCount: booking.attendeeCount,
-              roomOptionId: booking.roomOptionId,
+              retreatDate: current.retreatDate,
+              guestCount: current.attendeeCount,
+              roomOptionId: current.roomOptionId,
               bookings: Math.max(
                 1,
                 Math.round(
                   (place?.quantity ?? 1) / Math.max(option?.inventoryUnitsPerBooking ?? 1, 1)
                 )
               ),
-              addons: booking.items.flatMap((item) =>
+              addons: current.items.flatMap((item) =>
                 item.addonId ? [{ addonId: item.addonId, quantity: item.quantity }] : []
               ),
             }))
           ) {
             await tx.retreatBooking.update({
-              where: { id: booking.id },
+              where: { id: bookingId },
               data: { bookingStatus: RetreatBookingStatus.cancelled, cancelledAt: paidAt },
             });
             await tx.retreatBookingInstalment.updateMany({
-              where: { bookingId: booking.id, status: RetreatInstalmentStatus.pending },
+              where: { bookingId, status: RetreatInstalmentStatus.pending },
               data: { status: RetreatInstalmentStatus.cancelled },
             });
-            return "unavailable";
+            await tx.retreatBookingInstalment.update({
+              where: { id: instalment.id },
+              data: { stripePaymentIntentId: paymentIntentId || undefined },
+            });
+            return giveBack(tx, "unavailable");
           }
         }
       }
@@ -2792,7 +2889,7 @@ export async function processRetreatCheckoutCompleted(session: Stripe.Checkout.S
           stripePaymentIntentId: paymentIntentId || undefined,
         },
       });
-      if (claimed.count === 0) return "settled";
+      if (claimed.count === 0) return { kind: "settled" };
       if (workshopPayment) {
         for (const item of workshopPayment.items) {
           await tx.retreatBookingItem.update({
@@ -2823,14 +2920,14 @@ export async function processRetreatCheckoutCompleted(session: Stripe.Checkout.S
         )
         .reduce((sum, instalment) => sum + instalment.amountPence, 0);
       // A refundable deposit is still part of the full payment for accounting.
-      const snapshot = booking.refundPolicySnapshotJson;
+      const snapshot = current.refundPolicySnapshotJson;
       const initialDeposit =
         snapshot &&
         typeof snapshot === "object" &&
         "initialDepositPence" in snapshot &&
         typeof snapshot.initialDepositPence === "number"
           ? snapshot.initialDepositPence
-          : booking.nonRefundableAmountPence || booking.depositAmountPence;
+          : current.nonRefundableAmountPence || current.depositAmountPence;
       const accountedDepositPaidPence = fullPaymentPaidPence
         ? Math.min(
             workshopRefundPolicy ? workshopRefundPolicy.nonRefundableAmountPence : initialDeposit,
@@ -2872,39 +2969,23 @@ export async function processRetreatCheckoutCompleted(session: Stripe.Checkout.S
             : RetreatBookingStatus.balance_due,
           depositPaidPence: accountedDepositPaidPence,
           depositPaidAt:
-            depositPaidPence > 0 || fullPaymentPaidPence > 0 ? paidAt : booking.depositPaidAt,
+            depositPaidPence > 0 || fullPaymentPaidPence > 0 ? paidAt : current.depositPaidAt,
           balancePaidPence: accountedBalancePaidPence,
-          balancePaidAt: allPaid ? paidAt : booking.balancePaidAt,
+          balancePaidAt: allPaid ? paidAt : current.balancePaidAt,
           stripeDepositPaymentIntentId:
             instalmentSequence === 1
-              ? paymentIntentId || booking.stripeDepositPaymentIntentId
-              : booking.stripeDepositPaymentIntentId,
+              ? paymentIntentId || current.stripeDepositPaymentIntentId
+              : current.stripeDepositPaymentIntentId,
           stripeBalancePaymentIntentId:
             instalmentSequence > 1
-              ? paymentIntentId || booking.stripeBalancePaymentIntentId
-              : booking.stripeBalancePaymentIntentId,
+              ? paymentIntentId || current.stripeBalancePaymentIntentId
+              : current.stripeBalancePaymentIntentId,
         },
       });
-      return "applied";
+      return { kind: "applied" };
     });
 
-    if (outcome === "settled")
-      return (await settled()) === "duplicate" ? giveBack("duplicate") : true;
-    if (outcome === "unavailable" || outcome === "cancelled") {
-      await giveBack(outcome);
-      // Recorded only after the refund, so a failed one is tried again. Balance payments leave the
-      // booking's own earlier payments and refunds as they were.
-      await db.retreatBookingInstalment.update({
-        where: instalmentKey,
-        data: { stripePaymentIntentId: paymentIntentId || undefined },
-      });
-      if (outcome === "unavailable")
-        await db.retreatBooking.update({
-          where: { id: booking.id },
-          data: { paymentStatus: RetreatPaymentStatus.refunded },
-        });
-      return true;
-    }
+    if (await finishUnlessApplied(outcome)) return true;
 
     if (await refundPaymentReceivedAfterEventCancellation(booking.id)) return true;
 
@@ -2968,26 +3049,29 @@ export async function processRetreatCheckoutCompleted(session: Stripe.Checkout.S
   }
 
   if (kind === "retreat_balance") {
-    if (booking.stripeBalancePaymentIntentId !== paymentIntentId) {
-      if (booking.paymentStatus === RetreatPaymentStatus.paid_in_full && paymentIntentId)
-        return giveBack("duplicate");
-      if (bookingClosed && !eventCancelled) return giveBack("cancelled");
-    }
     const amountPaidPence = booking.balanceAmountPence;
-    const claimed = await db.retreatBooking.updateMany({
-      where: {
-        id: booking.id,
-        paymentStatus: { not: RetreatPaymentStatus.paid_in_full },
-      },
-      data: {
-        paymentStatus: RetreatPaymentStatus.paid_in_full,
-        bookingStatus: RetreatBookingStatus.paid_in_full,
-        balancePaidPence: booking.balanceAmountPence,
-        balancePaidAt: new Date(),
-        stripeBalancePaymentIntentId: paymentIntentId || booking.stripeBalancePaymentIntentId,
-      },
+    const outcome = await db.$transaction(async (tx): Promise<Outcome> => {
+      const { current, eventCancelled, bookingClosed, earlierReturn } = await readLocked(tx);
+      if (earlierReturn) return { kind: "return", ...earlierReturn };
+      if (current.stripeBalancePaymentIntentId && !paymentIntentId) return { kind: "settled" };
+      if (current.stripeBalancePaymentIntentId === paymentIntentId && paymentIntentId)
+        return { kind: "settled" };
+      if (current.paymentStatus === RetreatPaymentStatus.paid_in_full)
+        return paymentIntentId ? giveBack(tx, "duplicate") : { kind: "settled" };
+      if (bookingClosed && !eventCancelled) return giveBack(tx, "cancelled");
+      await tx.retreatBooking.update({
+        where: { id: bookingId },
+        data: {
+          paymentStatus: RetreatPaymentStatus.paid_in_full,
+          bookingStatus: RetreatBookingStatus.paid_in_full,
+          balancePaidPence: current.balanceAmountPence,
+          balancePaidAt: new Date(),
+          stripeBalancePaymentIntentId: paymentIntentId || undefined,
+        },
+      });
+      return { kind: "applied" };
     });
-    if (claimed.count === 0) return true;
+    if (await finishUnlessApplied(outcome)) return true;
     if (await refundPaymentReceivedAfterEventCancellation(booking.id)) return true;
     await sendRetreatPaymentReceipt(booking.id, amountPaidPence).catch((error) => {
       console.error("Failed to send retreat balance receipt", error);
@@ -2996,6 +3080,72 @@ export async function processRetreatCheckoutCompleted(session: Stripe.Checkout.S
   }
 
   return false;
+}
+
+/** A payment method that finishes later has failed, so no money arrived. */
+export async function processRetreatCheckoutFailed(session: Stripe.Checkout.Session) {
+  const bookingId = session.metadata?.bookingId;
+  const kind = session.metadata?.kind;
+  if (!bookingId || (kind !== "retreat_instalment" && kind !== "retreat_balance")) return false;
+  const booking = await db.retreatBooking.findUnique({
+    where: { id: bookingId },
+    include: { retreatDate: true },
+  });
+  if (!booking) return false;
+
+  const failed = await db.$transaction(async (tx) => {
+    await lockRetreatDate(tx, booking.retreatDateId);
+    // The page can be paid again only once this one is forgotten. Each match happens once.
+    if (kind === "retreat_balance") {
+      const { count } = await tx.retreatBooking.updateMany({
+        where: {
+          id: bookingId,
+          stripeBalanceSessionId: session.id,
+          paymentStatus: { not: RetreatPaymentStatus.paid_in_full },
+        },
+        data: { stripeBalanceSessionId: null },
+      });
+      return count ? "balance" : null;
+    }
+    const sequence = Number(session.metadata?.instalmentSequence || "1");
+    if (sequence > 1) {
+      const { count } = await tx.retreatBookingInstalment.updateMany({
+        where: {
+          bookingId,
+          sequence,
+          stripeCheckoutSessionId: session.id,
+          status: RetreatInstalmentStatus.pending,
+        },
+        data: { stripeCheckoutSessionId: null },
+      });
+      return count ? "balance" : null;
+    }
+    const { count } = await tx.retreatBooking.updateMany({
+      where: { id: bookingId, bookingStatus: RetreatBookingStatus.pending },
+      data: {
+        bookingStatus: RetreatBookingStatus.cancelled,
+        paymentStatus: RetreatPaymentStatus.failed,
+        cancelledAt: new Date(),
+      },
+    });
+    if (!count) return null;
+    await tx.retreatBookingInstalment.updateMany({
+      where: { bookingId, status: RetreatInstalmentStatus.pending },
+      data: { status: RetreatInstalmentStatus.cancelled },
+    });
+    return "first";
+  });
+  if (failed)
+    await sendPaymentFailedEmail(
+      {
+        to: booking.purchaserEmail,
+        firstName: booking.purchaserFirstName,
+        retreatDate: booking.retreatDate,
+        about: { bookingId },
+      },
+      failed === "balance"
+    );
+  return true;
 }
 
 export async function createRetreatBalanceCheckout(input: {
@@ -3612,7 +3762,7 @@ export async function requestRetreatCancellation(input: {
         retreatDate: true,
         items: { where: { itemType: RetreatBookingItemType.addon } },
         cancellationRequests: { orderBy: { requestedAt: "desc" }, take: 1 },
-        refunds: { where: { status: RetreatRefundStatus.succeeded } },
+        refunds: { where: bookingRefunds },
       },
     });
     if (!booking) throw new Error("NOT_FOUND");
@@ -3777,7 +3927,7 @@ export async function approveRetreatCancellation(input: {
             retreatDate: true,
             giftPurchase: true,
             instalments: { orderBy: { sequence: "desc" } },
-            refunds: { where: { status: RetreatRefundStatus.succeeded } },
+            refunds: { where: bookingRefunds },
           },
         },
         refunds: { orderBy: { createdAt: "desc" }, take: 1 },
@@ -4033,6 +4183,7 @@ function parseStoredStripeRefunds(value: Prisma.JsonValue | null): StoredStripeR
 }
 
 export async function processRetreatRefundUpdated(refund: Stripe.Refund) {
+  if (await processUnappliedRefundUpdated(refund)) return true;
   const retreatRefundId = refund.metadata?.retreatRefundId || null;
   let record = retreatRefundId
     ? await db.retreatRefund.findUnique({
@@ -4046,7 +4197,7 @@ export async function processRetreatRefundUpdated(refund: Stripe.Refund) {
 
   if (!record) {
     const candidates = await db.retreatRefund.findMany({
-      where: { status: RetreatRefundStatus.processing },
+      where: { status: RetreatRefundStatus.processing, cancellationRequestId: { not: null } },
       include: {
         cancellationRequest: true,
         booking: { include: { retreatDate: true, giftPurchase: true } },

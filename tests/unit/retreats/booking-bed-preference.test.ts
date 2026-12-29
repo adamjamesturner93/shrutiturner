@@ -19,8 +19,10 @@ const db = {
     findMany: vi.fn(),
     update: vi.fn(),
   },
+  retreatRefund: { findMany: vi.fn() },
   retreatBooking: {
     findUnique: vi.fn(),
+    findUniqueOrThrow: vi.fn(),
     count: vi.fn(),
     aggregate: vi.fn(),
     create: vi.fn(),
@@ -30,6 +32,7 @@ const db = {
   giftPurchase: {
     findFirst: vi.fn(),
     findUnique: vi.fn(),
+    findUniqueOrThrow: vi.fn(),
     updateMany: vi.fn(),
     count: vi.fn(),
     aggregate: vi.fn(),
@@ -128,6 +131,7 @@ const date = {
 beforeEach(() => {
   vi.clearAllMocks();
   clock.now = new Date("2027-01-15T12:00:00Z");
+  db.retreatRefund.findMany.mockResolvedValue([]);
   db.$transaction.mockImplementation((callback: (tx: typeof db) => Promise<unknown>) =>
     callback(db)
   );
@@ -305,6 +309,14 @@ describe("Stripe workshop settlement", () => {
         retreatDate: { ...date, retreatType: "online", stripeWorkshopProductId: "prod" },
       })
       .mockResolvedValue(null);
+    db.retreatBooking.findUniqueOrThrow.mockResolvedValue({
+      id: "booking-1",
+      bookingStatus: "pending",
+      createdAt: new Date(),
+      items: [],
+      retreatDate: date,
+      instalments: [{ id: "instalment", sequence: 1, status: "pending" }],
+    });
     paymentResolve.mockResolvedValue({
       totalPence: total,
       originalTotalPence: 3500,
@@ -346,8 +358,14 @@ describe("Stripe workshop settlement", () => {
       items: [],
       retreatDate: date,
     });
+    db.retreatBooking.findUniqueOrThrow.mockResolvedValue({
+      id: "booking-1",
+      bookingStatus: "paid_in_full",
+      items: [],
+      retreatDate: date,
+      instalments: [{ id: "instalment", sequence: 1, status: "paid" }],
+    });
     paymentResolve.mockResolvedValue({ totalPence: 0, items: [] });
-    db.retreatBookingInstalment.updateMany.mockResolvedValue({ count: 0 });
     expect(await processRetreatCheckoutCompleted(event)).toBe(true);
     expect(db.retreatBooking.update).not.toHaveBeenCalled();
     expect(db.retreatBookingItem.update).not.toHaveBeenCalled();
@@ -376,6 +394,11 @@ describe("discounted workshop gift settlement", () => {
       promotionDiscountPence: 3500 - total,
       promotionCodeSnapshot: "SAVE",
       stripePromotionCodeId: "promo",
+    });
+    db.giftPurchase.findUniqueOrThrow.mockResolvedValue({
+      id: "gift-1",
+      status: "pending_payment",
+      retreatDate: date,
     });
     db.giftPurchase.updateMany.mockResolvedValue({ count: 1 });
     const event = {
@@ -612,6 +635,45 @@ describe("Stirling gift cancellation review", () => {
       );
     }
   );
+  it("rechecks the deposit deadline as the payment page is made", async () => {
+    const occurrence = {
+      ...date,
+      externalDateId: stirlingDateId,
+      startsAt: new Date("2027-06-11T14:00Z"),
+      endsAt: new Date("2027-06-13T12:00Z"),
+    };
+    db.retreatDate.findFirstOrThrow.mockResolvedValue(occurrence);
+    db.retreatDate.findUnique.mockResolvedValue(occurrence);
+    // The deposit is allowed, then time passes while the booking is saved.
+    const depositSavedAt = async (time: string) => {
+      clock.now = new Date("2027-03-08T23:28:59.999Z");
+      db.retreatBooking.create.mockImplementationOnce(async () => {
+        clock.now = new Date(time);
+        return { id: "booking-1" };
+      });
+      return createRetreatCheckout({
+        ...input,
+        retreatDateId: stirlingDateId,
+        bedPreference: "twin",
+        paymentOption: "deposit",
+      });
+    };
+    const before = Date.now();
+    await depositSavedAt("2027-03-08T23:29:01.499Z");
+    const open = stripeCreate.mock.calls[0][0].expires_at * 1000 - before;
+    expect(open).toBeGreaterThan(30 * 60_000);
+    expect(open).toBeLessThan(30 * 60_000 + 59_500);
+
+    stripeCreate.mockClear();
+    await expect(depositSavedAt("2027-03-08T23:29:55Z")).rejects.toThrow("RETREAT_DEPOSIT_CLOSED");
+    expect(stripeCreate).not.toHaveBeenCalled();
+    expect(db.retreatBooking.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: { id: "booking-1" },
+        data: expect.objectContaining({ bookingStatus: "cancelled" }),
+      })
+    );
+  });
   describe("once the Stirling deposit deadline has passed", () => {
     beforeEach(() => {
       clock.now = new Date("2027-03-09T00:00:00Z");

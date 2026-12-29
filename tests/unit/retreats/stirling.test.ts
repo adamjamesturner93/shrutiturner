@@ -1,8 +1,8 @@
-import { retreatCheckoutExpiry } from "@/lib/retreats/payment-window";
+import { depositCheckoutExpiry } from "@/lib/retreats/payment-window";
 import { createElement } from "react";
 import { render } from "@react-email/render";
 import RetreatBookingEmail from "@/emails/retreat-booking";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   retreatGiftCode,
   stirlingGiftTerms,
@@ -108,10 +108,18 @@ describe("Stirling cancellation and booking", () => {
       expect(stirlingPaymentCopy(terms)?.choice).toBe("Pay in full when you book.");
       expect(retreatGiftCode(terms)).toMatch(/^GIFT-RT-S2-/);
     }
-    const lastDeposit = new Date("2027-03-08T23:28:59Z").getTime();
-    expect(retreatCheckoutExpiry(lastDeposit) * 1000).toBeLessThanOrEqual(
-      new Date("2027-03-09T00:00:00Z").getTime()
-    );
+    const { balanceDueAt } = at("2027-03-08T23:28:59Z");
+    const minutesOpen = (time: string) => {
+      const now = new Date(time);
+      vi.useFakeTimers({ now });
+      const expiry = depositCheckoutExpiry(balanceDueAt, now);
+      vi.useRealTimers();
+      return expiry && (expiry * 1000 - now.getTime()) / 60_000;
+    };
+    expect(minutesOpen("2027-03-08T12:00:00Z")).toBe(31);
+    // A slow request that began before the cut-off still closes by the deadline.
+    expect(minutesOpen("2027-03-08T23:29:01Z")).toBeCloseTo(30 + 58 / 60, 3);
+    expect(minutesOpen("2027-03-08T23:29:50Z")).toBeNull();
   });
 
   it("takes full payment only from 9 March, without offering a refund deadline that has passed", () => {
@@ -127,7 +135,9 @@ describe("Stirling cancellation and booking", () => {
     const code = retreatGiftCode(late);
     expect(code).toMatch(/^GIFT-RT-S3-/);
     expect(stirlingGiftTerms(code, date)).toMatchObject({ notice, giftTermsVersion: 3 });
-    expect(stirlingFullPaymentNote).toBe("From 9 March 2027, full payment is due when you book.");
+    expect(stirlingFullPaymentNote).toBe(
+      "You can start a deposit payment before 11.29 pm UK time on 8 March. After that, you’ll need to pay in full when you book. The deadline for paying your balance or requesting a deposit refund is still 11.59 pm that evening."
+    );
     const booked = bookedStirlingTerms({
       giftPurchaseId: "gift",
       paymentStatus: "paid_in_full",

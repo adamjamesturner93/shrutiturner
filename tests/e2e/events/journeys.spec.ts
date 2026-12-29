@@ -186,6 +186,38 @@ test.describe("The Nature of Connection", () => {
     });
   });
 
+  test("says the booking is being checked until the payment has been applied", async ({ page }) => {
+    const email = newEmail("slow");
+    await page.goto(checkout(1));
+    await fillBuyer(page, email);
+    await pay(page, /£35/, 3500);
+    await page.getByRole("button", { name: "Pay with a slow notice" }).click();
+    const checking = page.getByRole("heading", { name: "We’re checking your booking" });
+    const message = mainContent(page).getByText(
+      "We’ve received your payment and we’re checking your booking. Please don’t pay again."
+    );
+    await expect(checking).toBeVisible();
+    await expect(message).toBeVisible();
+    await accessible(page);
+    await page.reload();
+    await expect(message).toBeVisible();
+    expect(await bookingFor(email)).toMatchObject({ paymentStatus: "unpaid" });
+
+    // The notice arrives, twice. The page moves on without being reloaded.
+    const session = new URL(page.url()).searchParams.get("session_id");
+    const notice = await page.request.get(`http://127.0.0.1:3798/retry/${session}`);
+    expect(await notice.json()).toEqual({ same: 200, fresh: 200 });
+    await expect(page.getByRole("heading", { name: "Payment received" })).toBeVisible();
+    await expect(checking).toHaveCount(0);
+    const booking = await bookingFor(email);
+    expect(booking).toMatchObject({ paymentStatus: "paid_in_full" });
+    expect(
+      (await emailsFor(booking.id)).filter(
+        (item) => item.templateKey === "retreat-deposit-confirmation"
+      )
+    ).toHaveLength(1);
+  });
+
   test("emails a pair's guest directly, once, however often payment is confirmed", async ({
     page,
   }) => {

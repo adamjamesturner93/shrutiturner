@@ -37,9 +37,13 @@ import {
 import { addCredits } from "@/lib/credits/credit-service";
 import { startOrSwitchMembership } from "@/lib/membership/membership-service";
 import { qualifyReferral } from "@/lib/referrals/referral-service";
-import { processGiftPurchaseCheckoutCompleted } from "@/lib/gifts/service";
+import {
+  processGiftPurchaseCheckoutCompleted,
+  processGiftPurchaseCheckoutFailed,
+} from "@/lib/gifts/service";
 import {
   processRetreatCheckoutCompleted,
+  processRetreatCheckoutFailed,
   processRetreatRefundUpdated,
 } from "@/lib/retreats/service";
 import { processSmallGroupCheckoutCompleted } from "@/lib/small-groups/service";
@@ -1764,22 +1768,22 @@ async function handleStripeEvent(event: Stripe.Event) {
     event.type === "checkout.session.completed" ||
     event.type === "checkout.session.async_payment_succeeded"
   ) {
-    if (await fulfilProgrammeCheckout(event.data.object as Stripe.Checkout.Session)) return;
-  }
-  if (event.type === "checkout.session.completed") {
     const session = event.data.object as Stripe.Checkout.Session;
-    const handledRetreat = await processRetreatCheckoutCompleted(session);
-    if (handledRetreat) {
-      return;
-    }
-    const handledGift = await processGiftPurchaseCheckoutCompleted(session);
-    if (handledGift) {
-      return;
-    }
-    const handledProgramme = await processSmallGroupCheckoutCompleted(session);
-    if (!handledProgramme) {
-      await processCheckoutCompleted(event, session);
-    }
+    // Some payment methods finish later, and are then reported again as succeeded or failed.
+    // Subscriptions follow their invoices instead.
+    if (session.payment_status === "unpaid" && session.mode !== "subscription") return;
+    if (await fulfilProgrammeCheckout(session)) return;
+    if (await processRetreatCheckoutCompleted(session)) return;
+    if (await processGiftPurchaseCheckoutCompleted(session)) return;
+    if (await processSmallGroupCheckoutCompleted(session)) return;
+    await processCheckoutCompleted(event, session);
+    return;
+  }
+
+  if (event.type === "checkout.session.async_payment_failed") {
+    const session = event.data.object as Stripe.Checkout.Session;
+    if (await processRetreatCheckoutFailed(session)) return;
+    await processGiftPurchaseCheckoutFailed(session);
     return;
   }
 
@@ -1833,7 +1837,7 @@ async function handleStripeEvent(event: Stripe.Event) {
 }
 
 async function resolveBillingEventUserId(event: Stripe.Event) {
-  if (event.type === "checkout.session.completed") {
+  if (event.type.startsWith("checkout.session.")) {
     const session = event.data.object as Stripe.Checkout.Session;
     return session.metadata?.userId || null;
   }

@@ -155,7 +155,8 @@ http
         payment_status: "paid",
         payment_intent: nextId("pi"),
       });
-      const status = await deliver(session);
+      // The customer can be sent back before the website hears about the payment.
+      const status = action === "slow" ? 200 : await deliver(session);
       if (status !== 200) return send({ error: `Webhook returned ${status}` }, 500);
       response.writeHead(303, { Location: session.public.success_url });
       return response.end();
@@ -165,6 +166,7 @@ http
       <h1>Local payment page</h1><p data-amount>${session.public.amount_total}</p>
       ${url.searchParams.has("declined") ? '<p role="alert">Your card was declined.</p>' : ""}
       <form method="post"><button>Pay</button></form>
+      <form method="post" action="/pay/${id}/slow"><button>Pay with a slow notice</button></form>
       <form method="post" action="/pay/${id}/decline"><button>Pay with a declined card</button></form>
       <a href="${session.public.cancel_url.replace(/&/g, "&amp;")}">Back to the website</a></main></html>`);
   })

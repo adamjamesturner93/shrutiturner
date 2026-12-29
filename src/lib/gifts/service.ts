@@ -22,7 +22,11 @@ import {
   isLapsedRetreatPlaceFree,
   lockRetreatDate,
 } from "@/lib/retreats/service";
-import { returnUnappliedPayment } from "@/lib/retreats/unapplied-payment";
+import {
+  returnUnappliedPayment,
+  sendPaymentFailedEmail,
+  sendReturnEmails,
+} from "@/lib/retreats/unapplied-payment";
 import { buildAbsoluteUrl } from "@/lib/app-url";
 import { assertNoResourceDisputeHold } from "@/lib/billing/dispute-service";
 import { getStripeClient } from "@/lib/billing/stripe-client";
@@ -330,6 +334,8 @@ export async function processGiftPurchaseCheckoutCompleted(session: Stripe.Check
     },
   });
   if (!gift) return false;
+  // Some payment methods finish later. Stripe tells us again once the money has arrived.
+  if (session.payment_status === "unpaid") return true;
   const workshopPayment =
     session.metadata?.workshopDiscountVersion === "2" && gift.retreatDate
       ? await getWorkshopPayment({
@@ -351,35 +357,59 @@ export async function processGiftPurchaseCheckoutCompleted(session: Stripe.Check
       !["paid", "no_payment_required"].includes(session.payment_status))
   )
     throw new Error("WORKSHOP_PAYMENT_MISMATCH");
+  // Otherwise only a free gift can be complete without a payment.
+  if (
+    session.payment_status !== "paid" &&
+    !workshopPayment &&
+    !gift.stripePromotionCodeId &&
+    gift.totalPaidPence > 0
+  )
+    throw new Error("GIFT_PAYMENT_MISMATCH");
   const retreatDate = gift.retreatDate;
+  const paidWith = workshopPayment?.paymentIntentId || paymentIntentId || null;
   const outcome = await db.$transaction(async (tx) => {
-    // The buyer's hold may have ended before they paid. A hold that is still running keeps its place.
-    if (kind === "retreat_gift" && retreatDate && retreatDate.status !== "cancelled") {
-      const unpaid =
-        gift.status === GiftPurchaseStatus.pending_payment ||
-        gift.status === GiftPurchaseStatus.expired;
-      if (unpaid) await lockRetreatDate(tx, retreatDate.id);
-      const holdEnded =
-        gift.status === GiftPurchaseStatus.expired ||
-        Boolean(gift.expiresAt && gift.expiresAt <= new Date());
-      if (gift.status === GiftPurchaseStatus.cancelled && !gift.stripePaymentIntentId)
-        return "unavailable";
-      if (
-        unpaid &&
-        holdEnded &&
-        !(await isLapsedRetreatPlaceFree(tx, {
-          retreatDate,
-          guestCount: gift.retreatGuestCount ?? 1,
-          roomOptionId: gift.retreatRoomOptionId,
-          bookings: 1,
-        }))
-      ) {
-        await tx.giftPurchase.updateMany({
-          where: { id: giftPurchaseId, status: gift.status },
-          data: { status: GiftPurchaseStatus.cancelled },
+    if (kind === "retreat_gift" && retreatDate) {
+      // Notices can overlap, so decide from what is saved now, with the date locked.
+      await lockRetreatDate(tx, retreatDate.id);
+      const current = await tx.giftPurchase.findUniqueOrThrow({
+        where: { id: giftPurchaseId },
+        include: { retreatDate: true },
+      });
+      if (current.purchasedAt) return "settled";
+      const cancelled = current.retreatDate.status === "cancelled";
+      const open =
+        current.status === GiftPurchaseStatus.pending_payment ||
+        current.status === GiftPurchaseStatus.expired;
+      const giveBack = async () => {
+        const reason = cancelled ? ("cancelled" as const) : ("unavailable" as const);
+        // A free gift has no payment to return, so tell the buyer only the first time.
+        if (!paidWith && !open) return "settled";
+        await tx.giftPurchase.update({
+          where: { id: giftPurchaseId },
+          data: {
+            status: GiftPurchaseStatus.cancelled,
+            stripePaymentIntentId: paidWith || undefined,
+          },
         });
-        return "unavailable";
-      }
+        return { reason };
+      };
+      if (current.status === GiftPurchaseStatus.cancelled) return giveBack();
+      if (!open) return "settled";
+      // A hold that is still running keeps its place.
+      const holdEnded =
+        current.status === GiftPurchaseStatus.expired ||
+        Boolean(current.expiresAt && current.expiresAt <= new Date());
+      if (
+        cancelled ||
+        (holdEnded &&
+          !(await isLapsedRetreatPlaceFree(tx, {
+            retreatDate: current.retreatDate,
+            guestCount: current.retreatGuestCount ?? 1,
+            roomOptionId: current.retreatRoomOptionId,
+            bookings: 1,
+          })))
+      )
+        return giveBack();
     }
     const claimed = await tx.giftPurchase.updateMany({
       where: {
@@ -409,28 +439,26 @@ export async function processGiftPurchaseCheckoutCompleted(session: Stripe.Check
     });
     return claimed.count > 0 ? "applied" : "settled";
   });
-  if (outcome === "unavailable" && retreatDate) {
-    const refundId = await returnUnappliedPayment({
-      reason: "unavailable",
-      paymentIntentId: workshopPayment?.paymentIntentId || paymentIntentId,
-      amountPence: session.amount_total,
-      currency: gift.currency,
-      to: gift.purchaserEmail,
-      firstName: gift.purchaserFirstName,
-      retreatDate,
-      reference: { giftPurchaseId },
-    });
-    // Recorded only after the refund, so a failed one is tried again.
-    await db.giftPurchase.update({
-      where: { id: giftPurchaseId },
-      data: {
-        status: GiftPurchaseStatus.refunded,
-        stripePaymentIntentId: workshopPayment?.paymentIntentId || paymentIntentId || undefined,
-        stripeRefundId: refundId,
-        refundedAmountPence: session.amount_total ?? gift.totalPaidPence,
-        refundedAt: new Date(),
-      },
-    });
+  if (typeof outcome === "object") {
+    if (paidWith)
+      await returnUnappliedPayment({
+        reference: { giftPurchaseId },
+        reason: outcome.reason,
+        paymentIntentId: paidWith,
+      });
+    else
+      await sendReturnEmails(
+        {
+          to: gift.purchaserEmail,
+          firstName: gift.purchaserFirstName,
+          retreatDate,
+          about: { giftPurchaseId },
+          amountPence: 0,
+          currency: gift.currency,
+        },
+        outcome.reason,
+        "free"
+      );
     return true;
   }
   const purchaseCompletedNow = outcome === "applied";
@@ -456,6 +484,36 @@ export async function processGiftPurchaseCheckoutCompleted(session: Stripe.Check
     });
   }
 
+  return true;
+}
+
+/** A payment method that finishes later has failed, so no money arrived. */
+export async function processGiftPurchaseCheckoutFailed(session: Stripe.Checkout.Session) {
+  const kind = session.metadata?.kind;
+  const giftPurchaseId = session.metadata?.giftPurchaseId;
+  if (!giftPurchaseId || (kind !== "retreat_gift" && kind !== "small_group_gift")) return false;
+  const gift = await db.giftPurchase.findUnique({
+    where: { id: giftPurchaseId },
+    include: { retreatDate: true },
+  });
+  if (!gift) return false;
+  const failed = await db.giftPurchase.updateMany({
+    where: {
+      id: giftPurchaseId,
+      status: { in: [GiftPurchaseStatus.pending_payment, GiftPurchaseStatus.expired] },
+    },
+    data: { status: GiftPurchaseStatus.cancelled },
+  });
+  if (failed.count && gift.retreatDate)
+    await sendPaymentFailedEmail(
+      {
+        to: gift.purchaserEmail,
+        firstName: gift.purchaserFirstName,
+        retreatDate: gift.retreatDate,
+        about: { giftPurchaseId },
+      },
+      false
+    );
   return true;
 }
 

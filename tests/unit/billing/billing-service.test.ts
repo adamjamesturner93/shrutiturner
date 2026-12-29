@@ -45,6 +45,8 @@ const startOrSwitchMembershipMock = vi.fn();
 const qualifyReferralMock = vi.fn();
 const processGiftPurchaseCheckoutCompletedMock = vi.fn();
 const processRetreatCheckoutCompletedMock = vi.fn();
+const processGiftPurchaseCheckoutFailedMock = vi.fn();
+const processRetreatCheckoutFailedMock = vi.fn();
 const processSmallGroupCheckoutCompletedMock = vi.fn();
 const sendMembershipCheckoutConfirmationNoticeMock = vi.fn();
 const sendRenewalCoolingOffNoticeMock = vi.fn();
@@ -172,10 +174,12 @@ vi.mock("@/lib/referrals/referral-service", () => ({
 
 vi.mock("@/lib/gifts/service", () => ({
   processGiftPurchaseCheckoutCompleted: processGiftPurchaseCheckoutCompletedMock,
+  processGiftPurchaseCheckoutFailed: processGiftPurchaseCheckoutFailedMock,
 }));
 
 vi.mock("@/lib/retreats/service", () => ({
   processRetreatCheckoutCompleted: processRetreatCheckoutCompletedMock,
+  processRetreatCheckoutFailed: processRetreatCheckoutFailedMock,
 }));
 
 vi.mock("@/lib/small-groups/service", () => ({
@@ -1124,6 +1128,34 @@ describe("billing-service Stripe integration", () => {
 
     expect(addCreditsMock).not.toHaveBeenCalled();
     expect(consumeReferralDiscountMock).not.toHaveBeenCalled();
+  });
+
+  it("waits for a delayed payment before giving anything", async () => {
+    billingEventFindUniqueMock.mockResolvedValue(null);
+    const send = (type: string, payment_status: string) =>
+      processStripeWebhookEvent(
+        event({
+          id: `evt_${type}`,
+          type,
+          object: {
+            id: "cs_delayed",
+            mode: "payment",
+            payment_status,
+            metadata: { userId: "user_123", kind: "credits", bundleSize: "3" },
+          },
+        })
+      );
+    await send("checkout.session.completed", "unpaid");
+    expect(processRetreatCheckoutCompletedMock).not.toHaveBeenCalled();
+    expect(addCreditsMock).not.toHaveBeenCalled();
+    await send("checkout.session.async_payment_failed", "unpaid");
+    expect(processRetreatCheckoutFailedMock).toHaveBeenCalledTimes(1);
+    expect(processGiftPurchaseCheckoutFailedMock).toHaveBeenCalledTimes(1);
+    expect(addCreditsMock).not.toHaveBeenCalled();
+    await send("checkout.session.async_payment_succeeded", "paid");
+    expect(processRetreatCheckoutCompletedMock).toHaveBeenCalledTimes(1);
+    expect(processGiftPurchaseCheckoutCompletedMock).toHaveBeenCalledTimes(1);
+    expect(addCreditsMock).toHaveBeenCalledTimes(1);
   });
 
   it("grants credit entitlements from a completed one-off checkout webhook only once", async () => {

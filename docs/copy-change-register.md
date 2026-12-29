@@ -221,7 +221,10 @@ No additional copy proposal requires approval.
 **New wording — AWAITING OWNER APPROVAL:**
 
 - Cookie policy storage table: `st-analytics-pending` browser session storage. “Keep an analytics event that could not be sent before you moved to another page, such as choosing to continue to payment.” “Up to 30 minutes, within the browser tab session.”
-- Refund emails for a payment that could not be used: `src/emails/retreat-payment-returned.tsx`.
+- Emails for a payment that could not be used, in `src/emails/retreat-payment-returned.tsx`: refund being processed, refund completed, free ticket that could not be used, and payment that failed.
+- Email to the admin address when Stripe could not complete one of these refunds: `src/lib/retreats/unapplied-payment.ts`.
+- Confirmation page while a payment is being checked: “We’re checking your booking”, the review's sentence “We’ve received your payment and we’re checking your booking. Please don’t pay again.”, its version for free orders, and “This page updates by itself. We’ll also email you.”
+- Stirling refund policy, using the review's wording: “You can start a deposit payment before 11.29 pm UK time on 8 March. After that, you’ll need to pay in full when you book. The deadline for paying your balance or requesting a deposit refund is still 11.59 pm that evening.”
 - Confirmation page when the place had gone: “Your booking isn’t confirmed”.
 - Room choices: “There’s one place left.”
 - Recording answer for other workshops: “No, this workshop won’t be recorded.”

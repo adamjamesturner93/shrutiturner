@@ -1,3 +1,4 @@
+import { RefreshWhileWaiting } from "@/components/refresh-while-waiting";
 import { AnalyticsPage } from "@/components/analytics/page";
 import { formatRetreatDate, formatRetreatDateTimeRange } from "@/lib/retreats/presentation";
 import type { Metadata } from "next";
@@ -44,6 +45,31 @@ export default async function Page({
                 <Link href="/contact">Get help</Link>
               </Button>
             </div>
+          </div>
+        </main>
+      </Layout>
+    );
+  if (state.checking)
+    return (
+      <Layout footerVariant="utility">
+        <RefreshWhileWaiting />
+        <main className="section-wash flex-1 px-4 py-14 md:py-20">
+          <div
+            className="marketing-panel mx-auto max-w-2xl rounded-[2rem] p-7 text-center md:p-10"
+            role="status"
+          >
+            <h1 className="text-3xl md:text-4xl">We’re checking your booking</h1>
+            <p className="text-muted-foreground mx-auto mt-4 max-w-xl leading-relaxed">
+              {state.paidNowPence > 0
+                ? "We’ve received your payment and we’re checking your booking. Please don’t pay again."
+                : "We’ve received your order and we’re checking your booking."}
+            </p>
+            <p className="text-muted-foreground mx-auto mt-3 max-w-xl leading-relaxed">
+              This page updates by itself. We’ll also email you.
+            </p>
+            <Button asChild variant="outline" className="mt-7">
+              <Link href="/contact">Get help</Link>
+            </Button>
           </div>
         </main>
       </Layout>

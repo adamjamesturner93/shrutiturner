@@ -16,6 +16,8 @@ export type RetreatCheckoutSuccessState = {
   paymentComplete: boolean;
   /** The place had gone by the time this payment arrived, so it was returned. */
   returned: boolean;
+  /** Payment has reached Stripe, but the website has not yet given it a place. */
+  checking: boolean;
   guestCount: number;
   paidNowPence: number;
   currency: string;
@@ -49,9 +51,11 @@ export async function getRetreatCheckoutSuccessState(
     if (!gift?.retreatDate || gift.stripeCheckoutSessionId !== session.id) {
       throw new Error("INVALID_SESSION");
     }
-    const returned = ["cancelled", "refunded"].includes(gift.status) && !gift.purchasedAt;
+    const accepted = Boolean(gift.purchasedAt);
+    const returned = ["cancelled", "refunded"].includes(gift.status) && !accepted;
     return {
       returned,
+      checking: paymentComplete && !accepted && !returned,
       analyticsPurchase: initialPurchase({
         sessionId: session.id,
         expectedSessionId: gift.stripeCheckoutSessionId,
@@ -63,7 +67,7 @@ export async function getRetreatCheckoutSuccessState(
         slug: gift.retreatDate.retreatSlug,
         eventKind: gift.retreatDate.eventKind,
         outstandingPence: 0,
-        cancelled: returned,
+        accepted: accepted && !["cancelled", "refunded"].includes(gift.status),
       }),
       kind: "gift",
       title: gift.retreatDate.retreatTitleSnapshot,
@@ -93,10 +97,12 @@ export async function getRetreatCheckoutSuccessState(
     if (!booking || booking.stripeDepositSessionId !== session.id) {
       throw new Error("INVALID_SESSION");
     }
+    const closed = ["cancelled", "refunded"].includes(booking.bookingStatus);
+    const returned = closed && booking.depositPaidPence + booking.balancePaidPence === 0;
+    const accepted = !closed && booking.bookingStatus !== "pending";
     return {
-      returned:
-        ["cancelled", "refunded"].includes(booking.bookingStatus) &&
-        booking.depositPaidPence + booking.balancePaidPence === 0,
+      returned,
+      checking: paymentComplete && !accepted && !closed,
       analyticsPurchase: initialPurchase({
         sessionId: session.id,
         expectedSessionId: booking.stripeDepositSessionId,
@@ -109,7 +115,7 @@ export async function getRetreatCheckoutSuccessState(
         slug: booking.retreatDate.retreatSlug,
         eventKind: booking.retreatDate.eventKind,
         outstandingPence: booking.balanceAmountPence,
-        cancelled: booking.bookingStatus === "cancelled",
+        accepted,
       }),
       kind: "booking",
       title: booking.retreatDate.retreatTitleSnapshot,
