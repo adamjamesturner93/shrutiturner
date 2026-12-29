@@ -5,8 +5,21 @@ import { connectionSlug, stirlingSlug } from "../events/seed";
 const site = "https://shrutiturner.co.uk";
 type Event = { name: string; params: Record<string, unknown> };
 
+// A streamed page briefly holds its content twice. It has settled once the page is interactive.
+async function settled(page: Page) {
+  await expect(page.locator('div[hidden][id^="S:"]')).toHaveCount(0);
+  await expect(page.locator("main h1")).toHaveCount(1);
+}
+
 /** Opens the built site at its real address. Nothing leaves this computer. */
-async function visit(page: Page, path: string, api: Record<string, () => object> = {}) {
+async function visit(
+  page: Page,
+  path: string,
+  api: Record<string, () => object> = {},
+  { slowTag = false } = {}
+) {
+  let tagArrives = () => {};
+  const tag = slowTag ? new Promise<void>((resolve) => (tagArrives = resolve)) : null;
   const events: Event[] = [];
   const cloudflare: string[] = [];
   await page.exposeFunction("recordEvent", (name: string, params: Event["params"]) => {
@@ -14,11 +27,18 @@ async function visit(page: Page, path: string, api: Record<string, () => object>
   });
   await page.route("**/*", async (route) => {
     const url = new URL(route.request().url());
-    if (url.hostname === "www.googletagmanager.com")
-      return route.fulfill({
-        contentType: "text/javascript",
-        body: "window.gtag=function(){var a=arguments;if(a[0]==='event')parent.recordEvent(a[1],a[2])};",
-      });
+    if (url.hostname === "www.googletagmanager.com") {
+      await tag;
+      // The page that asked for it may have gone by now.
+      return route
+        .fulfill({
+          contentType: "text/javascript",
+          body: "window.gtag=function(){var a=arguments;if(a[0]==='event')parent.recordEvent(a[1],a[2])};",
+        })
+        .catch(() => {});
+    }
+    if (url.hostname === "checkout.stripe.com")
+      return route.fulfill({ contentType: "text/html", body: "<h1>Payment page</h1>" });
     if (url.hostname === "challenges.cloudflare.com") {
       cloudflare.push(url.href);
       return route.fulfill({
@@ -37,12 +57,11 @@ async function visit(page: Page, path: string, api: Record<string, () => object>
   });
   await page.addInitScript(() => sessionStorage.setItem("newsletter_shown", "true"));
   await page.goto(path);
-  // A streamed page briefly holds its content twice. It has settled once the page is interactive.
   await expect(page.locator("[data-cookie-consent-banner]")).toBeVisible();
-  await expect(page.locator('div[hidden][id^="S:"]')).toHaveCount(0);
-  await expect(page.locator("main h1")).toHaveCount(1);
+  await settled(page);
   return {
     cloudflare,
+    tagArrives: () => tagArrives(),
     named: (name: string) => events.filter((event) => event.name === name),
     all: () => JSON.stringify(events),
   };
@@ -156,6 +175,46 @@ test("event structured data matches the visible event", async ({ page }) => {
   expect(event.offers.priceCurrency).toBe("GBP");
 });
 
+test("event search details are the same before and after the page runs", async ({
+  page,
+  request,
+}) => {
+  const read = (html: string | null) =>
+    page.evaluate((source) => {
+      const from = source ? new DOMParser().parseFromString(source, "text/html") : document;
+      const all = (selector: string, name: string) =>
+        [...from.querySelectorAll(selector)].map((item) => item.getAttribute(name));
+      return {
+        title: from.querySelector("title")?.textContent,
+        description: all('meta[name="description"]', "content"),
+        canonical: all('link[rel="canonical"]', "href"),
+        robots: all('meta[name="robots"]', "content"),
+        sharing: ["og:title", "og:description", "og:image", "og:url"].map((name) =>
+          all(`meta[property="${name}"]`, "content")
+        ),
+        card: ["title", "description", "image"].map((name) =>
+          all(`meta[name="twitter:${name}"]`, "content")
+        ),
+      };
+    }, html);
+  for (const slug of [stirlingSlug, connectionSlug]) {
+    const html = await (await request.get(`${origin}/retreats/${slug}`)).text();
+    if (slug === stirlingSlug) await visit(page, `/retreats/${slug}`);
+    else await page.goto(`/retreats/${slug}`);
+    await page.waitForLoadState("load");
+    await settled(page);
+    await expect(page.locator("#booking")).toBeVisible();
+    const served = await read(html);
+    expect(await read(null)).toEqual(served);
+    if (slug === stirlingSlug)
+      expect(served).toMatchObject({
+        title: "Yoga & Walking Weekend near Stirling | Shruti Turner",
+        description: ["Two nights of yoga, walking and good food near Stirling in June 2027."],
+        canonical: [`${site}/retreats/${slug}`],
+      });
+  }
+});
+
 test("article structured data matches the article", async ({ page }) => {
   await visit(page, "/blog/strength-training-chronic-illness");
   const schemas = (await page.locator('script[type="application/ld+json"]').allTextContents()).map(
@@ -215,24 +274,38 @@ test("coaching: a poster scan is followed to one enquiry, through a failed try",
 });
 
 test("contact: one start and one success, without the topic or message", async ({ page }) => {
-  let tries = 0;
+  const answers = [
+    reply(500, {}),
+    // Replies that don't confirm the message was saved are not counted.
+    reply(200, {}),
+    reply(200, { ok: true, id: "private-id" }),
+  ];
   const log = await visit(page, "/contact?topic=accessibility", {
-    "/api/contact": () =>
-      tries++ ? { status: 200, json: { ok: true } } : { status: 500, json: {} },
+    "/api/contact": () => answers.shift()!(),
   });
   await accept(page);
-  await page.locator("#contact-name").fill("Private Person");
-  await page.locator("#contact-email").fill("private@example.com");
-  await page.locator("#contact-message").fill("private health detail");
   const form = page.locator("form").filter({ has: page.locator("#contact-name") });
-  await form.getByRole("checkbox").check();
   const send = form.locator('button[type="submit"]');
+  const fill = async () => {
+    await page.locator("#contact-name").fill("Private Person");
+    await page.locator("#contact-email").fill("private@example.com");
+    await page.locator("#contact-message").fill("private health detail");
+    await form.getByRole("checkbox").check();
+  };
+  await fill();
   await send.click();
   await expect(form.getByRole("alert").last()).toBeVisible();
+  await send.click();
+  await expect(form).toHaveCount(0);
+  expect(answers).toHaveLength(1);
   expect(log.named("contact_submit_success")).toHaveLength(0);
+  expect(log.named("contact_start")).toHaveLength(1);
+  await page.reload();
+  await expect.poll(() => log.named("page_view").length).toBe(2);
+  await settled(page);
+  await fill();
   await send.click();
   await expect.poll(() => log.named("contact_submit_success").length).toBe(1);
-  expect(log.named("contact_start")).toHaveLength(1);
   expect(log.all()).not.toMatch(/private|accessib|health/i);
 });
 
@@ -242,6 +315,7 @@ test("newsletter: only an accepted form counts, and nothing after consent is wit
   const answers = [
     reply(500, {}),
     reply(200, { state: "subscribed" }),
+    reply(200, {}),
     reply(200, { state: "pending" }),
   ];
   const log = await visit(page, "/subscribe", {
@@ -257,15 +331,19 @@ test("newsletter: only an accepted form counts, and nothing after consent is wit
     await form.locator('button[type="submit"]').click();
   };
   await submit();
-  await expect.poll(() => answers.length).toBe(2);
-  await submit();
-  await expect.poll(() => answers.length).toBe(1);
-  await expect(page.locator("#subscribe-first-name")).toHaveCount(0);
-  expect(log.named("newsletter_submit")).toHaveLength(0);
-  await page.reload();
-  await expect(page.locator('iframe[title="Analytics"]')).toHaveCount(1);
-  await expect(page.locator("main h1")).toHaveCount(1);
-  await expect.poll(() => log.named("page_view").length).toBe(2);
+  await expect.poll(() => answers.length).toBe(3);
+  // An address already confirmed, then a reply that doesn't say what happened.
+  for (const left of [2, 1]) {
+    await submit();
+    await expect.poll(() => answers.length).toBe(left);
+    await expect(page.locator("#subscribe-first-name")).toHaveCount(0);
+    expect(log.named("newsletter_submit")).toHaveLength(0);
+    await page.reload();
+    await expect(page.locator('iframe[title="Analytics"]')).toHaveCount(1);
+    await expect.poll(() => log.named("page_view").length).toBe(4 - left);
+    await settled(page);
+    await expect(page.locator("#subscribe-email")).toHaveCount(1);
+  }
   await submit();
   await expect.poll(() => log.named("newsletter_submit").length).toBe(1);
   expect(log.named("sign_up")).toHaveLength(0);
@@ -302,4 +380,76 @@ test("workshop: ticket choice keeps the campaign through to checkout", async ({ 
       campaign_medium: "social",
       campaign_name: "nature-of-connection-2027",
     });
+});
+
+test("a click made before the tag loads is still counted for the page it happened on", async ({
+  page,
+}) => {
+  const log = await visit(page, "/coaching", {}, { slowTag: true });
+  await accept(page);
+  await page.locator('main a[href="/coaching/enquire"]').first().click();
+  await expect(page).toHaveURL(`${site}/coaching/enquire`);
+  await expect(page.locator("#enquiry-name")).toBeVisible();
+  expect(log.all()).toBe("[]");
+  log.tagArrives();
+  await expect.poll(() => log.named("page_view").length).toBe(1);
+  await expect.poll(() => log.named("coaching_cta_click").length).toBe(1);
+  expect(log.named("coaching_cta_click")[0].params.page_location).toBe(`${site}/coaching`);
+  expect(log.named("page_view")[0].params.page_location).toBe(`${site}/coaching/enquire`);
+  await page.reload();
+  await expect.poll(() => log.named("page_view").length).toBe(2);
+  expect(log.named("coaching_cta_click")).toHaveLength(1);
+});
+
+test("a click waiting for the tag is forgotten when consent is withdrawn", async ({ page }) => {
+  const log = await visit(page, "/coaching", {}, { slowTag: true });
+  await accept(page);
+  await page.locator('main a[href="/coaching/enquire"]').first().click();
+  await expect(page).toHaveURL(`${site}/coaching/enquire`);
+  const waiting = () => page.evaluate(() => sessionStorage.getItem("st-analytics-pending"));
+  await expect.poll(waiting).toContain("coaching_cta_click");
+  await page.getByRole("button", { name: "Analytics preferences" }).click();
+  await page.getByLabel("Allow Google Analytics").uncheck();
+  await page.getByRole("button", { name: "Save preferences" }).click();
+  await expect(page.locator('iframe[title="Analytics"]')).toHaveCount(0);
+  expect(await waiting()).toBeNull();
+  log.tagArrives();
+  await page.getByRole("button", { name: "Analytics preferences" }).click();
+  await page.getByLabel("Allow Google Analytics").check();
+  await page.getByRole("button", { name: "Save preferences" }).click();
+  await expect.poll(() => log.named("page_view").length).toBe(1);
+  expect(log.named("coaching_cta_click")).toHaveLength(0);
+});
+
+test("going to pay is never delayed by the tag, and is counted on return", async ({ page }) => {
+  const path = `/retreats/${connectionSlug}/checkout`;
+  const log = await visit(
+    page,
+    `${path}?room=standard&guests=1`,
+    {
+      [`/api${path}`]: reply(200, {
+        checkoutUrl: "https://checkout.stripe.com/test",
+        analyticsAmountPence: 3500,
+        analyticsCheckoutKey: "test-key",
+      }),
+    },
+    { slowTag: true }
+  );
+  await accept(page);
+  await page.getByRole("checkbox", { name: /I agree to the Terms/ }).check();
+  await page.locator("#purchaserFirstName").fill("Private");
+  await page.locator("#purchaserLastName").fill("Person");
+  await page.locator("#purchaserEmail").fill("private@example.com");
+  await page.getByRole("button", { name: /£35/ }).last().click();
+  await expect(page.getByRole("heading", { name: "Payment page" })).toBeVisible();
+  expect(log.all()).toBe("[]");
+  log.tagArrives();
+  await page.goto("/retreats");
+  await expect.poll(() => log.named("begin_checkout").length).toBe(1);
+  expect(log.named("begin_checkout")[0].params).toMatchObject({
+    page_location: `${site}${path}`,
+    value: 35,
+    currency: "GBP",
+  });
+  expect(log.all()).not.toMatch(/private/i);
 });

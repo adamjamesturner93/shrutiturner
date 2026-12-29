@@ -191,10 +191,10 @@ function chooseCta(post: BlogPostContent): BlogPostContextualCta {
   return post.category === "wellbeing" ? articleCtas.newsletter : articleCtas.coaching;
 }
 
-/** The one invitation to show, unless the editor already wrote one into the article. */
+/** The one invitation to show. None is added to an article that already contains one. */
 export function getArticleInvitation(post: BlogPostContent, stirlingPath?: string | null) {
   const written =
     /\]\((?:https:\/\/(?:www\.)?shrutiturner\.co\.uk)?\/(?:coaching|subscribe|retreats)(?=[/?#)\s])/i;
-  if (!post.contextualCta && written.test(post.content)) return null;
+  if (written.test(post.content)) return null;
   return getBlogPostContextualCta(post, stirlingPath);
 }

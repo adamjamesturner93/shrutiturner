@@ -5,6 +5,8 @@ import { scratchDb, stirlingSlug } from "./seed";
 const db = scratchDb();
 const notice =
   "Full payment is due when you book because the deposit deadline, 8 March 2027, has passed. Shruti reviews cancellations individually.";
+const panel =
+  "As we’re now closer to the retreat, full payment is due when you book. If you need to cancel, please get in touch and I’ll review your booking individually.";
 test.beforeEach(({ page }) =>
   page.addInitScript(() => sessionStorage.setItem("newsletter_shown", "true"))
 );
@@ -13,7 +15,9 @@ test.afterAll(() => db.$disconnect());
 test("Stirling takes full payment only once the deposit deadline has passed", async ({ page }) => {
   const email = `late-${test.info().project.name}-${Date.now()}@events.example.test`;
   await page.goto(`/retreats/${stirlingSlug}`);
-  await expect(page.locator("#booking").getByText(notice)).toBeVisible();
+  await expect(page.locator("#booking").getByText(panel)).toBeVisible();
+  await expect(page.locator("#booking")).not.toContainText(/deadline|Pay in full when you book/);
+  await expect(page.locator("#cancellation")).toContainText(notice);
   await expect(page.locator("#booking")).not.toContainText(
     /Secure your place with a|Deposit today/
   );

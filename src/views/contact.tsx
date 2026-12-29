@@ -92,12 +92,18 @@ export function ContactPage({
         }),
       });
 
+      const payload = (await response.json().catch(() => null)) as {
+        ok?: boolean;
+        id?: string;
+        message?: string;
+      } | null;
       if (!response.ok) {
-        const payload = (await response.json().catch(() => null)) as { message?: string } | null;
         throw new Error(payload?.message || "Failed to send your message.");
       }
 
-      track("contact_submit_success", { form_location: "contact" });
+      // Count it only when the server confirms it saved the message. The ID itself is never sent.
+      if (payload?.ok === true && payload.id)
+        track("contact_submit_success", { form_location: "contact" });
       setSubmitted(true);
       setTurnstileToken("");
     } catch (submitError) {

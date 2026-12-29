@@ -75,16 +75,16 @@ The policy now says exactly: “The `_ga` cookie expires up to 180 days after cr
 
 ## Analytics inventory (unchanged by Stage B)
 
-| Event                      | Trigger / structured parameters                                                                                                         | Key event? |
-| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
-| `page_view`                | Genuine eligible navigation; safe `page_location`, `page_title`, `page_referrer`                                                        | No         |
-| `coaching_cta_click`       | Coaching enquiry CTA; `service_type`, `cta_location`, optional `plan_interest`                                                          | No         |
-| `generate_lead`            | Successful enquiry response; `service_type`, `form_location`, optional `plan_interest`                                                  | **Yes**    |
-| `room_selected`            | Valid accommodation choice; `event_id`, `event_type`, `room_category`, `occupancy`                                                      | No         |
-| `begin_checkout`           | Valid payment checkout starts; `event_id`, `event_type`, GBP `currency`, correct `value` when known                                     | No         |
-| `purchase`                 | Server-verified initial Stripe payment only; hashed `transaction_id`, GBP `currency`, actual collected `value`, `payment_type`, `items` | **Yes**    |
-| `sign_up`                  | Verified newsletter double opt-in receipt; `signup_location`, `signup_type`                                                             | **Yes**    |
-| `guide_delivery_initiated` | Verified Postmark acceptance of guide email; `signup_location`, `guide_id`, `delivery_method`                                           | No         |
+| Event                      | Trigger / structured parameters                                                                                                                                   | Key event? |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| `page_view`                | Genuine eligible navigation; safe `page_location`, `page_title`, `page_referrer`                                                                                  | No         |
+| `coaching_cta_click`       | Coaching enquiry CTA; `service_type`, `cta_location`, optional `plan_interest`                                                                                    | No         |
+| `generate_lead`            | Successful enquiry response; `service_type`, `form_location`, optional `plan_interest`                                                                            | **Yes**    |
+| `room_selected`            | Valid accommodation choice; `event_id`, `event_type`, `room_category`, `occupancy`                                                                                | No         |
+| `begin_checkout`           | Valid payment checkout starts; `event_id`, `event_type`, GBP `currency`, correct `value` when known                                                               | No         |
+| `purchase`                 | Server-verified initial Stripe payment only; hashed `transaction_id`, GBP `currency`, actual collected `value`, `payment_type`, `event_id`, `event_type`, `items` | **Yes**    |
+| `sign_up`                  | Verified newsletter double opt-in receipt; `signup_location`, `signup_type`                                                                                       | **Yes**    |
+| `guide_delivery_initiated` | Verified Postmark acceptance of guide email; `signup_location`, `guide_id`, `delivery_method`                                                                     | No         |
 
 Attribution remains consent-only and uses strictly allowlisted UTM values and referring domains through Google's native campaign/referrer fields. It persists within the tab for 30 minutes from navigation. Arbitrary URLs, query parameters and referrer paths are not transmitted. Instagram/newsletter examples pass automated checks; native acquisition reports still require production verification.
 

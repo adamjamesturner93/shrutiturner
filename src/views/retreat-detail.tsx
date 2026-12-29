@@ -42,6 +42,8 @@ import {
 import {
   formatRetreatDate,
   formatRetreatDateTimeRange,
+  getBookableRates,
+  getSelectableRates,
   getRetreatPriceSummary,
   getRetreatRoomOptionPriceSummary,
   getRetreatRoomRatePlans as getRoomRatePlans,
@@ -184,15 +186,7 @@ export function RetreatDetailPage({
   const selectedRoom =
     selectedDate?.roomOptions.find((roomOption) => roomOption.id === selectedRoomId) || null;
   const selectedRoomRatePlans = useMemo(
-    () =>
-      selectedRoom
-        ? getRoomRatePlans(selectedRoom).filter(
-            (rate) =>
-              selectedDate?.eventKind !== "online_workshop" ||
-              rate.guestCount === 1 ||
-              Math.min(selectedRoom.availableSpots, selectedDate.availableSpaces) >= 2
-          )
-        : [],
+    () => (selectedRoom ? getSelectableRates(selectedDate, selectedRoom) : []),
     [selectedRoom, selectedDate]
   );
 
@@ -218,7 +212,9 @@ export function RetreatDetailPage({
     if (!retreat) return 0;
     const deposits = (selectedDate ? [selectedDate] : []).flatMap((date) =>
       date.roomOptions.flatMap((roomOption) =>
-        getRoomRatePlans(roomOption).map((ratePlan) => getRatePlanDeposit(roomOption, ratePlan))
+        getBookableRates(date, roomOption).map((ratePlan) =>
+          getRatePlanDeposit(roomOption, ratePlan)
+        )
       )
     );
     return deposits.length > 0 ? Math.min(...deposits) : 0;
@@ -228,7 +224,9 @@ export function RetreatDetailPage({
     if (!retreat) return null;
     const activeRates = (selectedDate ? [selectedDate] : []).flatMap((date) =>
       date.roomOptions.flatMap((roomOption) =>
-        getRoomRatePlans(roomOption).filter((ratePlan) => getEarlyBirdSavingPence(ratePlan) > 0)
+        getBookableRates(date, roomOption).filter(
+          (ratePlan) => getEarlyBirdSavingPence(ratePlan) > 0
+        )
       )
     );
     if (activeRates.length === 0) return null;
@@ -273,7 +271,11 @@ export function RetreatDetailPage({
   const experienceLabel = selectedEventKind.includes("workshop") ? "workshop" : "retreat";
   const optionLabel = requiresAccommodation ? "room" : "ticket";
   const selectedRoomAvailable = Boolean(
-    selectedRoom && !selectedRoom.isWaitlistOnly && selectedRoom.availableSpots > 0
+    selectedDate &&
+    selectedRoom &&
+    getBookableRates(selectedDate, selectedRoom).some(
+      (rate) => rate.guestCount === selectedGuestCount
+    )
   );
   const hasMultipleDates = retreat.dates.length > 1;
   const hasMultipleOptions = (selectedDate?.roomOptions.length || 0) > 1;
@@ -592,11 +594,6 @@ export function RetreatDetailPage({
   return (
     <Layout>
       <AnalyticsPage path={`/retreats/${retreat.slug}`} />
-      <SEO
-        title={`${retreat.title} - Shruti Turner`}
-        description={retreat.shortDescription}
-        canonicalUrl={`https://shrutiturner.co.uk/retreats/${retreat.slug}`}
-      />
 
       <section className="bg-brand-dark relative isolate overflow-hidden px-4 py-10 text-white md:py-14">
         <ImageWithFallback
@@ -1054,9 +1051,9 @@ export function RetreatDetailPage({
                   <div>
                     <h3 className="text-xl">Will the workshop be recorded?</h3>
                     <p>
-                      No. I&apos;d like it to feel like a live space where we&apos;re all there
-                      together. Not recording it helps keep what&apos;s shared confidential, and
-                      takes away some of the pressure if you&apos;d like to share something.
+                      {connection
+                        ? "No, I won’t be recording the workshop. I’d like everyone to feel comfortable joining in, whether you fancy sharing your thoughts or you’d prefer to listen."
+                        : "No, this workshop won’t be recorded."}
                     </p>
                   </div>
                 )}
@@ -1285,6 +1282,7 @@ export function RetreatDetailPage({
                           <RetreatRoomChoices
                             key={selectedDate.id}
                             options={selectedDate.roomOptions}
+                            places={selectedDate.availableSpaces}
                             selectedId={selectedRoomId}
                             currency={retreat.currency}
                             guestCount={selectedGuestCount}

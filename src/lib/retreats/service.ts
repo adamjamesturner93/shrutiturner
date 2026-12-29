@@ -106,8 +106,10 @@ import {
   getRetreatEventCapabilities,
 } from "@/lib/retreats/event-capabilities";
 import { getRetreatFormat } from "@/lib/retreats/format-service";
+import { RETREAT_PAYMENT_WINDOW_MS, retreatCheckoutExpiry } from "@/lib/retreats/payment-window";
+import { getBookableRates } from "@/lib/retreats/presentation";
+import { returnUnappliedPayment } from "@/lib/retreats/unapplied-payment";
 
-const RETREAT_PAYMENT_WINDOW_MS = 30 * 60 * 1000;
 const ACTIVE_RETREAT_BOOKING_STATUSES: RetreatBookingStatus[] = [
   RetreatBookingStatus.deposit_paid,
   RetreatBookingStatus.balance_due,
@@ -876,6 +878,58 @@ async function assertRetreatCapacityAvailableForUpdate(
   }
 }
 
+const AVAILABILITY_ERRORS = [
+  "RETREAT_CAPACITY_UNAVAILABLE",
+  "ROOM_OPTION_UNAVAILABLE",
+  "ROOM_OPTION_NOT_FOUND",
+  "RETREAT_ADDON_UNAVAILABLE",
+];
+
+/**
+ * Whether a place can still be given to someone whose hold has ended. Takes the same locks as a new
+ * checkout, so two people cannot be given the last place. The lapsed hold must not count itself.
+ */
+export async function isLapsedRetreatPlaceFree(
+  tx: Prisma.TransactionClient,
+  input: {
+    retreatDate: { id: string; capacity: number };
+    guestCount: number;
+    roomOptionId: string | null;
+    bookings: number;
+    addons?: Array<{ addonId: string; quantity: number }>;
+  }
+) {
+  try {
+    await assertRetreatCapacityAvailableForUpdate(
+      tx,
+      input.retreatDate.id,
+      input.guestCount,
+      input.retreatDate.capacity
+    );
+    if (input.roomOptionId)
+      await assertRoomInventoryAvailableForUpdate(tx, input.roomOptionId, input.bookings);
+    for (const { addonId, quantity } of input.addons ?? []) {
+      const addon = await tx.retreatAddon.findUnique({
+        where: { id: addonId },
+        select: { inventoryPool: { select: { totalQuantity: true } } },
+      });
+      await assertAddonInventoryAvailableForUpdate(
+        tx,
+        addonId,
+        quantity,
+        addon?.inventoryPool?.totalQuantity ?? null
+      );
+    }
+    return true;
+  } catch (error) {
+    if (error instanceof Error && AVAILABILITY_ERRORS.includes(error.message)) return false;
+    throw error;
+  }
+}
+
+export const lockRetreatDate = (tx: Prisma.TransactionClient, retreatDateId: string) =>
+  lockRetreatResource(tx, `retreat-date:${retreatDateId}`);
+
 type OperationalRetreatDate = Prisma.RetreatDateGetPayload<{
   include: {
     roomOptions: { include: { ratePlans: true; inventoryPool: true; venueRoomGroup: true } };
@@ -1109,6 +1163,12 @@ async function mapOperationalDate(
       (sum, booking) => sum + Math.max(booking.attendeeCount || booking.guestsIncluded || 1, 1),
       0
     ) + date.giftPurchases.reduce((sum, gift) => sum + Math.max(gift.retreatGuestCount || 1, 1), 0);
+  const availableSpaces = Math.max(date.capacity - bookedSpaces, 0);
+  const bookingOpen = date.status === "open";
+  // A room can be free when the event itself is closed, full or has too few places left for it.
+  for (const room of roomOptions)
+    if (!getBookableRates({ bookingOpen, availableSpaces, eventKind: date.eventKind }, room).length)
+      room.availableSpots = 0;
   const paymentPolicy =
     terms?.fullPaymentOnly || activeDepositRule?.depositType === RetreatDepositType.full_payment
       ? "full_payment"
@@ -1116,7 +1176,7 @@ async function mapOperationalDate(
 
   return {
     id: date.externalDateId,
-    bookingOpen: date.status === "open",
+    bookingOpen,
     eventKind: date.eventKind,
     isRecorded: date.isRecorded,
     retreatType: parseRetreatType(date.retreatType),
@@ -1127,7 +1187,7 @@ async function mapOperationalDate(
     venueName: date.venueProfile?.name,
     startDate: date.startsAt.toISOString(),
     endDate: date.endsAt.toISOString(),
-    availableSpaces: Math.max(date.capacity - bookedSpaces, 0),
+    availableSpaces,
     totalSpaces: date.capacity,
     roomOptions,
     addons,
@@ -1962,6 +2022,7 @@ export async function createRetreatCheckout(input: {
 
     const session = await stripe.checkout.sessions.create({
       mode: "payment",
+      expires_at: retreatCheckoutExpiry(),
       customer: customerId,
       customer_email: customerId ? undefined : purchaserEmail,
       success_url: successUrl,
@@ -2278,6 +2339,7 @@ export async function createRetreatCheckout(input: {
 
   const session = await stripe.checkout.sessions.create({
     mode: "payment",
+    expires_at: retreatCheckoutExpiry(),
     customer: customerId,
     customer_email: customerId ? undefined : purchaserEmail,
     success_url: successUrl,
@@ -2632,16 +2694,96 @@ export async function processRetreatCheckoutCompleted(session: Stripe.Checkout.S
       ? session.payment_intent
       : session.payment_intent?.id);
 
+  const giveBack = async (reason: "unavailable" | "cancelled" | "duplicate") => {
+    await returnUnappliedPayment({
+      reason,
+      paymentIntentId,
+      amountPence: session.amount_total,
+      currency: booking.currency,
+      to: booking.purchaserEmail,
+      firstName: booking.purchaserFirstName,
+      retreatDate: booking.retreatDate,
+      reference: { bookingId: booking.id },
+    });
+    return true;
+  };
+  const eventCancelled = booking.retreatDate.status === RetreatDateStatus.cancelled;
+  const bookingClosed =
+    booking.bookingStatus === RetreatBookingStatus.cancelled ||
+    booking.bookingStatus === RetreatBookingStatus.refunded;
+
   if (kind === "retreat_instalment") {
     const instalmentSequence = Number(session.metadata?.instalmentSequence || "1");
     const paidAt = new Date();
+    const instalmentKey = {
+      bookingId_sequence: { bookingId: booking.id, sequence: instalmentSequence },
+    };
+    // The same payment can be reported more than once. A different payment for an instalment that
+    // is already settled was made by mistake, for example from a second browser tab.
+    const settled = async () => {
+      const current = await db.retreatBookingInstalment.findUnique({
+        where: instalmentKey,
+        select: { status: true, stripePaymentIntentId: true },
+      });
+      if (!current) return null;
+      const used =
+        current.status === RetreatInstalmentStatus.paid ||
+        current.status === RetreatInstalmentStatus.refunded;
+      // A fully discounted ticket has no payment to compare.
+      if (!paymentIntentId || !current.stripePaymentIntentId)
+        return used ? ("same" as const) : null;
+      if (current.stripePaymentIntentId === paymentIntentId) return "same" as const;
+      return used ? ("duplicate" as const) : null;
+    };
+    const earlier = await settled();
+    if (earlier === "same") return true;
+    if (earlier === "duplicate") return giveBack("duplicate");
 
-    const paymentApplied = await db.$transaction(async (tx) => {
+    const outcome = await db.$transaction(async (tx) => {
+      if (!eventCancelled) {
+        if (bookingClosed) return instalmentSequence === 1 ? "unavailable" : "cancelled";
+        if (instalmentSequence === 1 && booking.bookingStatus === RetreatBookingStatus.pending) {
+          await lockRetreatDate(tx, booking.retreatDateId);
+          const holdEnded = Date.now() - booking.createdAt.getTime() >= RETREAT_PAYMENT_WINDOW_MS;
+          const place = booking.items.find((item) => !item.addonId);
+          const option =
+            holdEnded && booking.roomOptionId
+              ? await tx.retreatRoomOption.findUnique({ where: { id: booking.roomOptionId } })
+              : null;
+          if (
+            holdEnded &&
+            !(await isLapsedRetreatPlaceFree(tx, {
+              retreatDate: booking.retreatDate,
+              guestCount: booking.attendeeCount,
+              roomOptionId: booking.roomOptionId,
+              bookings: Math.max(
+                1,
+                Math.round(
+                  (place?.quantity ?? 1) / Math.max(option?.inventoryUnitsPerBooking ?? 1, 1)
+                )
+              ),
+              addons: booking.items.flatMap((item) =>
+                item.addonId ? [{ addonId: item.addonId, quantity: item.quantity }] : []
+              ),
+            }))
+          ) {
+            await tx.retreatBooking.update({
+              where: { id: booking.id },
+              data: { bookingStatus: RetreatBookingStatus.cancelled, cancelledAt: paidAt },
+            });
+            await tx.retreatBookingInstalment.updateMany({
+              where: { bookingId: booking.id, status: RetreatInstalmentStatus.pending },
+              data: { status: RetreatInstalmentStatus.cancelled },
+            });
+            return "unavailable";
+          }
+        }
+      }
       const claimed = await tx.retreatBookingInstalment.updateMany({
         where: {
           bookingId: booking.id,
           sequence: instalmentSequence,
-          status: { not: RetreatInstalmentStatus.paid },
+          status: { notIn: [RetreatInstalmentStatus.paid, RetreatInstalmentStatus.refunded] },
         },
         data: {
           status: RetreatInstalmentStatus.paid,
@@ -2650,7 +2792,7 @@ export async function processRetreatCheckoutCompleted(session: Stripe.Checkout.S
           stripePaymentIntentId: paymentIntentId || undefined,
         },
       });
-      if (claimed.count === 0) return false;
+      if (claimed.count === 0) return "settled";
       if (workshopPayment) {
         for (const item of workshopPayment.items) {
           await tx.retreatBookingItem.update({
@@ -2743,10 +2885,26 @@ export async function processRetreatCheckoutCompleted(session: Stripe.Checkout.S
               : booking.stripeBalancePaymentIntentId,
         },
       });
-      return true;
+      return "applied";
     });
 
-    if (!paymentApplied) return true;
+    if (outcome === "settled")
+      return (await settled()) === "duplicate" ? giveBack("duplicate") : true;
+    if (outcome === "unavailable" || outcome === "cancelled") {
+      await giveBack(outcome);
+      // Recorded only after the refund, so a failed one is tried again. Balance payments leave the
+      // booking's own earlier payments and refunds as they were.
+      await db.retreatBookingInstalment.update({
+        where: instalmentKey,
+        data: { stripePaymentIntentId: paymentIntentId || undefined },
+      });
+      if (outcome === "unavailable")
+        await db.retreatBooking.update({
+          where: { id: booking.id },
+          data: { paymentStatus: RetreatPaymentStatus.refunded },
+        });
+      return true;
+    }
 
     if (await refundPaymentReceivedAfterEventCancellation(booking.id)) return true;
 
@@ -2810,6 +2968,11 @@ export async function processRetreatCheckoutCompleted(session: Stripe.Checkout.S
   }
 
   if (kind === "retreat_balance") {
+    if (booking.stripeBalancePaymentIntentId !== paymentIntentId) {
+      if (booking.paymentStatus === RetreatPaymentStatus.paid_in_full && paymentIntentId)
+        return giveBack("duplicate");
+      if (bookingClosed && !eventCancelled) return giveBack("cancelled");
+    }
     const amountPaidPence = booking.balanceAmountPence;
     const claimed = await db.retreatBooking.updateMany({
       where: {
@@ -2862,7 +3025,11 @@ export async function createRetreatBalanceCheckout(input: {
       (booking.purchaserUserId === input.userId || booking.attendeeUserId === input.userId)) ||
     (input.token && booking.balancePaymentUrlToken === input.token);
   if (!authorized) throw new Error("FORBIDDEN");
-  if (booking.balanceAmountPence <= 0 || booking.paymentStatus === "paid_in_full") {
+  if (
+    booking.balanceAmountPence <= 0 ||
+    booking.paymentStatus === "paid_in_full" ||
+    ["cancelled", "refunded"].includes(booking.bookingStatus)
+  ) {
     throw new Error("BALANCE_NOT_DUE");
   }
 
@@ -2901,6 +3068,16 @@ export async function createRetreatBalanceCheckout(input: {
   const cancelPath = input.userId
     ? `/dashboard/retreats/${booking.id}?balance=cancelled`
     : `/retreats/balance/${booking.balancePaymentUrlToken}?checkout=cancelled`;
+
+  // Close an earlier payment page for the same amount, so it cannot be paid twice.
+  const earlierSessionId = nextInstalment
+    ? nextInstalment.stripeCheckoutSessionId
+    : booking.stripeBalanceSessionId;
+  if (earlierSessionId) {
+    const earlier = await stripe.checkout.sessions.retrieve(earlierSessionId).catch(() => null);
+    if (earlier?.status === "complete") throw new Error("BALANCE_PAYMENT_PROCESSING");
+    if (earlier?.status === "open") await stripe.checkout.sessions.expire(earlierSessionId);
+  }
 
   const session = await stripe.checkout.sessions.create({
     mode: "payment",

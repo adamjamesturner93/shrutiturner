@@ -26,6 +26,28 @@ export default async function Page({
   if (!sessionId) notFound();
   const state = await getRetreatCheckoutSuccessState(sessionId).catch(() => null);
   if (!state) notFound();
+  if (state.returned)
+    return (
+      <Layout footerVariant="utility">
+        <main className="section-wash flex-1 px-4 py-14 md:py-20">
+          <div className="marketing-panel mx-auto max-w-2xl rounded-[2rem] p-7 text-center md:p-10">
+            <h1 className="text-3xl md:text-4xl">Your booking isn’t confirmed</h1>
+            <p className="text-muted-foreground mx-auto mt-4 max-w-xl leading-relaxed">
+              Sorry, {state.firstName}. We couldn’t hold a place for you at {state.title}. If you
+              paid, we’ll refund the full amount and email you when it’s on its way.
+            </p>
+            <div className="mt-7 flex flex-wrap justify-center gap-3">
+              <Button asChild>
+                <Link href="/retreats">See retreats &amp; workshops</Link>
+              </Button>
+              <Button asChild variant="outline">
+                <Link href="/contact">Get help</Link>
+              </Button>
+            </div>
+          </div>
+        </main>
+      </Layout>
+    );
   const session = await auth();
   const destination =
     state.kind === "booking" && state.isOnline && state.bookingId

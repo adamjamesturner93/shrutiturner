@@ -147,7 +147,7 @@ export const coachingTiers: CoachingTierMarketing[] = [
     ctaLabel: "Enquire First",
     features: [
       "Personalised training programme across your week",
-      "Reactive programme adjustments as your needs change",
+      "I’ll adjust your programme as things change, so you don’t have to wait for your next review.",
       "30-minute coaching call with Shruti each month",
       "Check-in and feedback through Everfit",
       "Ongoing direct messaging through Everfit, typically answered within 24 hours",
@@ -202,7 +202,7 @@ export const coachingFaqs: CoachingFaq[] = [
   },
   {
     slug: "commitment",
-    question: "Is there a minimum commitment?",
+    question: "How does monthly billing work if I decide to stop?",
     answer:
       "1:1 offers are billed monthly after acceptance and payment. Cancellation requires one month's notice; depending on your billing date, the next payment after notice may be your final payment.",
   },

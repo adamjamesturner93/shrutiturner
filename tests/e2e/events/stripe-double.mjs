@@ -73,6 +73,13 @@ http
           price: { product: known ?? { id: nextId("prod"), metadata: addonId ? { addonId } : {} } },
         });
       }
+      const closes = Number(field(form, "expires_at"));
+      const wait = closes - Date.now() / 1000;
+      // Stripe accepts 30 minutes to 24 hours. A place is only held briefly, so a first payment must
+      // say when it closes; a balance payment has no place to lose.
+      const holdsPlace = field(form, "metadata[instalmentSequence]") !== "2";
+      if (closes ? wait < 1800 || wait > 86400 : holdsPlace)
+        return send({ error: { message: "expires_at is missing or out of range" } }, 400);
       const total = lines.reduce((sum, line) => sum + line.amount_total, 0);
       const metadata = Object.fromEntries(
         [...form].flatMap(([key, value]) => {
@@ -96,12 +103,25 @@ http
           amount_total: total,
           total_details: { amount_discount: 0 },
           discounts: [],
+          expires_at: closes || Math.floor(Date.now() / 1000) + 86400,
           status: "open",
           payment_status: "unpaid",
           payment_intent: null,
         },
       };
       sessions.set(sessionId, session);
+      return send(session.public);
+    }
+    if (url.pathname === "/v1/refunds") {
+      const refund = { id: nextId("re"), object: "refund", status: "succeeded" };
+      return send(refund);
+    }
+    const expiring = /^\/v1\/checkout\/sessions\/([^/]+)\/expire$/.exec(url.pathname);
+    if (expiring) {
+      const session = sessions.get(expiring[1]);
+      if (session?.public.status !== "open")
+        return send({ error: { message: "This session is not open" } }, 400);
+      session.public.status = "expired";
       return send(session.public);
     }
     const apiMatch = /^\/v1\/checkout\/sessions\/([^/]+)(\/line_items)?$/.exec(url.pathname);
@@ -124,6 +144,10 @@ http
     if (area === "pay" && action === "decline") {
       response.writeHead(303, { Location: `/pay/${id}?declined=1` });
       return response.end();
+    }
+    if (area === "pay" && session.public.status === "expired") {
+      response.writeHead(200, { "Content-Type": "text/html" });
+      return response.end("<!doctype html><title>Expired</title><h1>This page has expired</h1>");
     }
     if (area === "pay" && request.method === "POST") {
       Object.assign(session.public, {

@@ -48,8 +48,14 @@ import {
   getEffectiveRetreatRatePricePence,
   getRoomPriceDeposit,
   isRetreatEarlyBirdActive,
+  type RetreatRatePlanInput,
 } from "@/lib/retreats/pricing";
-import { formatRetreatDate, formatRetreatDateTimeRange } from "@/lib/retreats/presentation";
+import {
+  formatRetreatDate,
+  formatRetreatDateTimeRange,
+  getBookableRates,
+  getSelectableRates,
+} from "@/lib/retreats/presentation";
 import type { RetreatCombinedContent, RetreatRoomOptionContent } from "@/lib/content/types";
 import { useI18n } from "@/lib/use-i18n";
 import { LegalAcceptanceChecklist } from "@/components/legal-acceptance-checklist";
@@ -98,7 +104,7 @@ function getGuestCountLabel(guestCount: number, mode: "self" | "gift") {
   return `${guestCount} ${guestCount === 1 ? "guest" : "guests"}`;
 }
 
-function getEarlyBirdSavingPence(ratePlan: ReturnType<typeof getRoomRatePlans>[number]) {
+function getEarlyBirdSavingPence(ratePlan: RetreatRatePlanInput) {
   if (
     !isRetreatEarlyBirdActive({
       earlyBirdPricePence: ratePlan.earlyBirdPricePence,
@@ -301,12 +307,11 @@ export function RetreatCheckoutPage({
   const selectedRoomRatePlans = useMemo(
     () =>
       selectedRoom
-        ? getRoomRatePlans(selectedRoom).filter(
+        ? getSelectableRates(selectedDate, selectedRoom).filter(
             (rate) =>
               selectedDate?.eventKind !== "online_workshop" ||
               rate.guestCount === 1 ||
-              (purchaseMode === "self" &&
-                Math.min(selectedRoom.availableSpots, selectedDate.availableSpaces) >= 2)
+              purchaseMode === "self"
           )
         : [],
     [selectedRoom, selectedDate, purchaseMode]
@@ -381,6 +386,14 @@ export function RetreatCheckoutPage({
   const depositAmountPence = selectedRoom
     ? getDepositAmountForPricePence(selectedRoom, effectiveTotalPricePence)
     : 0;
+  // Closed or full dates, and more guests than there are places, can't go to payment.
+  const bookableSelection = Boolean(
+    selectedDate &&
+    selectedRoom &&
+    getBookableRates(selectedDate, selectedRoom).some(
+      (rate) => rate.guestCount === selectedGuestCount
+    )
+  );
   const paymentCopy = purchaseMode === "self" ? selectedDate?.paymentCopy : undefined;
   const balanceDueLabel =
     paymentCopy?.balanceDeadline ??
@@ -435,7 +448,7 @@ export function RetreatCheckoutPage({
       return;
     }
 
-    if (selectedRoom.isWaitlistOnly || selectedRoom.availableSpots <= 0) {
+    if (!bookableSelection) {
       setError(`That ${optionLabel} is no longer available.`);
       setIsSubmitting(false);
       return;
@@ -1104,6 +1117,7 @@ export function RetreatCheckoutPage({
                       {requiresAccommodation && (roomChoicesExpanded || !selectedRoom) ? (
                         <RetreatRoomChoices
                           options={selectedDate.roomOptions}
+                          places={selectedDate.availableSpaces}
                           selectedId={selectedRoomId}
                           currency={retreat.currency}
                           guestCount={selectedGuestCount}
@@ -1515,7 +1529,15 @@ export function RetreatCheckoutPage({
                                     }))
                                   }
                                 />
-                                <span>{label}</span>
+                                <span>
+                                  <span className="block">{label}</span>
+                                  {value === "buyer" ? (
+                                    <span className="text-muted-foreground block">
+                                      I’ll email you a link to pass on to your guest. It can only be
+                                      used once, so please share it directly with them.
+                                    </span>
+                                  ) : null}
+                                </span>
                               </label>
                             ))}
                           </fieldset>
@@ -1947,13 +1969,7 @@ export function RetreatCheckoutPage({
                 type="submit"
                 size="lg"
                 className="w-full"
-                disabled={
-                  isSubmitting ||
-                  !termsSatisfied ||
-                  !selectedRoom ||
-                  selectedRoom.isWaitlistOnly ||
-                  selectedRoom.availableSpots <= 0
-                }
+                disabled={isSubmitting || !termsSatisfied || !selectedRoom || !bookableSelection}
               >
                 {isSubmitting
                   ? "Redirecting..."

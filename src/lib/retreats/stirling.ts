@@ -1,3 +1,4 @@
+import { lastDepositCheckout } from "@/lib/retreats/payment-window";
 import { calculatePercentageDeposit } from "@/lib/retreats/pricing";
 
 // The published occurrence, independent of the venue's other retreats.
@@ -18,10 +19,32 @@ export function stirlingTerms(
 ) {
   if (date.externalDateId !== stirlingDateId) return undefined;
   const terms = { ...depositTerms(ukDay.format(deadline), basisPoints), balanceDueAt: deadline };
-  if (now <= deadline) return { ...terms, fullPaymentOnly: false };
+  if (now <= lastDepositCheckout(deadline))
+    return { ...terms, fullPaymentOnly: false, late: false };
+  // In the last half hour a deposit payment page could outlive the deadline, and the balance would
+  // be due the same evening. The deposit part of a full payment is still refundable until then.
+  if (now <= deadline)
+    return {
+      ...terms,
+      deadlines: terms.paidInFullNotice,
+      notice: terms.paidInFullNotice,
+      fullPaymentOnly: true,
+      late: false,
+    };
   const notice = lateNotice(terms.refundDeadline);
-  return { ...terms, deadlines: notice, notice, paidInFullNotice: notice, fullPaymentOnly: true };
+  return {
+    ...terms,
+    deadlines: latePanel,
+    notice,
+    paidInFullNotice: notice,
+    fullPaymentOnly: true,
+    late: true,
+  };
 }
+
+// The booking panel only. The policy and confirmation keep the exact date below.
+const latePanel =
+  "As we’re now closer to the retreat, full payment is due when you book. If you need to cancel, please get in touch and I’ll review your booking individually.";
 
 // Both deadlines have already passed for anyone booking from the next day.
 const lateNotice = (refundDeadline: string) =>
@@ -51,14 +74,17 @@ export const publishedStirlingTerms = stirlingTerms(
 
 export function stirlingPaymentCopy(terms: ReturnType<typeof stirlingTerms>) {
   if (!terms) return;
-  const { balanceDueAt, fullPaymentOnly, ...copy } = terms;
+  const { balanceDueAt, fullPaymentOnly, late, ...copy } = terms;
   const balanceDeadline = ukLabel.format(balanceDueAt);
   return {
     ...copy,
     balanceDeadline,
-    choice: fullPaymentOnly
-      ? "Pay in full when you book."
-      : `Secure your place with a ${terms.percentage} deposit or pay in full when you book.`,
+    // The late text already says that full payment is due.
+    choice: late
+      ? null
+      : fullPaymentOnly
+        ? "Pay in full when you book."
+        : `Secure your place with a ${terms.percentage} deposit or pay in full when you book.`,
     depositOption: `Reserve your place today and pay the remaining balance by ${balanceDeadline}.`,
     payInFullOption: "Pay the full amount today, with no remaining balance.",
   };
@@ -167,7 +193,7 @@ export function balanceDate(
 // a submitted code, and copy the terms onto the booking when the gift is claimed.
 export function retreatGiftCode(terms: ReturnType<typeof stirlingTerms>) {
   const prefix = terms
-    ? `S${terms.fullPaymentOnly ? 3 : 2}-${terms.depositRefundThrough}-${terms.basisPoints}-`
+    ? `S${terms.late ? 3 : 2}-${terms.depositRefundThrough}-${terms.basisPoints}-`
     : "";
   return `GIFT-RT-${prefix}${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
 }

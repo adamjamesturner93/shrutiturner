@@ -143,7 +143,7 @@ describe("blog view model helpers", () => {
   it("does not add an invitation when the editor already wrote one", () => {
     const post = { ...blogPosts[0]!, content: "[Work with me](/coaching/enquire)" };
     expect(getArticleInvitation(post)).toBeNull();
-    expect(getArticleInvitation({ ...post, contextualCta: "newsletter" })?.href).toBe("/subscribe");
+    expect(getArticleInvitation({ ...post, contextualCta: "newsletter" })).toBeNull();
     expect(getArticleInvitation({ ...post, content: "[More](/blog/other)" })).not.toBeNull();
   });
 

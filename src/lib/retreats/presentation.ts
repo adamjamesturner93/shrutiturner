@@ -166,6 +166,46 @@ export function getRetreatRoomRatePlans(
   ];
 }
 
+/** The prices someone could book now, given both the room and the places left at the event. */
+export function getBookableRates(
+  date: Pick<
+    RetreatCombinedContent["dates"][number],
+    "bookingOpen" | "availableSpaces" | "eventKind"
+  >,
+  room: RetreatRoomOptionContent
+) {
+  if (date.bookingOpen === false || room.isWaitlistOnly || room.availableSpots <= 0) return [];
+  // Two people can share one private room, but each online ticket is its own place.
+  const places =
+    date.eventKind === "online_workshop"
+      ? Math.min(room.availableSpots, date.availableSpaces)
+      : date.availableSpaces;
+  return getRetreatRoomRatePlans(room).filter((rate) => rate.guestCount <= places);
+}
+
+/** The rates to choose from. A sold-out room still shows its normal prices. */
+export function getSelectableRates(
+  date: RetreatCombinedContent["dates"][number],
+  room: RetreatRoomOptionContent
+) {
+  const bookable = getBookableRates(date, room);
+  return bookable.length
+    ? bookable
+    : getRetreatRoomRatePlans(room).filter(
+        (rate) => date.eventKind !== "online_workshop" || rate.guestCount === 1
+      );
+}
+
+/** Bookable prices, or the normal ones when nothing is left to book. */
+function getDateRates(date: RetreatCombinedContent["dates"][number]) {
+  const bookable = date.roomOptions.flatMap((room) => getBookableRates(date, room));
+  return bookable.length
+    ? bookable
+    : date.roomOptions
+        .flatMap(getRetreatRoomRatePlans)
+        .filter((rate) => date.eventKind !== "online_workshop" || rate.guestCount === 1);
+}
+
 function summarizePrices(prices: number[], fallbackPricePence: number): RetreatPriceSummary {
   const normalizedPrices = prices.length > 0 ? prices : [Math.max(fallbackPricePence, 0)];
   return {
@@ -205,20 +245,10 @@ export function getRetreatStartingPrice(
   now = new Date()
 ): RetreatPriceSummary & { perPerson: boolean } {
   const perPerson = date.eventKind === "residential_retreat";
-  const open = date.roomOptions.filter((room) => room.availableSpots > 0 && !room.isWaitlistOnly);
-  const prices = (open.length ? open : date.roomOptions).flatMap((room) =>
-    getRetreatRoomRatePlans(room)
-      .filter(
-        (rate) =>
-          date.eventKind !== "online_workshop" ||
-          rate.guestCount === 1 ||
-          Math.min(room.availableSpots, date.availableSpaces) >= rate.guestCount
-      )
-      .map((rate) => {
-        const total = getEffectiveRetreatRatePricePence(rate, now);
-        return perPerson ? Math.round(total / Math.max(1, rate.guestCount)) : total;
-      })
-  );
+  const prices = getDateRates(date).map((rate) => {
+    const total = getEffectiveRetreatRatePricePence(rate, now);
+    return perPerson ? Math.round(total / Math.max(1, rate.guestCount)) : total;
+  });
   return { ...summarizePrices(prices, fallbackPricePence), perPerson };
 }
 
@@ -227,11 +257,7 @@ export function getRetreatPriceSummary(
   now: Date = new Date()
 ): RetreatPriceSummary {
   const prices = retreat.dates.flatMap((date) =>
-    date.roomOptions.flatMap((roomOption) =>
-      getRetreatRoomRatePlans(roomOption).map((ratePlan) =>
-        getEffectiveRetreatRatePricePence(ratePlan, now)
-      )
-    )
+    getDateRates(date).map((rate) => getEffectiveRetreatRatePricePence(rate, now))
   );
   return summarizePrices(prices, retreat.normalPrice * 100);
 }

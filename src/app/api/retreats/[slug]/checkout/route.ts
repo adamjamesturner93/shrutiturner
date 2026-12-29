@@ -161,7 +161,7 @@ export async function POST(request: Request, context: { params: Promise<{ slug: 
         {
           code: "RETREAT_DEPOSIT_CLOSED",
           message:
-            "The deposit deadline has passed, so full payment is now due when you book. Refresh the page to see the full amount.",
+            "Deposits have now closed, so full payment is now due when you book. Refresh the page to see the full amount.",
         },
         { status: 409 }
       );

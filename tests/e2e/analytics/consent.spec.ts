@@ -103,11 +103,15 @@ test("confirmed conversions are deduplicated and consent is required", async ({ 
   await expect.poll(async () => (await calls(page)).filter((x) => x[0] === "event").length).toBe(1);
   await command(
     page,
-    `for(let i=0;i<2;i++)analytics.track('purchase',{transaction_id:'opaque',currency:'GBP',value:225,payment_type:'deposit',items:[{item_id:'powis-house',item_category:'retreat',price:225,quantity:1}]},'opaque');`
+    `for(let i=0;i<2;i++)analytics.track('purchase',{transaction_id:'opaque',currency:'GBP',value:225,payment_type:'deposit',event_id:'powis-house',event_type:'retreat',items:[{item_id:'powis-house',item_category:'retreat',price:225,quantity:1}]},'opaque');`
   );
   await expect
     .poll(async () => (await calls(page)).filter((x) => x[1] === "purchase").length)
     .toBe(1);
+  expect((await calls(page)).find((x) => x[1] === "purchase")?.[2]).toMatchObject({
+    event_id: "powis-house",
+    event_type: "retreat",
+  });
   await command(
     page,
     "analytics.track('sign_up',{signup_location:'footer',signup_type:'newsletter'},'receipt');analytics.track('sign_up',{signup_location:'footer',signup_type:'newsletter'},'receipt')"

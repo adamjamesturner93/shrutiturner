@@ -45,6 +45,9 @@ import RetreatCancellationEmail, {
 import RetreatGiftRefundEmail from "@/emails/retreat-gift-refund";
 import RetreatLiveReminderEmail from "@/emails/retreat-live-reminder";
 import RetreatPaymentReceiptEmail from "@/emails/retreat-payment-receipt";
+import RetreatPaymentReturnedEmail, {
+  paymentReturnedCopy,
+} from "@/emails/retreat-payment-returned";
 import RetreatRegistrationEmail from "@/emails/retreat-registration";
 import RetreatRemainderEmail from "@/emails/retreat-remainder";
 import SecurityAlertEmail from "@/emails/security-alert";
@@ -322,6 +325,13 @@ export const emailFixtures = [
       amountPaid: "£105.00",
       totalPaid: "£105.00",
       retreatDetailsUrl: "https://shrutiturner.co.uk/dashboard",
+    }),
+  },
+  {
+    name: "retreat-payment-returned",
+    element: createElement(RetreatPaymentReturnedEmail, {
+      firstName: "Taylor",
+      ...paymentReturnedCopy("unavailable", "Pause, Move, Breathe", "£105.00"),
     }),
   },
   {

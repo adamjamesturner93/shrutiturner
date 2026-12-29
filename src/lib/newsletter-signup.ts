@@ -54,8 +54,9 @@ export async function submitNewsletterSignup(payload: NewsletterSignupPayload): 
   } | null;
   if (res.ok) {
     dismissNewsletterPopup();
-    // An address that is already confirmed has nothing left to confirm, so it is not a new signup.
-    if (data?.state !== "subscribed")
+    // Only a signup now waiting for its email to be confirmed is new. An address that is already
+    // confirmed, or a reply without a clear answer, is not counted.
+    if (data?.state === "pending")
       track("newsletter_submit", { signup_type: "newsletter", signup_location: payload.source });
   }
   return {

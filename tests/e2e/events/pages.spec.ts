@@ -182,7 +182,12 @@ test("The Nature of Connection shows its pair saving once and keeps gifts", asyn
   await expect(content).toContainText("£35 for one | £50 for two");
   await expect(content).toContainText("Join on your own, with a friend");
   await expect(content).toContainText("Can we join from different households?");
-  await expect(content).toContainText("Not recording it helps keep what's shared confidential");
+  await expect(content).toContainText(
+    "You’ll each need to complete your own registration before the workshop."
+  );
+  await expect(content).toContainText(
+    "No, I won’t be recording the workshop. I’d like everyone to feel comfortable joining in, whether you fancy sharing your thoughts or you’d prefer to listen."
+  );
   await expect(content.getByRole("link", { name: "Give the morning as a gift" })).toHaveAttribute(
     "href",
     /gift=1/

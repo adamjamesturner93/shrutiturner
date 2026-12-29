@@ -13,7 +13,12 @@ const db = {
   retreatDate: { findUnique: vi.fn(), findFirstOrThrow: vi.fn(), findMany: vi.fn() },
   retreatRoomOption: { findUnique: vi.fn() },
   retreatBookingItem: { update: vi.fn() },
-  retreatBookingInstalment: { updateMany: vi.fn(), findMany: vi.fn(), update: vi.fn() },
+  retreatBookingInstalment: {
+    findUnique: vi.fn(),
+    updateMany: vi.fn(),
+    findMany: vi.fn(),
+    update: vi.fn(),
+  },
   retreatBooking: {
     findUnique: vi.fn(),
     count: vi.fn(),

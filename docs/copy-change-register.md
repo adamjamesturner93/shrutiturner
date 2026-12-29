@@ -213,3 +213,15 @@ No additional copy proposal requires approval.
 ### Next Up removal — 22 October 2026
 
 **APPROVED — IMPLEMENTED.** Owner explicitly requested removal of the Next Up section on `/retreats`, including its repeated event information and View Event CTA. Existing event listings and their approved copy remain unchanged. Booking-panel positioning and homepage image crops change presentation only.
+
+## Pull request 8 review — 29 December 2026
+
+**From the review — IMPLEMENTED:** shorter coaching benefits list, the £180 plan's programme wording, the monthly billing question, the Stirling panel after 8 March, the recording and different-households answers, and the one-use invitation link explanation.
+
+**New wording — AWAITING OWNER APPROVAL:**
+
+- Cookie policy storage table: `st-analytics-pending` browser session storage. “Keep an analytics event that could not be sent before you moved to another page, such as choosing to continue to payment.” “Up to 30 minutes, within the browser tab session.”
+- Refund emails for a payment that could not be used: `src/emails/retreat-payment-returned.tsx`.
+- Confirmation page when the place had gone: “Your booking isn’t confirmed”.
+- Room choices: “There’s one place left.”
+- Recording answer for other workshops: “No, this workshop won’t be recorded.”

@@ -12,6 +12,7 @@ import type { BedPreference } from "@/lib/retreats/bed-preference";
 
 export function RetreatRoomChoices({
   options,
+  places = Infinity,
   selectedId,
   currency,
   guestCount = 1,
@@ -21,6 +22,8 @@ export function RetreatRoomChoices({
   onSelect,
 }: {
   options: RetreatRoomOptionContent[];
+  /** Places left at the event, which can be fewer than the rooms allow. */
+  places?: number;
   selectedId: string;
   currency: string;
   guestCount?: number;
@@ -75,8 +78,9 @@ export function RetreatRoomChoices({
               <button
                 type="button"
                 key={count}
+                disabled={count > 1 && count > places}
                 aria-pressed={guestCount === count}
-                className={`rounded-lg border px-5 py-3 ${guestCount === count ? "border-brand-accent bg-brand-accent/5" : "border-brand-dark/20"}`}
+                className={`rounded-lg border px-5 py-3 ${guestCount === count ? "border-brand-accent bg-brand-accent/5" : "border-brand-dark/20"} disabled:opacity-60`}
                 onClick={() => {
                   setExploring(true);
                   setChosenGroup("");
@@ -88,6 +92,7 @@ export function RetreatRoomChoices({
               </button>
             ))}
           </div>
+          {places === 1 ? <p className="mt-2 text-sm">There’s one place left.</p> : null}
         </fieldset>
       ) : null}
       <fieldset>

@@ -1,3 +1,4 @@
+import { retreatCheckoutExpiry } from "@/lib/retreats/payment-window";
 import { createElement } from "react";
 import { render } from "@react-email/render";
 import RetreatBookingEmail from "@/emails/retreat-booking";
@@ -95,15 +96,33 @@ describe("Stirling cancellation and booking", () => {
     });
   });
 
+  it("stops deposits 31 minutes early, so no deposit payment page outlives the deadline", () => {
+    const at = (time: string) => stirlingTerms(date, undefined, new Date(time))!;
+    expect(at("2027-03-08T23:28:59Z").fullPaymentOnly).toBe(false);
+    for (const time of ["2027-03-08T23:29:00Z", "2027-03-08T23:59:59Z"]) {
+      const terms = at(time);
+      // The deposit part is still refundable that evening, so the dated promise stays.
+      expect(terms).toMatchObject({ fullPaymentOnly: true, late: false });
+      expect(terms.notice).toContain("refundable up to and including 8 March 2027");
+      expect(terms.notice).not.toContain("remaining balance");
+      expect(stirlingPaymentCopy(terms)?.choice).toBe("Pay in full when you book.");
+      expect(retreatGiftCode(terms)).toMatch(/^GIFT-RT-S2-/);
+    }
+    const lastDeposit = new Date("2027-03-08T23:28:59Z").getTime();
+    expect(retreatCheckoutExpiry(lastDeposit) * 1000).toBeLessThanOrEqual(
+      new Date("2027-03-09T00:00:00Z").getTime()
+    );
+  });
+
   it("takes full payment only from 9 March, without offering a refund deadline that has passed", () => {
-    expect(stirlingTerms(date, undefined, last)?.fullPaymentOnly).toBe(false);
     const late = stirlingTerms(date, undefined, new Date("2027-03-09T00:00:00Z"))!;
     const notice =
       "Full payment is due when you book because the deposit deadline, 8 March 2027, has passed. Shruti reviews cancellations individually.";
     expect(late).toMatchObject({ fullPaymentOnly: true, notice, paidInFullNotice: notice });
     expect(stirlingPaymentCopy(late)).toMatchObject({
-      choice: "Pay in full when you book.",
-      deadlines: notice,
+      choice: null,
+      deadlines:
+        "As we’re now closer to the retreat, full payment is due when you book. If you need to cancel, please get in touch and I’ll review your booking individually.",
     });
     const code = retreatGiftCode(late);
     expect(code).toMatch(/^GIFT-RT-S3-/);

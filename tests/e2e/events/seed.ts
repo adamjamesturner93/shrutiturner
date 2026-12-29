@@ -51,6 +51,9 @@ export default async function seed() {
     shortDescription: "Two nights in the Scottish countryside.",
     durationLabel: "Two nights",
     ...fixture("stirling-2027-copy"),
+    // Unlike the visible title and summary, so tests can tell which of them search engines get.
+    seoTitle: "Yoga & Walking Weekend near Stirling | Shruti Turner",
+    seoDescription: "Two nights of yoga, walking and good food near Stirling in June 2027.",
     whatToBring: ["Warm layers", "A book"],
     suitableFor: ["You'd love a change of scenery.", "You'd like someone else to organise things"],
   });

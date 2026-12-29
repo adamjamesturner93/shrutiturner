@@ -36,15 +36,19 @@ export function initialPurchase(input: {
   )
     return null;
   if (!/^[a-z0-9][a-z0-9-]*$/.test(input.slug)) return null;
+  const type = eventType(input.eventKind);
   return {
     transaction_id: checkoutReference(input.sessionId),
     currency: "GBP",
     value: input.amount / 100,
     payment_type: input.outstandingPence > 0 ? "deposit" : "full",
+    // The same names as the earlier booking steps, so GA4 can tell the events apart.
+    event_id: input.slug,
+    event_type: type,
     items: [
       {
         item_id: input.slug,
-        item_category: eventType(input.eventKind),
+        item_category: type,
         price: input.amount / 100,
         quantity: 1,
       },

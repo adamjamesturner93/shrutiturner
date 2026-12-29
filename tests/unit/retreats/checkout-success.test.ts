@@ -112,5 +112,41 @@ it("records a discounted full payment as full at the amount paid", async () => {
     value: 40,
     currency: "GBP",
     payment_type: "full",
+    event_id: "connection",
+    event_type: "workshop",
   });
+});
+it("names the event on a gift purchase, without anyone's details", async () => {
+  mocks.retrieve.mockResolvedValue({
+    id: "cs_test",
+    status: "complete",
+    payment_status: "paid",
+    currency: "gbp",
+    amount_total: 55000,
+    metadata: { kind: "retreat_gift", giftPurchaseId: "gift" },
+  });
+  mocks.gift.mockResolvedValue({
+    status: "purchased",
+    purchasedAt: new Date("2027-01-10"),
+    retreatDate: {
+      ...date,
+      retreatSlug: "a-weekend-to-unwind-move-rest",
+      eventKind: "residential_retreat",
+    },
+    stripeCheckoutSessionId: "cs_test",
+    purchaserFirstName: "Private",
+    purchaserEmail: "private@example.com",
+    retreatGuestCount: 1,
+    currency: "GBP",
+    totalPaidPence: 55000,
+    deliveryTarget: "buyer",
+  });
+  const { analyticsPurchase } = await getRetreatCheckoutSuccessState("cs_test");
+  expect(analyticsPurchase).toMatchObject({
+    value: 550,
+    payment_type: "full",
+    event_id: "a-weekend-to-unwind-move-rest",
+    event_type: "retreat",
+  });
+  expect(JSON.stringify(analyticsPurchase)).not.toMatch(/private|cs_test/i);
 });

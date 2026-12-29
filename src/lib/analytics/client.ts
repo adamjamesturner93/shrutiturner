@@ -64,7 +64,17 @@ let registered: string | null = null;
 let currentPath = "";
 let lastPage = "";
 let scrolledPage = "";
-let pending: Array<{ name: keyof Events; params: object; key: string | null }> = [];
+// Everything about the page an event happened on is kept with it while the tag loads.
+type Queued = {
+  name: keyof Events;
+  params: object;
+  key: string | null;
+  path: string;
+  title: string;
+  attribution: Attribution;
+  at: number;
+};
+let pending: Queued[] = [];
 let ready = false;
 let storageFailed = false;
 export function readConsent(): Consent {
@@ -98,6 +108,7 @@ export function saveConsent(choice: Exclude<Consent, null>) {
     try {
       cleanupDedupe(localStorage, true);
       sessionStorage.removeItem("st-analytics-plan");
+      sessionStorage.removeItem(CARRIED_KEY);
     } catch {
       /* Optional storage. */
     }
@@ -158,25 +169,68 @@ export function stopAnalytics({ leavingPage = false } = {}) {
     /* A blocked analytics frame must not block navigation. */
   }
   if (pending.some((item) => item.name === "page_view")) lastPage = "";
+  if (leavingPage && readConsent() === "granted") carryEvents(pending);
   frame?.remove();
   frame = null;
   ready = false;
   pending = [];
   currentPath = "";
 }
+// A visitor can act and leave before the tag has loaded, for example to pay. What they did is sent
+// from the next page that may be measured, still described as happening on the original page.
+// Page views and scrolling are left out: they only describe the visit that has just ended.
+export const CARRIED_KEY = "st-analytics-pending";
+const CARRIED_TTL = 1800000;
+const carriable = (item: Queued) =>
+  item.name !== "page_view" &&
+  item.name !== "scroll" &&
+  item.at <= Date.now() &&
+  item.at + CARRIED_TTL > Date.now() &&
+  permittedPath(item.path, item.path);
+function carriedEvents(): Queued[] {
+  try {
+    const items = JSON.parse(sessionStorage.getItem(CARRIED_KEY) || "[]");
+    return Array.isArray(items) ? items.filter(carriable) : [];
+  } catch {
+    return [];
+  }
+}
+function carryEvents(items: Queued[]) {
+  const kept = [...carriedEvents(), ...items.filter(carriable)].slice(-20);
+  try {
+    if (kept.length) sessionStorage.setItem(CARRIED_KEY, JSON.stringify(kept));
+    else sessionStorage.removeItem(CARRIED_KEY);
+  } catch {
+    /* Optional storage. */
+  }
+}
 function send(name: keyof Events, params: object, key: string | null = null) {
   maintainAnalyticsStorage();
   if (!canMeasure() || !frame) return;
+  const item: Queued = {
+    name,
+    params,
+    key,
+    path: currentPath,
+    title: document.title,
+    attribution,
+    at: Date.now(),
+  };
   if (!ready) {
-    if (!key || !pending.some((item) => item.key === key)) pending.push({ name, params, key });
+    if (!key || !pending.some((queued) => queued.key === key)) pending.push(item);
     return;
   }
+  deliver(item);
+}
+function deliver({ name, params, key, path, title, attribution }: Queued) {
+  if (!canMeasure() || !frame) return;
+  if (key && validDedupeRecord(localStorage.getItem(key))) return;
   const context = frame.contentWindow as Window & { gtag?: (...args: unknown[]) => void };
   // Also title Google's automatic events, using the title the page has now rather than on arrival.
   context.gtag?.("set", { page_title: document.title });
   context.gtag?.("event", name, {
-    page_location: `https://shrutiturner.co.uk${currentPath}`,
-    page_title: document.title,
+    page_location: `https://shrutiturner.co.uk${path}`,
+    page_title: title,
     page_referrer: "",
     ...params,
     ...attribution,
@@ -276,7 +330,15 @@ export function receiveAnalyticsMessage(event: MessageEvent) {
   ready = true;
   const queue = pending;
   pending = [];
-  for (const item of queue) send(item.name, item.params, item.key);
+  const carried = carriedEvents();
+  try {
+    sessionStorage.removeItem(CARRIED_KEY);
+  } catch {
+    /* Optional storage. */
+  }
+  // The title can change after a client-side navigation, so this page's own events use the latest.
+  for (const item of carried) deliver(item);
+  for (const item of queue) deliver({ ...item, title: document.title, attribution });
   window.dispatchEvent(new Event("analytics-ready-client"));
 }
 // Destroy the tag synchronously before a client-side route change can expose private pages.
@@ -362,6 +424,7 @@ export function maintainAnalyticsStorage() {
     const granted = readConsent() === "granted";
     cleanupDedupe(localStorage, !granted);
     const plan = JSON.parse(sessionStorage.getItem("st-analytics-plan") || "null");
+    if (!granted) sessionStorage.removeItem(CARRIED_KEY);
     if (!granted || !plan || !(plan.expires > Date.now()) || plan.expires > Date.now() + 1800000)
       sessionStorage.removeItem("st-analytics-plan");
     if (!granted) clearAttribution();

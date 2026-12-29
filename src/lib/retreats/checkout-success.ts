@@ -14,6 +14,8 @@ export type RetreatCheckoutSuccessState = {
   bookingId: string | null;
   isOnline: boolean;
   paymentComplete: boolean;
+  /** The place had gone by the time this payment arrived, so it was returned. */
+  returned: boolean;
   guestCount: number;
   paidNowPence: number;
   currency: string;
@@ -47,7 +49,9 @@ export async function getRetreatCheckoutSuccessState(
     if (!gift?.retreatDate || gift.stripeCheckoutSessionId !== session.id) {
       throw new Error("INVALID_SESSION");
     }
+    const returned = ["cancelled", "refunded"].includes(gift.status) && !gift.purchasedAt;
     return {
+      returned,
       analyticsPurchase: initialPurchase({
         sessionId: session.id,
         expectedSessionId: gift.stripeCheckoutSessionId,
@@ -59,6 +63,7 @@ export async function getRetreatCheckoutSuccessState(
         slug: gift.retreatDate.retreatSlug,
         eventKind: gift.retreatDate.eventKind,
         outstandingPence: 0,
+        cancelled: returned,
       }),
       kind: "gift",
       title: gift.retreatDate.retreatTitleSnapshot,
@@ -89,6 +94,9 @@ export async function getRetreatCheckoutSuccessState(
       throw new Error("INVALID_SESSION");
     }
     return {
+      returned:
+        ["cancelled", "refunded"].includes(booking.bookingStatus) &&
+        booking.depositPaidPence + booking.balancePaidPence === 0,
       analyticsPurchase: initialPurchase({
         sessionId: session.id,
         expectedSessionId: booking.stripeDepositSessionId,

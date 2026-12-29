@@ -101,7 +101,7 @@ const marketingTiers = [
       "You'd like to work closely together, with more frequent conversations and the flexibility to make changes as things happen.",
     price: "£180/month",
     features: [
-      "Reactive programme adjustments as your needs change.",
+      "I’ll adjust your programme as things change, so you don’t have to wait for your next review.",
       "Ongoing direct messaging through Everfit, typically answered within 24 hours.",
       "Nutrition guidance.",
       "More collaborative planning and adaptation.",
@@ -110,10 +110,7 @@ const marketingTiers = [
 ] as const;
 
 const sharedFoundations = [
-  "A personalised training programme.",
-  "A 30-minute coaching call each month.",
   "Exercise demonstrations, guidance and alternatives.",
-  "Feedback and check-ins through Everfit.",
   "Programme reviews and progressions.",
   "Opportunities to ask questions and understand your training.",
 ];
@@ -150,7 +147,7 @@ const faqs = [
     answer:
       "Tell me. We can review what's happening, what you can realistically manage and whether your training needs to change.",
   },
-  { question: "Is there a minimum commitment?", answer: cancellation },
+  { question: "How does monthly billing work if I decide to stop?", answer: cancellation },
   {
     question: "Can I purchase coaching immediately?",
     answer:
@@ -365,7 +362,7 @@ export function CoachingPage({ testimonials = [] }: { testimonials?: Testimonial
           title="Whichever option you choose, you'll work directly with me."
           align="center"
         />
-        <ul className="mx-auto mt-10 grid max-w-4xl gap-4 md:grid-cols-2">
+        <ul className="mx-auto mt-10 grid max-w-5xl gap-4 md:grid-cols-3">
           {sharedFoundations.map((item) => (
             <li
               key={item}
@@ -415,7 +412,6 @@ export function CoachingPage({ testimonials = [] }: { testimonials?: Testimonial
                 {tier.bestFor}
               </p>
               <p className="mt-6 text-3xl">{tier.price}</p>
-              <p className="text-muted-foreground mt-2 text-xs">Consultation before payment</p>
               <p className="text-muted-foreground mt-5 text-sm">Everything above, with:</p>
               <ul className="mt-4 flex-1 space-y-3">
                 {tier.features.map((feature) => (

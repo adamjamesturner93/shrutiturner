@@ -27,6 +27,7 @@ We use a cookie and browser storage to remember your analytics choice for up to 
 | Google Analytics cookies, including \`_ga\` and \`_ga_PT4XP6G7CF\` | Help Google Analytics distinguish browsers and measure website visits. | The \`_ga\` cookie expires up to 180 days after creation. The \`_ga_PT4XP6G7CF\` cookie expires up to 180 days after its latest update. |
 | \`st_analytics_receipt\` cookie | Confirm that a newsletter subscription was verified and whether guide delivery was initiated, for optional analytics measurement. | Up to 10 minutes; removed when used. |
 | \`st-analytics-attribution-v1\` browser session storage | Remember recognised marketing campaign information or referring website domains during your visit. | Up to 30 minutes from the latest page navigation, within the browser tab session. |
+| \`st-analytics-pending\` browser session storage | Keep an analytics event that could not be sent before you moved to another page, such as choosing to continue to payment. | Up to 30 minutes, within the browser tab session. |
 | \`st-analytics-plan\` browser session storage | Remember the coaching plan category you selected. | Up to 30 minutes, within the browser tab session. |
 | \`st-ga-sent\` browser storage entries | Help prevent the same conversion being counted repeatedly. | Up to 180 days from the recorded event, or sooner if analytics consent is withdrawn or browser storage is cleared. |
 

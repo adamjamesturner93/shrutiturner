@@ -7,8 +7,11 @@ import { RetreatRoomChoices } from "@/components/retreat-room-choices";
 import { Button } from "@/components/ui/button";
 import type { RetreatCombinedContent, RetreatRoomOptionContent } from "@/lib/content/types";
 import type { BedPreference } from "@/lib/retreats/bed-preference";
-import { formatRetreatDateTimeRange, getRetreatStartingPrice } from "@/lib/retreats/presentation";
-import { isRoomAvailable } from "@/lib/retreats/room-choice";
+import {
+  formatRetreatDateTimeRange,
+  getBookableRates,
+  getRetreatStartingPrice,
+} from "@/lib/retreats/presentation";
 
 type RetreatDate = RetreatCombinedContent["dates"][number];
 
@@ -86,13 +89,14 @@ export function StirlingBooking({
       {dateChoices}
       {terms && (
         <div className="space-y-2 text-sm leading-relaxed">
-          <p className="font-medium">{terms.choice}</p>
+          {terms.choice && <p className="font-medium">{terms.choice}</p>}
           <p>{terms.deadlines}</p>
         </div>
       )}
       <RetreatRoomChoices
         key={date.id}
         options={date.roomOptions}
+        places={date.availableSpaces}
         selectedId={room?.id || ""}
         currency={currency}
         guestCount={guestCount}
@@ -116,7 +120,7 @@ export function StirlingBooking({
         )}
       </div>
       <div className="space-y-3">
-        {room && isRoomAvailable(room) ? (
+        {room && getBookableRates(date, room).some((rate) => rate.guestCount === guestCount) ? (
           <>
             <Button asChild className="w-full" size="lg">
               <Link href={checkoutHref}>

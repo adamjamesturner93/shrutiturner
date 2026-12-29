@@ -84,7 +84,7 @@ test("coaching page presents three coaching options after the human process", as
     .getByRole("heading", { name: "Responsive Coaching" })
     .locator("xpath=ancestor::article");
   expect(await oneToOneCard.locator("ul li span").allTextContents()).toEqual([
-    "Reactive programme adjustments as your needs change.",
+    "I’ll adjust your programme as things change, so you don’t have to wait for your next review.",
     "Ongoing direct messaging through Everfit, typically answered within 24 hours.",
     "Nutrition guidance.",
     "More collaborative planning and adaptation.",
@@ -96,15 +96,13 @@ test("coaching page presents three coaching options after the human process", as
     })
   ).toBeVisible();
   for (const foundation of [
-    "A personalised training programme.",
-    "A 30-minute coaching call each month.",
     "Exercise demonstrations, guidance and alternatives.",
-    "Feedback and check-ins through Everfit.",
     "Programme reviews and progressions.",
     "Opportunities to ask questions and understand your training.",
   ]) {
     await expect(main.getByText(foundation, { exact: true }).last()).toBeVisible();
   }
+  await expect(main.getByText("Consultation before payment")).toHaveCount(0);
   await expect(main.getByRole("link", { name: "Enquire" }).first()).toHaveAttribute(
     "href",
     "/coaching/enquire"

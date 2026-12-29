@@ -10,6 +10,8 @@ export type Purchase = {
   currency: "GBP";
   value: number;
   payment_type: "deposit" | "full";
+  event_id: string;
+  event_type: EventType;
   items: Array<{ item_id: string; item_category: EventType; price: number; quantity: 1 }>;
 };
 export type Events = {
