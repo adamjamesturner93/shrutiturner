@@ -156,6 +156,16 @@ export async function POST(request: Request, context: { params: Promise<{ slug: 
         { status: 409 }
       );
     }
+    if (error instanceof Error && error.message === "RETREAT_DEPOSIT_CLOSED") {
+      return NextResponse.json(
+        {
+          code: "RETREAT_DEPOSIT_CLOSED",
+          message:
+            "The deposit deadline has passed, so full payment is now due when you book. Refresh the page to see the full amount.",
+        },
+        { status: 409 }
+      );
+    }
     if (error instanceof Error && error.message === "RETREAT_LEGAL_ACCEPTANCE_REQUIRED") {
       return NextResponse.json(
         {

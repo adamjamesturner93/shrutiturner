@@ -1,5 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { defineConfig, devices } from "@playwright/test";
+import { pointAtTestDatabase } from "./scripts/test-db.mjs";
 
 const PORT = Number(process.env.PLAYWRIGHT_PORT || 3001);
 const BASE_URL = process.env.PLAYWRIGHT_BASE_URL || `http://127.0.0.1:${PORT}`;
@@ -25,6 +27,17 @@ function loadEnvFile() {
 }
 
 loadEnvFile();
+// Browser tests write bookings and accounts, so they never use the database named in .env.
+pointAtTestDatabase();
+
+// Without a Contentful key, the server answers from the seed content in contentful/seed.
+export const contentful = process.env.CONTENTFUL_DELIVERY_TOKEN
+  ? {}
+  : {
+      CONTENTFUL_SPACE_ID: "local-tests",
+      CONTENTFUL_DELIVERY_TOKEN: "local-tests",
+      NODE_OPTIONS: `--import ${resolve("tests/helpers/contentful-double.mjs")}`,
+    };
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -38,7 +51,8 @@ export default defineConfig({
   timeout: 60_000,
   workers: 3,
   expect: {
-    timeout: 5_000,
+    // The first visit to each page waits for the development server to compile it.
+    timeout: 15_000,
   },
   use: {
     baseURL: BASE_URL,
@@ -54,14 +68,15 @@ export default defineConfig({
     process.env.PLAYWRIGHT_SKIP_WEBSERVER === "1"
       ? undefined
       : {
-          command: `pnpm exec next dev --port ${PORT}`,
+          command: `node scripts/test-db.mjs reset && pnpm exec next dev --port ${PORT}`,
           url: BASE_URL,
           reuseExistingServer: false,
-          timeout: 180_000,
+          timeout: 240_000,
           stdout: "pipe",
           stderr: "pipe",
           env: {
             ...process.env,
+            ...contentful,
             NEXT_PUBLIC_E2E_TEST_MODE: process.env.NEXT_PUBLIC_E2E_TEST_MODE || "1",
             NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL || BASE_URL,
           },

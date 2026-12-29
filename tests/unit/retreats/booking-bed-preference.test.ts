@@ -33,6 +33,9 @@ const db = {
   },
   guestAcceptanceEvent: { createMany: vi.fn() },
 };
+// The Stirling deposit closes on 8 March 2027, so these tests set the time themselves.
+const clock = { now: new Date() };
+vi.mock("@/lib/programmes/clock", () => ({ programmeNow: () => clock.now }));
 const paymentResolve = vi.fn();
 vi.mock("@/lib/retreats/workshop-payment", () => ({
   getWorkshopPayment: (...args: unknown[]) => paymentResolve(...args),
@@ -119,6 +122,7 @@ const date = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  clock.now = new Date("2027-01-15T12:00:00Z");
   db.$transaction.mockImplementation((callback: (tx: typeof db) => Promise<unknown>) =>
     callback(db)
   );
@@ -603,6 +607,50 @@ describe("Stirling gift cancellation review", () => {
       );
     }
   );
+  describe("once the Stirling deposit deadline has passed", () => {
+    beforeEach(() => {
+      clock.now = new Date("2027-03-09T00:00:00Z");
+      const occurrence = {
+        ...date,
+        externalDateId: stirlingDateId,
+        startsAt: new Date("2027-06-11T14:00Z"),
+        endsAt: new Date("2027-06-13T12:00Z"),
+      };
+      db.retreatDate.findFirstOrThrow.mockResolvedValue(occurrence);
+      db.retreatDate.findUnique.mockResolvedValue(occurrence);
+    });
+    const late = { ...input, retreatDateId: stirlingDateId, bedPreference: "twin" as const };
+
+    it("refuses a deposit without charging or reserving anything", async () => {
+      await expect(createRetreatCheckout({ ...late, paymentOption: "deposit" })).rejects.toThrow(
+        "RETREAT_DEPOSIT_CLOSED"
+      );
+      expect(db.retreatBooking.create).not.toHaveBeenCalled();
+      expect(stripeCreate).not.toHaveBeenCalled();
+    });
+    it("takes the whole price and records that no deposit terms applied", async () => {
+      await createRetreatCheckout(late);
+      const booking = db.retreatBooking.create.mock.calls[0][0].data;
+      expect(booking).toMatchObject({ depositAmountPence: 91000, balanceAmountPence: 0 });
+      expect(booking.refundPolicySnapshotJson).toMatchObject({ fullPaymentOnly: true });
+      expect(booking.instalments.create).toMatchObject([{ amountPence: 91000, dueAt: null }]);
+      expect(stripeCreate.mock.calls[0][0].line_items[0].price_data.unit_amount).toBe(91000);
+    });
+    it("still sells a gift, with the later terms", async () => {
+      await createRetreatCheckout({
+        ...late,
+        purchaseMode: "gift",
+        recipientFirstName: "Test",
+        recipientLastName: "Guest",
+        recipientEmail: "gift@example.com",
+      });
+      const gift = db.giftPurchase.create.mock.calls[0][0].data;
+      expect(gift).toMatchObject({ totalPaidPence: 91000 });
+      expect(stirlingGiftTerms(gift.code, { externalDateId: stirlingDateId })).toMatchObject({
+        giftTermsVersion: 3,
+      });
+    });
+  });
   it.each([undefined, 22749, 91001])(
     "rejects an invalid reviewed amount %s even after the deadline",
     async (reviewedAmountPence) => {

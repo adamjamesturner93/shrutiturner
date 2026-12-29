@@ -62,19 +62,24 @@ test("contact page keeps its photo and intro, and preselects an event with an ac
   await page.goto("/retreats");
   const slug = (await page
     .locator('#main-content a[href^="/retreats/"]')
+    .filter({ visible: true })
     .first()
     .getAttribute("href"))!
     .split("/")[2]
     .split("?")[0];
   await page.goto(`/contact?retreat=${slug}&topic=accessibility`);
   const main = page.locator("#main-content");
-  await expect(main.locator("#contact-topic")).toHaveText("Accessibility or participation");
+  await expect(main.locator("#contact-topic").filter({ visible: true })).toHaveText(
+    "Accessibility or participation"
+  );
   await expect(main.getByText("Let’s start where you are.")).toHaveCount(0);
   await expect(main.locator("img").first()).toBeAttached();
   await expect(main.locator('a[href^="mailto:"]')).toBeVisible();
 
   await page.goto("/contact?retreat=not-an-event&topic=not-a-topic");
-  await expect(main.locator("#contact-topic")).toHaveText("Choose a topic");
+  await expect(main.locator("#contact-topic").filter({ visible: true })).toHaveText(
+    "Choose a topic"
+  );
 });
 
 test("a failed message keeps the answers, needs consent and uses a new security check", async ({

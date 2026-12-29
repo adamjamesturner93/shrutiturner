@@ -50,13 +50,17 @@ function readEnvValue(key: "DIRECT_URL" | "DATABASE_URL"): string | undefined {
 }
 
 const connectionString =
-  readEnvValue("DATABASE_URL") ||
-  readEnvValue("DIRECT_URL") ||
+  // An explicit database always wins over .env, so a test seed cannot reach the development database.
   process.env.DATABASE_URL ||
-  process.env.DIRECT_URL;
+  process.env.DIRECT_URL ||
+  readEnvValue("DATABASE_URL") ||
+  readEnvValue("DIRECT_URL");
 
 if (!connectionString) {
   throw new Error("Missing DATABASE_URL or DIRECT_URL for local seed script.");
+}
+if (!["127.0.0.1", "localhost"].includes(new URL(connectionString).hostname)) {
+  throw new Error("The local seed only runs against a database on this computer.");
 }
 
 const prisma = new PrismaClient({
@@ -205,12 +209,8 @@ function calculateSeedDepositPence(input: {
 function runSeedBillingDataset() {
   execFileSync(
     process.execPath,
-    [
-      "--experimental-strip-types",
-      "--experimental-specifier-resolution=node",
-      resolve(process.cwd(), "prisma/seed-billing.ts"),
-    ],
-    { stdio: "inherit" }
+    ["--import", "tsx", resolve(process.cwd(), "prisma/seed-billing.ts")],
+    { stdio: "inherit", env: { ...process.env, DATABASE_URL: connectionString } }
   );
 }
 

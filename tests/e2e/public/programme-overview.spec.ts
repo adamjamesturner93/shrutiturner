@@ -1,6 +1,16 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
+// /programmes is switched off in next.config.mjs. Delete the skip below when it returns.
+const paused = true;
+
+test("the paused programme page sends visitors to coaching", async ({ request }) => {
+  test.skip(!paused, "The programme page is back");
+  const response = await request.get("/programmes", { maxRedirects: 0 });
+  expect(response.status()).toBe(307);
+  expect(response.headers().location).toMatch(/\/coaching$/);
+});
+
 for (const viewport of [
   { width: 1440, height: 1000 },
   { width: 390, height: 844 },
@@ -8,6 +18,7 @@ for (const viewport of [
   test(`programme overview explains the experience at ${viewport.width}px @a11y`, async ({
     page,
   }) => {
+    test.skip(paused, "The programme page is switched off");
     await page.setViewportSize(viewport);
     await page.goto("/programmes");
     await expect(
@@ -44,9 +55,5 @@ for (const viewport of [
           .analyze()
       ).violations
     ).toEqual([]);
-    await page.screenshot({
-      path: `/tmp/programmes-overview-${viewport.width}.png`,
-      fullPage: true,
-    });
   });
 }

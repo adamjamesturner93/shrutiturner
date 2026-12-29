@@ -14,6 +14,7 @@ import {
   needsRefundReview,
   reviewedRefund,
   stirlingDateId,
+  stirlingFullPaymentNote,
   stirlingRefund,
   stirlingTerms,
 } from "@/lib/retreats/stirling";
@@ -24,7 +25,8 @@ import {
 } from "@/lib/retreats/pricing";
 
 const date = { externalDateId: stirlingDateId, startsAt: new Date("2027-06-11T14:00:00Z") };
-const terms = stirlingTerms(date)!;
+const before = new Date("2027-01-15T12:00:00Z");
+const terms = stirlingTerms(date, undefined, before)!;
 // 8 March is before the clocks change, so UK time is GMT.
 const last = new Date("2027-03-08T23:59:59.999Z");
 const due = last;
@@ -44,9 +46,9 @@ describe("Stirling cancellation and booking", () => {
     expect(stirlingTerms(other)).toBeUndefined();
     expect(terms.balanceDueAt).toEqual(last);
     expect(terms.depositRefundThrough).toBe("2027-03-08");
-    expect(stirlingTerms({ ...date, startsAt: new Date("2027-06-25") } as typeof date)).toEqual(
-      terms
-    );
+    expect(
+      stirlingTerms({ ...date, startsAt: new Date("2027-06-25") } as typeof date, undefined, before)
+    ).toEqual(terms);
     const legacy = new Date("2027-04-16T14:00:00Z");
     expect(balanceDate(date, due, legacy)).toEqual(due);
     expect(balanceDate(other, due, legacy)).toEqual(legacy);
@@ -63,7 +65,9 @@ describe("Stirling cancellation and booking", () => {
     });
     expect(publishedStirlingTerms).toEqual(terms);
     expect(stirlingPaymentCopy(undefined)).toBeUndefined();
-    expect(stirlingPaymentCopy(stirlingTerms(date, 3000))?.deadlines).toContain("Your 30% ");
+    expect(stirlingPaymentCopy(stirlingTerms(date, 3000, before))?.deadlines).toContain(
+      "Your 30% "
+    );
   });
 
   it("never promises a paid-in-full booking more than its deposit", () => {
@@ -86,6 +90,33 @@ describe("Stirling cancellation and booking", () => {
       refundableAmountPence: 10625,
     });
     expect(refund("2027-03-09T00:00:00Z")).toMatchObject({
+      manualReview: true,
+      refundableAmountPence: 0,
+    });
+  });
+
+  it("takes full payment only from 9 March, without offering a refund deadline that has passed", () => {
+    expect(stirlingTerms(date, undefined, last)?.fullPaymentOnly).toBe(false);
+    const late = stirlingTerms(date, undefined, new Date("2027-03-09T00:00:00Z"))!;
+    const notice =
+      "Full payment is due when you book because the deposit deadline, 8 March 2027, has passed. Shruti reviews cancellations individually.";
+    expect(late).toMatchObject({ fullPaymentOnly: true, notice, paidInFullNotice: notice });
+    expect(stirlingPaymentCopy(late)).toMatchObject({
+      choice: "Pay in full when you book.",
+      deadlines: notice,
+    });
+    const code = retreatGiftCode(late);
+    expect(code).toMatch(/^GIFT-RT-S3-/);
+    expect(stirlingGiftTerms(code, date)).toMatchObject({ notice, giftTermsVersion: 3 });
+    expect(stirlingFullPaymentNote).toBe("From 9 March 2027, full payment is due when you book.");
+    const booked = bookedStirlingTerms({
+      giftPurchaseId: "gift",
+      paymentStatus: "paid_in_full",
+      retreatDate: date,
+      refundPolicySnapshotJson: stirlingGiftTerms(code, date),
+    })!;
+    expect(booked.notice).toBe(notice);
+    expect(stirlingRefund(booked, new Date("2027-03-10"), 90000, 90000, 0)).toMatchObject({
       manualReview: true,
       refundableAmountPence: 0,
     });

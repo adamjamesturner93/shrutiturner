@@ -9,6 +9,7 @@ test("first-time login completes onboarding and persists account and health deta
   const email = makeE2eAuthEmail("onboarding");
 
   await loginWithEmail(page, email);
+  await page.goto("/dashboard?onboarding=true");
 
   await expect(page).toHaveURL(/\/dashboard(\?onboarding=true)?$/);
   await expect(page.getByRole("heading", { name: "Complete Your Profile" })).toBeVisible();
@@ -57,11 +58,13 @@ test("partially completed onboarding resumes at the next required step", async (
       dob: new Date("1988-02-10"),
       acceptedTermsVersion: CURRENT_TERMS_VERSION,
       acceptedHealthWaiverVersion: CURRENT_HEALTH_WAIVER_VERSION,
+      healthAgreedAt: new Date(),
       isOnboarded: false,
     },
   });
 
   await loginWithEmail(page, email);
+  await page.goto("/dashboard?onboarding=true");
 
   await expect(page).toHaveURL(/\/dashboard(\?onboarding=true)?$/);
   await expect(page.getByRole("heading", { name: "Where Did You Hear About Me?" })).toBeVisible();
@@ -85,6 +88,7 @@ test("first-time login can finish onboarding with nothing relevant to share righ
   const email = makeE2eAuthEmail("onboarding-nothing-to-declare");
 
   await loginWithEmail(page, email);
+  await page.goto("/dashboard?onboarding=true");
 
   await page.getByLabel("What should I call you?").fill("Avery");
   await page.getByLabel("Date of birth").fill("1986-05-12");
@@ -113,12 +117,13 @@ test("first-time login can finish onboarding with nothing relevant to share righ
   await expect(page.getByText("Nothing relevant is recorded right now.")).toBeVisible();
 });
 
-test("skipping health during onboarding lands on the dashboard with a health declaration prompt", async ({
+test("skipping health during onboarding lands on the dashboard without recording health details", async ({
   page,
 }) => {
   const email = makeE2eAuthEmail("onboarding-skip-health");
 
   await loginWithEmail(page, email);
+  await page.goto("/dashboard?onboarding=true");
 
   await page.getByLabel("What should I call you?").fill("Riley");
   await page.getByLabel("Date of birth").fill("1988-09-21");
@@ -135,8 +140,12 @@ test("skipping health during onboarding lands on the dashboard with a health dec
   await page.getByRole("button", { name: "Skip for now" }).click();
 
   await expect(page).toHaveURL(/\/dashboard$/);
-  await expect(
-    page.getByText("Complete your health declaration before you book or join classes.")
-  ).toBeVisible();
-  await expect(page.getByRole("button", { name: "Complete health declaration" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Welcome, Riley" })).toBeVisible();
+  // Skipping records nothing, so health details are still asked for later.
+  const user = await db.user.findUniqueOrThrow({
+    where: { email },
+    include: { healthProfile: true },
+  });
+  expect(user.healthProfile).toBeNull();
+  expect(user.hasConsentedToHealthData).toBe(false);
 });

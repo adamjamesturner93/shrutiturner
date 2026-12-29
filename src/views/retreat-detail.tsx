@@ -326,12 +326,14 @@ export function RetreatDetailPage({
                         ["Due today", formatMoney(deposit, retreat.currency)],
                         ["Remaining balance", formatMoney(total - deposit, retreat.currency)],
                         ["Balance due", paymentCopy.balanceDeadline],
-                      ].map(([label, value]) => (
-                        <div className="flex flex-wrap justify-between gap-x-3" key={label}>
-                          <dt>{label}</dt>
-                          <dd>{value}</dd>
-                        </div>
-                      ))}
+                      ]
+                        .slice(0, isFullPaymentOnly ? 2 : 4)
+                        .map(([label, value]) => (
+                          <div className="flex flex-wrap justify-between gap-x-3" key={label}>
+                            <dt>{label}</dt>
+                            <dd>{value}</dd>
+                          </div>
+                        ))}
                     </dl>
                   ) : (
                     <>
@@ -1083,7 +1085,10 @@ export function RetreatDetailPage({
                   )}
                   <p className="mt-2 text-3xl">
                     {ticketPrices ?? (
-                      <>From {formatMoney(priceSummary.lowestPricePence, retreat.currency)}</>
+                      <>
+                        {priceSummary.isFromPrice && "From "}
+                        {formatMoney(priceSummary.lowestPricePence, retreat.currency)}
+                      </>
                     )}
                   </p>
                 </div>
@@ -1399,7 +1404,7 @@ export function RetreatDetailPage({
             {selectedRoom &&
             selectedRoomSummary(selectedRoom, selectedGuestCount, bedPreference).pricePence != null
               ? `${formatMoney(selectedRoomSummary(selectedRoom, selectedGuestCount, bedPreference).pricePence!, retreat.currency)} total`
-              : `From ${formatMoney(priceSummary.lowestPricePence, retreat.currency)}`}
+              : `${priceSummary.isFromPrice ? "From " : ""}${formatMoney(priceSummary.lowestPricePence, retreat.currency)}`}
           </p>
           <p className="text-muted-foreground">
             {selectedDueToday != null

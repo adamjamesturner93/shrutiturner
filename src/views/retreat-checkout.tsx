@@ -774,7 +774,7 @@ export function RetreatCheckoutPage({
                         </>
                       ) : (
                         <>
-                          {!paymentCopy && selectedDate?.refundNotes && (
+                          {(!paymentCopy || requiresFullPayment) && selectedDate?.refundNotes && (
                             <p className="mb-3 text-sm">{selectedDate.refundNotes}</p>
                           )}
                           <div className="flex items-center justify-between gap-4">

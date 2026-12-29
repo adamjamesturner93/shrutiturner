@@ -2,6 +2,7 @@ import { retreatRoomExpiresAt } from "@/lib/retreats/live-window";
 import { checkoutReference } from "@/lib/analytics/purchase";
 import { getWorkshopPayment } from "./workshop-payment";
 import { workshopStripeProduct } from "./workshop-discounts";
+import { programmeNow } from "@/lib/programmes/clock";
 import { getPhysicalPoolInventory } from "./physical-inventory-service";
 import {
   AcceptanceType,
@@ -1056,7 +1057,11 @@ async function mapOperationalDate(
   const activeDepositRule = date.depositRules.find((rule) => rule.active);
   const terms =
     activeDepositRule?.depositType === "percentage"
-      ? stirlingTerms(date, activeDepositRule.depositPercentageBasisPoints ?? undefined)
+      ? stirlingTerms(
+          date,
+          activeDepositRule.depositPercentageBasisPoints ?? undefined,
+          programmeNow()
+        )
       : undefined;
   const roomOptions = await Promise.all(
     date.roomOptions.map(async (roomOption) => {
@@ -1086,7 +1091,9 @@ async function mapOperationalDate(
           }, 0);
         }
       }
-      const depositRule = resolveRetreatDepositRule(activeDepositRule, mapped);
+      const depositRule: RetreatDepositRuleInput = terms?.fullPaymentOnly
+        ? { depositType: "full_payment" }
+        : resolveRetreatDepositRule(activeDepositRule, mapped);
       return {
         ...mapped,
         depositRule,
@@ -1103,7 +1110,9 @@ async function mapOperationalDate(
       0
     ) + date.giftPurchases.reduce((sum, gift) => sum + Math.max(gift.retreatGuestCount || 1, 1), 0);
   const paymentPolicy =
-    activeDepositRule?.depositType === RetreatDepositType.full_payment ? "full_payment" : "deposit";
+    terms?.fullPaymentOnly || activeDepositRule?.depositType === RetreatDepositType.full_payment
+      ? "full_payment"
+      : "deposit";
 
   return {
     id: date.externalDateId,
@@ -1789,21 +1798,38 @@ export async function createRetreatCheckout(input: {
     ? getEffectiveRetreatRatePricePence(selectedRatePlan)
     : roomOption.pricePence;
   const configuredDepositRule = retreatDate.depositRules.find((rule) => rule.active);
-  const depositRule: RetreatDepositRuleInput = configuredDepositRule
-    ? resolveRetreatDepositRule(configuredDepositRule, {
-        normalPricePence: roomOption.pricePence,
-        depositPence: roomOption.depositAmountPence,
-      })
-    : {
-        depositType: "fixed_amount",
-        fixedDepositAmountPence: getRoomPriceDeposit(
-          {
-            normalPricePence: roomOption.pricePence,
-            depositPence: roomOption.depositAmountPence ?? undefined,
-          },
-          selectedTotalPricePence
-        ),
-      };
+  const terms =
+    configuredDepositRule?.depositType === "percentage"
+      ? stirlingTerms(
+          retreatDate,
+          configuredDepositRule.depositPercentageBasisPoints ?? undefined,
+          programmeNow()
+        )
+      : undefined;
+  // Someone who opened the page before the deadline must see the full price before paying it.
+  if (
+    terms?.fullPaymentOnly &&
+    input.purchaseMode !== "gift" &&
+    input.paymentOption !== "pay_in_full"
+  )
+    throw new Error("RETREAT_DEPOSIT_CLOSED");
+  const depositRule: RetreatDepositRuleInput = terms?.fullPaymentOnly
+    ? { depositType: "full_payment" }
+    : configuredDepositRule
+      ? resolveRetreatDepositRule(configuredDepositRule, {
+          normalPricePence: roomOption.pricePence,
+          depositPence: roomOption.depositAmountPence,
+        })
+      : {
+          depositType: "fixed_amount",
+          fixedDepositAmountPence: getRoomPriceDeposit(
+            {
+              normalPricePence: roomOption.pricePence,
+              depositPence: roomOption.depositAmountPence ?? undefined,
+            },
+            selectedTotalPricePence
+          ),
+        };
 
   const requiresFullPayment = depositRule.depositType === "full_payment";
   const effectivePaymentOption = requiresFullPayment
@@ -1870,10 +1896,6 @@ export async function createRetreatCheckout(input: {
       })
     : undefined;
 
-  const terms =
-    depositRule.depositType === "percentage"
-      ? stirlingTerms(retreatDate, depositRule.depositPercentageBasisPoints)
-      : undefined;
   if (input.purchaseMode === "gift") {
     const recipientFirstName = normalizeText(input.recipientFirstName || "", 80);
     const recipientLastName = normalizeText(input.recipientLastName || "", 80);

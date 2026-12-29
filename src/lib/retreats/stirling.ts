@@ -9,14 +9,23 @@ const deadline = new Date("2027-03-08T23:59:59.999Z");
 const ukDay = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/London" });
 const ukLabel = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: "Europe/London" });
 const reviewNotice = "Shruti reviews other payments and later cancellations individually.";
+export const stirlingFullPaymentNote = `From ${ukLabel.format(new Date(deadline.getTime() + 1))}, full payment is due when you book.`;
 
 export function stirlingTerms(
   date: { externalDateId: string },
-  basisPoints = publishedBasisPoints
+  basisPoints = publishedBasisPoints,
+  now = new Date()
 ) {
   if (date.externalDateId !== stirlingDateId) return undefined;
-  return { ...depositTerms(ukDay.format(deadline), basisPoints), balanceDueAt: deadline };
+  const terms = { ...depositTerms(ukDay.format(deadline), basisPoints), balanceDueAt: deadline };
+  if (now <= deadline) return { ...terms, fullPaymentOnly: false };
+  const notice = lateNotice(terms.refundDeadline);
+  return { ...terms, deadlines: notice, notice, paidInFullNotice: notice, fullPaymentOnly: true };
 }
+
+// Both deadlines have already passed for anyone booking from the next day.
+const lateNotice = (refundDeadline: string) =>
+  `Full payment is due when you book because the deposit deadline, ${refundDeadline}, has passed. Shruti reviews cancellations individually.`;
 
 function depositTerms(depositRefundThrough: string, basisPoints: number) {
   const refundDeadline = ukLabel.format(new Date(depositRefundThrough));
@@ -34,16 +43,22 @@ function depositTerms(depositRefundThrough: string, basisPoints: number) {
   };
 }
 
-export const publishedStirlingTerms = stirlingTerms({ externalDateId: stirlingDateId })!;
+export const publishedStirlingTerms = stirlingTerms(
+  { externalDateId: stirlingDateId },
+  publishedBasisPoints,
+  new Date(0)
+)!;
 
 export function stirlingPaymentCopy(terms: ReturnType<typeof stirlingTerms>) {
   if (!terms) return;
-  const { balanceDueAt, ...copy } = terms;
+  const { balanceDueAt, fullPaymentOnly, ...copy } = terms;
   const balanceDeadline = ukLabel.format(balanceDueAt);
   return {
     ...copy,
     balanceDeadline,
-    choice: `Secure your place with a ${terms.percentage} deposit or pay in full when you book.`,
+    choice: fullPaymentOnly
+      ? "Pay in full when you book."
+      : `Secure your place with a ${terms.percentage} deposit or pay in full when you book.`,
     depositOption: `Reserve your place today and pay the remaining balance by ${balanceDeadline}.`,
     payInFullOption: "Pay the full amount today, with no remaining balance.",
   };
@@ -65,8 +80,7 @@ export function bookedStirlingTerms(booking: {
     typeof snapshot !== "object" ||
     (booking.giftPurchaseId &&
       !(
-        "giftTermsVersion" in snapshot &&
-        (snapshot.giftTermsVersion === 1 || snapshot.giftTermsVersion === 2)
+        "giftTermsVersion" in snapshot && [1, 2, 3].includes(snapshot.giftTermsVersion as number)
       )) ||
     !("depositRefundThrough" in snapshot) ||
     typeof snapshot.depositRefundThrough !== "string" ||
@@ -152,13 +166,15 @@ export function balanceDate(
 // in a versioned prefix on newly issued codes. Read only the stored code, never
 // a submitted code, and copy the terms onto the booking when the gift is claimed.
 export function retreatGiftCode(terms: ReturnType<typeof stirlingTerms>) {
-  const prefix = terms ? `S2-${terms.depositRefundThrough}-${terms.basisPoints}-` : "";
+  const prefix = terms
+    ? `S${terms.fullPaymentOnly ? 3 : 2}-${terms.depositRefundThrough}-${terms.basisPoints}-`
+    : "";
   return `GIFT-RT-${prefix}${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
 }
 
 export function stirlingGiftTerms(code: string, date?: { externalDateId: string } | null) {
   if (date?.externalDateId !== stirlingDateId) return;
-  const match = /^GIFT-RT-S([12])-(\d{4}-\d{2}-\d{2})-(\d+)-[A-F0-9]{8}$/.exec(code);
+  const match = /^GIFT-RT-S([123])-(\d{4}-\d{2}-\d{2})-(\d+)-[A-F0-9]{8}$/.exec(code);
   if (!match) return;
   const [, version, depositRefundThrough, rate] = match;
   const basisPoints = Number(rate);
@@ -169,8 +185,9 @@ export function stirlingGiftTerms(code: string, date?: { externalDateId: string 
     basisPoints,
     refundDeadline: terms.refundDeadline,
     percentage: terms.percentage,
-    notice: terms.paidInFullNotice,
-    giftTermsVersion: 2,
+    // Version 3 gifts were bought after the deposit deadline.
+    notice: version === "3" ? lateNotice(terms.refundDeadline) : terms.paidInFullNotice,
+    giftTermsVersion: Number(version),
   };
 }
 

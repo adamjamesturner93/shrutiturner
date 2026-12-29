@@ -39,7 +39,10 @@ export async function GET(
   }
 
   const card = SOCIAL_CARDS[variant];
-  const photoUrl = new URL(card.photo, request.url).toString();
+  // Fetched here because the image renderer refuses to load photos from a local address.
+  const photo = await fetch(new URL(card.photo, request.url));
+  if (!photo.ok) throw new Error("SOCIAL_CARD_PHOTO_UNAVAILABLE");
+  const photoUrl = `data:image/jpeg;base64,${Buffer.from(await photo.arrayBuffer()).toString("base64")}`;
 
   return new ImageResponse(
     <div

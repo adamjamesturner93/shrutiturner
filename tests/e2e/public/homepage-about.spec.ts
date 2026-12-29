@@ -215,13 +215,13 @@ test("homepage follows the streamlined structure and opens the accessible Venn d
   ).toHaveAttribute("href", "/coaching");
   await expect(
     page.getByText(
-      "Personal movement and fitness coaching bringing together rehabilitation, fitness and wellbeing. Built around your body, your goals and your real life."
+      "Personal coaching, strength training and yoga to help you understand your body, improve your fitness and enjoy doing more of the things you love."
     )
   ).toBeVisible();
   await expect(
-    page.getByText("I want newsletter and update emails.", { exact: true })
+    page.getByText(/^I'd like to receive the newsletter and occasional updates/)
   ).toBeVisible();
-  await expect(page.getByText(/unsubscribe anytime/i)).toHaveCount(1);
+  await expect(page.getByText(/unsubscribe at any time/i)).toHaveCount(1);
 
   await expect(page.locator("table")).toHaveCount(0);
   await expect(page.getByText("Stay In The Loop", { exact: true })).toHaveCount(0);
@@ -229,9 +229,12 @@ test("homepage follows the streamlined structure and opens the accessible Venn d
   await expect(mainNavigation.getByRole("link", { name: "About", exact: true })).toBeVisible();
   await expect(mainNavigation.getByRole("link", { name: "Coaching", exact: true })).toBeVisible();
   await expect(
-    page.getByRole("link", { name: "Tell me about your goals", exact: true }).first()
+    page
+      .getByRole("banner")
+      .getByRole("link", { name: /^Enquire/ })
+      .filter({ visible: true })
   ).toHaveAttribute("href", "/coaching/enquire");
-  await expect(mainNavigation.getByRole("link", { name: "Contact", exact: true })).toHaveCount(0);
+  await expect(mainNavigation.getByRole("link", { name: "Contact", exact: true })).toBeVisible();
   const retreatMenu = mainNavigation.locator("summary").filter({ hasText: "Retreats & Workshops" });
   await retreatMenu.click();
   await expect(

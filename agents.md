@@ -66,6 +66,8 @@ This is the Strength and Yoga Coaching web application. It includes the public m
 
 - Use Node `24.x` as declared in `.nvmrc` / `.node-version`.
 - Local Postgres runs through Docker via `pnpm run db:up`.
+- Automated tests use a separate throwaway Docker database (`docker-compose.test.yml`, port 5436, `shrutiturner_test`), never the one in `.env`. The integration and browser suites rebuild and seed it themselves; `pnpm run db:test:reset` and `pnpm run db:test:down` do so by hand, and `pnpm run dev:test` serves the site on it for browser suites that expect port 3000.
+- Set `TEST_DATABASE_URL` to use another local database. Its name must end in `_test`, because its contents are deleted.
 - Prisma CLI configuration lives in `prisma.config.ts`.
 - Use `.env.staging` and `.env.prod` for explicit remote migration commands only; keep production credentials out of the default local `.env`.
 

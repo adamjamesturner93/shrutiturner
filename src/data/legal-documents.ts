@@ -1,4 +1,4 @@
-import { publishedStirlingTerms } from "@/lib/retreats/stirling";
+import { publishedStirlingTerms, stirlingFullPaymentNote } from "@/lib/retreats/stirling";
 
 export type LegalDocumentSlug =
   | "terms"
@@ -349,7 +349,7 @@ Travel and other arrangements booked independently are separate from your bookin
 
 The cancellation arrangements shown for your retreat when you book take precedence over the standard charges below wherever they differ.
 
-Stirling, 11–13 June 2027: ${publishedStirlingTerms.notice} If you pay in full, or buy a gift, there is no remaining balance and the same date applies to the deposit portion of your payment. The standard charges below do not apply automatically to this retreat. Earlier bookings and gifts keep the dates and terms in their own confirmation.
+Stirling, 11–13 June 2027: ${publishedStirlingTerms.notice} ${stirlingFullPaymentNote} If you pay in full, or buy a gift, there is no remaining balance and the same date applies to the deposit portion of your payment. The standard charges below do not apply automatically to this retreat. Earlier bookings and gifts keep the dates and terms in their own confirmation.
 
 Unless different terms are clearly shown for a particular retreat, the following standard cancellation charges apply if you cancel:
 

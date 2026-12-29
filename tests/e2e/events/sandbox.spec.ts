@@ -131,3 +131,35 @@ for (const [name, extra, amount, expected] of [
     await payByCard(page, "4242424242424242");
     expect(await paidBooking(page, email)).toMatchObject({ ...expected, bedPreference: "twin" });
   });
+
+test("Stirling: a deposit booking pays its remaining balance", async ({ page }) => {
+  const email = newEmail("balance");
+  await startCheckout(
+    page,
+    `/retreats/${stirlingSlug}/checkout?room=convertible-private&guests=2&beds=twin`,
+    email,
+    "£225"
+  );
+  await payByCard(page, "4242424242424242");
+  const booking = await paidBooking(page, email);
+  expect(booking).toMatchObject({ paymentStatus: "deposit_paid", balanceAmountPence: 67500 });
+
+  await page.goto(`/retreats/balance/${booking.balancePaymentUrlToken}`);
+  await page.getByRole("button", { name: /^Pay balance now/ }).click();
+  await page.waitForURL(/checkout\.stripe\.com/);
+  await expect(page.getByText("£675.00").first()).toBeVisible();
+  await payByCard(page, "4242424242424242");
+  await page.waitForURL(/checkout=success/, { timeout: 60_000 });
+  // The signed webhook, not the return page, records the payment.
+  await expect
+    .poll(
+      async () =>
+        (await db.retreatBooking.findUniqueOrThrow({ where: { id: booking.id } })).paymentStatus,
+      { timeout: 30_000 }
+    )
+    .toBe("paid_in_full");
+  expect(await db.retreatBooking.findUniqueOrThrow({ where: { id: booking.id } })).toMatchObject({
+    depositPaidPence: 22500,
+    balancePaidPence: 67500,
+  });
+});

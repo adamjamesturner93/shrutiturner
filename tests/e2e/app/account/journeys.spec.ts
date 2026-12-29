@@ -39,8 +39,12 @@ test("account page saves profile and preference updates while keeping email disa
 
   await page.getByLabel("What should I call you?").fill("Taylor");
   await page.getByLabel("Date of Birth").fill("1989-02-14");
+  // Wait for the save itself: "Unsaved changes" also matches the text "Saved".
+  const profileSaved = page.waitForResponse(
+    (response) => response.url().endsWith("/api/me") && response.request().method() === "PATCH"
+  );
   await page.getByRole("button", { name: "Save Profile" }).click();
-  await expect(page.getByText("Saved")).toBeVisible({ timeout: 15000 });
+  expect((await profileSaved).ok()).toBeTruthy();
 
   await page.goto("/dashboard/account?section=preferences");
   await page.locator("#timezone").click();

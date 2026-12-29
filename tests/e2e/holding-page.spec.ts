@@ -1,5 +1,8 @@
 import { expect, test } from "@playwright/test";
 
+// Needs its own server: `pnpm run test:e2e:newsletter` starts one in holding mode.
+test.skip(process.env.SITE_STAGE !== "holding", "Run with SITE_STAGE=holding");
+
 test("holding homepage renders the launch page and submits the holding signup source", async ({
   page,
 }) => {
@@ -19,6 +22,8 @@ test("holding homepage renders the launch page and submits the holding signup so
   });
 
   await page.goto("/");
+  // On this short page the banner covers the form until it is answered.
+  await page.getByRole("button", { name: "Reject analytics" }).click();
 
   await expect(page.getByRole("heading", { name: "Something new is coming" })).toBeVisible();
   await expect(page.getByText(/early summer 2026/i)).toBeVisible();
