@@ -57,6 +57,7 @@ const paid = {
   slug: "powis-house",
   eventKind: "residential_retreat",
   outstandingPence: 67500,
+  accepted: true,
 };
 describe("verified initial purchase projection", () => {
   it("reports the collected deposit, not the full booking value", () => {
@@ -79,7 +80,7 @@ describe("verified initial purchase projection", () => {
     { amount: null },
     { amount: 0 },
     { amount: -1 },
-    { cancelled: true },
+    { accepted: false },
     { sequence: "2" },
     { kind: "retreat_balance" },
     { expectedSessionId: "other" },

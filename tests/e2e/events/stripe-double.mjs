@@ -14,11 +14,11 @@ let counter = 0;
 const nextId = (prefix) => `${prefix}_${Date.now().toString(36)}${++counter}`;
 const field = (form, path) => form.get(path) ?? undefined;
 
-async function deliver(session, eventId = nextId("evt")) {
+async function deliver(session, eventId = nextId("evt"), type = "checkout.session.completed") {
   const payload = JSON.stringify({
     id: eventId,
     object: "event",
-    type: "checkout.session.completed",
+    type,
     created: Math.floor(Date.now() / 1000),
     data: { object: session.public },
   });
@@ -141,6 +141,17 @@ http
         same: await deliver(session, session.lastEvent),
         fresh: await deliver(session),
       });
+    if (area === "fail")
+      return send({
+        status: await deliver(session, undefined, "checkout.session.async_payment_failed"),
+      });
+    if (area === "pay" && action === "bank") {
+      // A bank payment finishes later, so the customer returns before anyone knows the result.
+      Object.assign(session.public, { status: "complete", payment_intent: nextId("pi") });
+      await deliver(session);
+      response.writeHead(303, { Location: session.public.success_url });
+      return response.end();
+    }
     if (area === "pay" && action === "decline") {
       response.writeHead(303, { Location: `/pay/${id}?declined=1` });
       return response.end();
@@ -155,7 +166,8 @@ http
         payment_status: "paid",
         payment_intent: nextId("pi"),
       });
-      const status = await deliver(session);
+      // The customer can be sent back before the website hears about the payment.
+      const status = action === "slow" ? 200 : await deliver(session);
       if (status !== 200) return send({ error: `Webhook returned ${status}` }, 500);
       response.writeHead(303, { Location: session.public.success_url });
       return response.end();
@@ -165,6 +177,8 @@ http
       <h1>Local payment page</h1><p data-amount>${session.public.amount_total}</p>
       ${url.searchParams.has("declined") ? '<p role="alert">Your card was declined.</p>' : ""}
       <form method="post"><button>Pay</button></form>
+      <form method="post" action="/pay/${id}/slow"><button>Pay with a slow notice</button></form>
+      <form method="post" action="/pay/${id}/bank"><button>Pay by bank</button></form>
       <form method="post" action="/pay/${id}/decline"><button>Pay with a declined card</button></form>
       <a href="${session.public.cancel_url.replace(/&/g, "&amp;")}">Back to the website</a></main></html>`);
   })

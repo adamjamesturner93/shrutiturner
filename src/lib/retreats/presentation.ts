@@ -256,7 +256,11 @@ export function getRetreatPriceSummary(
   retreat: Pick<RetreatCombinedContent, "dates" | "normalPrice">,
   now: Date = new Date()
 ): RetreatPriceSummary {
-  const prices = retreat.dates.flatMap((date) =>
+  // A closed or full date must not set the price beside one that can still be booked.
+  const open = retreat.dates.filter((date) =>
+    date.roomOptions.some((room) => getBookableRates(date, room).length)
+  );
+  const prices = (open.length ? open : retreat.dates).flatMap((date) =>
     getDateRates(date).map((rate) => getEffectiveRetreatRatePricePence(rate, now))
   );
   return summarizePrices(prices, retreat.normalPrice * 100);

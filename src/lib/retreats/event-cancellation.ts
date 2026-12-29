@@ -90,7 +90,10 @@ export async function getAdminRetreatCancellationPreview(id: string) {
     include: {
       bookings: {
         where: { bookingStatus: { in: CANCELLABLE_BOOKING_STATUSES } },
-        include: { giftPurchase: true, refunds: { where: { status: "succeeded" } } },
+        include: {
+          giftPurchase: true,
+          refunds: { where: { status: "succeeded", cancellationRequestId: { not: null } } },
+        },
       },
       giftPurchases: {
         where: {
@@ -124,6 +127,10 @@ export async function cancelAdminRetreatEvent(input: {
     await tx.$queryRaw`
       SELECT pg_advisory_xact_lock(hashtext(${`retreat-event-cancellation:${input.retreatDateId}`})) IS NULL AS "acquired"
     `;
+    // The same lock as an arriving payment, so neither acts on the other's half-finished change.
+    await tx.$queryRaw`
+      SELECT pg_advisory_xact_lock(hashtext(${`retreat-date:${input.retreatDateId}`})) IS NULL AS "acquired"
+    `;
     const retreatDate = await tx.retreatDate.findUnique({
       where: { id: input.retreatDateId },
       include: {
@@ -136,7 +143,7 @@ export async function cancelAdminRetreatEvent(input: {
               where: { status: { not: "cancelled" } },
               orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }],
             },
-            refunds: { where: { status: "succeeded" } },
+            refunds: { where: { status: "succeeded", cancellationRequestId: { not: null } } },
             cancellationRequests: { orderBy: { requestedAt: "desc" }, take: 1 },
             giftPurchase: true,
             instalments: true,

@@ -186,6 +186,72 @@ test.describe("The Nature of Connection", () => {
     });
   });
 
+  test("says the booking is being checked until the payment has been applied", async ({ page }) => {
+    const email = newEmail("slow");
+    await page.goto(checkout(1));
+    await fillBuyer(page, email);
+    await pay(page, /£35/, 3500);
+    await page.getByRole("button", { name: "Pay with a slow notice" }).click();
+    const checking = page.getByRole("heading", { name: "We’re checking your booking" });
+    const message = mainContent(page).getByText(
+      "We’ve received your payment. Please don’t pay again."
+    );
+    await expect(checking).toBeVisible();
+    await expect(message).toBeVisible();
+    await expect(mainContent(page).getByRole("status")).toHaveText(
+      "This page will update automatically for up to two minutes. You can close it at any time. We’ll email you with an update."
+    );
+    await expect(
+      page.getByRole("link", { name: /Sign in or create|attendee details/ })
+    ).toHaveCount(0);
+    await accessible(page);
+    await page.reload();
+    await expect(message).toBeVisible();
+    expect(await bookingFor(email)).toMatchObject({ paymentStatus: "unpaid" });
+
+    // The notice arrives, twice. The page moves on without being reloaded.
+    const session = new URL(page.url()).searchParams.get("session_id");
+    const notice = await page.request.get(`http://127.0.0.1:3798/retry/${session}`);
+    expect(await notice.json()).toEqual({ same: 200, fresh: 200 });
+    await expect(page.getByRole("heading", { name: "Payment received" })).toBeVisible();
+    await expect(checking).toHaveCount(0);
+    const booking = await bookingFor(email);
+    expect(booking).toMatchObject({ paymentStatus: "paid_in_full" });
+    expect(
+      (await emailsFor(booking.id)).filter(
+        (item) => item.templateKey === "retreat-deposit-confirmation"
+      )
+    ).toHaveLength(1);
+  });
+
+  test("waits for a bank payment, then says when it has failed", async ({ page }) => {
+    const email = newEmail("bank");
+    await page.goto(checkout(1));
+    await fillBuyer(page, email);
+    await pay(page, /£35/, 3500);
+    await page.getByRole("button", { name: "Pay by bank" }).click();
+    await expect(
+      page.getByRole("heading", { name: "We’re waiting for your payment to be confirmed" })
+    ).toBeVisible();
+    await expect(page.getByText(/Payment received/)).toHaveCount(0);
+    await accessible(page);
+
+    const session = new URL(page.url()).searchParams.get("session_id");
+    const failed = await page.request.get(`http://127.0.0.1:3798/fail/${session}`);
+    expect(await failed.json()).toEqual({ status: 200 });
+    await expect(
+      page.getByRole("heading", { name: "Your payment didn’t go through" })
+    ).toBeVisible();
+    await expect(mainContent(page)).toContainText("Your place hasn’t been booked.");
+    await expect(mainContent(page)).not.toContainText(/refund/i);
+    await expect(page.getByRole("link", { name: "Try again" })).toHaveAttribute(
+      "href",
+      `/retreats/${connectionSlug}`
+    );
+    await accessible(page);
+    expect(await bookingFor(email)).toMatchObject({ paymentStatus: "failed" });
+  });
+
   test("emails a pair's guest directly, once, however often payment is confirmed", async ({
     page,
   }) => {

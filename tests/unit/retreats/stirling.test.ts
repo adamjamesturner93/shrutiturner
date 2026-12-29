@@ -1,8 +1,8 @@
-import { retreatCheckoutExpiry } from "@/lib/retreats/payment-window";
+import { depositCheckoutExpiry } from "@/lib/retreats/payment-window";
 import { createElement } from "react";
 import { render } from "@react-email/render";
 import RetreatBookingEmail from "@/emails/retreat-booking";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   retreatGiftCode,
   stirlingGiftTerms,
@@ -15,7 +15,7 @@ import {
   needsRefundReview,
   reviewedRefund,
   stirlingDateId,
-  stirlingFullPaymentNote,
+  stirlingPolicy,
   stirlingRefund,
   stirlingTerms,
 } from "@/lib/retreats/stirling";
@@ -108,10 +108,18 @@ describe("Stirling cancellation and booking", () => {
       expect(stirlingPaymentCopy(terms)?.choice).toBe("Pay in full when you book.");
       expect(retreatGiftCode(terms)).toMatch(/^GIFT-RT-S2-/);
     }
-    const lastDeposit = new Date("2027-03-08T23:28:59Z").getTime();
-    expect(retreatCheckoutExpiry(lastDeposit) * 1000).toBeLessThanOrEqual(
-      new Date("2027-03-09T00:00:00Z").getTime()
-    );
+    const { balanceDueAt } = at("2027-03-08T23:28:59Z");
+    const minutesOpen = (time: string) => {
+      const now = new Date(time);
+      vi.useFakeTimers({ now });
+      const expiry = depositCheckoutExpiry(balanceDueAt, now);
+      vi.useRealTimers();
+      return expiry && (expiry * 1000 - now.getTime()) / 60_000;
+    };
+    expect(minutesOpen("2027-03-08T12:00:00Z")).toBe(31);
+    // A slow request that began before the cut-off still closes by the deadline.
+    expect(minutesOpen("2027-03-08T23:29:01Z")).toBeCloseTo(30 + 58 / 60, 3);
+    expect(minutesOpen("2027-03-08T23:29:50Z")).toBeNull();
   });
 
   it("takes full payment only from 9 March, without offering a refund deadline that has passed", () => {
@@ -127,7 +135,6 @@ describe("Stirling cancellation and booking", () => {
     const code = retreatGiftCode(late);
     expect(code).toMatch(/^GIFT-RT-S3-/);
     expect(stirlingGiftTerms(code, date)).toMatchObject({ notice, giftTermsVersion: 3 });
-    expect(stirlingFullPaymentNote).toBe("From 9 March 2027, full payment is due when you book.");
     const booked = bookedStirlingTerms({
       giftPurchaseId: "gift",
       paymentStatus: "paid_in_full",
@@ -139,6 +146,14 @@ describe("Stirling cancellation and booking", () => {
       manualReview: true,
       refundableAmountPence: 0,
     });
+  });
+
+  it("publishes the deposit cut-off and the later balance and refund deadline", () => {
+    expect(stirlingPolicy.split("\n\n")).toEqual([
+      "To book with a 25% accommodation deposit, start your payment before 11:29pm UK time on 8 March 2027. From 11:29pm, new bookings must be paid in full.",
+      "If you’ve paid a deposit, your remaining balance is due by 11:59pm UK time that evening. You can request a refund of the deposit up to the same time. If you’ve paid in full or bought a gift, this applies to the 25% deposit included in your payment.",
+      "Shruti reviews other payments and later cancellations individually. The standard charges below don’t apply automatically to this retreat. Earlier bookings and gifts keep the dates and terms in their original confirmation.",
+    ]);
   });
 
   it("keeps the terms agreed by existing bookings", () => {

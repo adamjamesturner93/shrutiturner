@@ -220,8 +220,10 @@ No additional copy proposal requires approval.
 
 **New wording — AWAITING OWNER APPROVAL:**
 
-- Cookie policy storage table: `st-analytics-pending` browser session storage. “Keep an analytics event that could not be sent before you moved to another page, such as choosing to continue to payment.” “Up to 30 minutes, within the browser tab session.”
-- Refund emails for a payment that could not be used: `src/emails/retreat-payment-returned.tsx`.
-- Confirmation page when the place had gone: “Your booking isn’t confirmed”.
+- Cookie policy storage table: `st-analytics-pending` browser session storage. “Temporarily store analytics events that couldn’t be sent before you left a page, such as a click to continue to payment.” “Up to 30 minutes, within the browser tab session.”
+- Payment and refund emails, and the refund sentences on the confirmation page: `src/lib/retreats/payment-copy.ts`. These use the second review's wording. Three additions are ours: “Your refund needs some information from you”, the gift versions (“the recipient’s place”, “give this as a gift”), and “If you weren’t expecting this, please reply to this email.”
+- Admin emails when a refund fails or needs information: `src/lib/retreats/unapplied-payment.ts`. The failed refund email tells the customer “I’ll look into it and contact you about the next step”, so someone must follow up each alert.
+- Confirmation page states, using the second review's wording: `src/app/(public)/retreats/checkout/success/page.tsx`. Ours: the “gift” versions, “We’re still waiting for your payment to be confirmed. You can close this page and wait for our email.”, and “Your booking has been cancelled” for a booking cancelled later.
+- Stirling section of the refund policy, using the second review's wording: `stirlingPolicy` in `src/lib/retreats/stirling.ts`. Ours: the heading “Standard retreat charges” after it, so those charges don't read as part of Stirling.
 - Room choices: “There’s one place left.”
 - Recording answer for other workshops: “No, this workshop won’t be recorded.”

@@ -17,10 +17,11 @@ export function initialPurchase(input: {
   slug: string;
   eventKind: string;
   outstandingPence: number;
-  cancelled?: boolean;
+  /** The website has given this payment a place, which can be after the buyer returns. */
+  accepted: boolean;
 }): Purchase | null {
   if (
-    input.cancelled ||
+    !input.accepted ||
     input.sessionId !== input.expectedSessionId ||
     input.status !== "complete" ||
     input.paymentStatus !== "paid" ||
