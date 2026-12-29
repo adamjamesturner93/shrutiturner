@@ -8,7 +8,17 @@ import {
 import type { TestimonialContent } from "./types";
 
 export async function getCoachingStories() {
-  return (await getApprovedTestimonials("coaching")).filter((item) => item.featured).slice(0, 3);
+  return newestFeatured(await getApprovedTestimonials("coaching"));
+}
+
+/** Up to three featured quotes in their usual order, coaching first, never dropping the newest. */
+export function newestFeatured(quotes: TestimonialContent[]) {
+  const isCoaching = (item: TestimonialContent) => item.approvedPlacements?.includes("coaching");
+  const featured = quotes.filter((item) => item.featured);
+  return [
+    ...featured.filter(isCoaching).slice(-3),
+    ...featured.filter((item) => !isCoaching(item)).slice(-3),
+  ].slice(0, 3);
 }
 
 export async function getApprovedTestimonials(

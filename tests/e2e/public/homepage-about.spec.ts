@@ -15,10 +15,12 @@ test("homepage follows the streamlined structure and opens the accessible Venn d
   await expect(
     page.getByRole("banner").getByRole("img", { name: "Shruti Turner" }).locator("..")
   ).toHaveClass(/h-14 sm:h-16/);
-  await expect(page).toHaveTitle("Personal Training, Strength Coaching & Yoga | Shruti Turner");
+  await expect(page).toHaveTitle(
+    "Online Personal Training, Strength Coaching & Yoga | Shruti Turner"
+  );
   await expect(page.locator('meta[name="description"]')).toHaveAttribute(
     "content",
-    "Personalised coaching, strength training and yoga with Shruti Turner. Build fitness, understand your body and discover what you're capable of."
+    "Whether you'd like to get stronger, get back to exercise or enjoy a walking holiday, explore online coaching, yoga workshops and retreats with Shruti Turner."
   );
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
     "href",
@@ -26,7 +28,7 @@ test("homepage follows the streamlined structure and opens the accessible Venn d
   );
   await expect(page.locator('meta[property="og:title"]')).toHaveAttribute(
     "content",
-    "Personal Training, Strength Coaching & Yoga | Shruti Turner"
+    "Online Personal Training, Strength Coaching & Yoga | Shruti Turner"
   );
   await expect(page.locator('meta[property="og:url"]')).toHaveAttribute(
     "content",
@@ -279,12 +281,10 @@ test("about page presents the concise story and collapsible qualifications", asy
   await page.goto("/about");
 
   const main = page.getByRole("main");
-  await expect(page).toHaveTitle(
-    "About Shruti Turner | Strength Coach, Yoga Teacher & Rehabilitation PhD"
-  );
+  await expect(page).toHaveTitle("About Shruti Turner | Strength Coach & Yoga Teacher");
   await expect(page.locator('meta[name="description"]')).toHaveAttribute(
     "content",
-    "Meet Shruti, a strength and conditioning coach and yoga teacher combining rehabilitation research, coaching and lived experience."
+    "Find out how my PhD in Rehabilitation, teaching yoga and living with inflammatory arthritis have shaped the way I coach."
   );
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
     "href",
@@ -292,7 +292,7 @@ test("about page presents the concise story and collapsible qualifications", asy
   );
   await expect(page.locator('meta[property="og:title"]')).toHaveAttribute(
     "content",
-    "Meet Shruti Turner | Research, Coaching & Lived Experience"
+    "About Shruti Turner | Strength Coach & Yoga Teacher"
   );
   await expect(page.locator('meta[property="og:url"]')).toHaveAttribute(
     "content",

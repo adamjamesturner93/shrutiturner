@@ -33,14 +33,24 @@ export type Events = {
     room_category: "private" | "shared";
     occupancy: 1 | 2;
   };
+  workshop_ticket_selected: {
+    event_id: string;
+    event_type: "workshop";
+    ticket_type: "single" | "pair";
+  };
   begin_checkout: { event_id: string; event_type: EventType; currency: "GBP"; value?: number };
   purchase: Purchase;
+  // The signup form was accepted. sign_up follows only once the email address is confirmed.
+  newsletter_submit: { signup_location: SignupLocation; signup_type: "newsletter" };
   sign_up: { signup_location: SignupLocation; signup_type: "newsletter" };
   guide_delivery_initiated: {
     signup_location: SignupLocation;
     guide_id: "rebuild-your-strength";
     delivery_method: "email";
   };
+  // Never the topic, which can describe someone's health or access needs.
+  contact_start: { form_location: "contact" };
+  contact_submit_success: { form_location: "contact" };
 };
 export type SignupLocation =
   "popup" | "inline" | "footer" | "homepage" | "subscribe" | "holding-page" | "unknown";

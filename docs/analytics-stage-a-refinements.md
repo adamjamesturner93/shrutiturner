@@ -17,11 +17,11 @@ Capture happens only after production-host, eligible-route and affirmative-conse
 
 Only these exact values (case-normalised) are accepted:
 
-| Field          | Allowed values                                                                                             |
-| -------------- | ---------------------------------------------------------------------------------------------------------- |
-| `utm_source`   | `instagram`, `newsletter`, `facebook`, `linkedin`, `google`, `bing`                                        |
-| `utm_medium`   | `social`, `organic_social`, `email`, `organic`, `referral`                                                 |
-| `utm_campaign` | `coaching`, `newsletter`, `pause-and-restore`, `pause-and-restore-2026`, `powis-house`, `powis-house-2027` |
+| Field          | Allowed values                                                                                                                          |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `utm_source`   | `instagram`, `newsletter`, `facebook`, `linkedin`, `google`, `bing`, `youtube`, `threads`, `poster`                                     |
+| `utm_medium`   | `social`, `organic_social`, `email`, `organic`, `referral`, `qr`                                                                        |
+| `utm_campaign` | `coaching`, `newsletter`, `pause-and-restore`, `pause-and-restore-2026`, `powis-house`, `powis-house-2027`, `nature-of-connection-2027` |
 
 Source and medium must both be valid. Campaign name is optional; when supplied it must be valid. Duplicate keys, oversized inputs and unrecognised values discard the campaign. Other parameters, including advertising click IDs, free text, `utm_term`, `utm_content`, email and payment references, are never copied. Arbitrary slug-shaped text is deliberately not accepted. Future campaign labels need an explicit non-sensitive allowlist entry in `attribution.ts`, not a looser text filter.
 
@@ -66,8 +66,33 @@ The complete trigger/parameter/component inventory remains in [the handover](ana
 | `page_view`                | Diagnostic                                                                           |
 | `coaching_cta_click`       | Diagnostic                                                                           |
 | `room_selected`            | Diagnostic                                                                           |
+| `workshop_ticket_selected` | Diagnostic; one or two tickets actively chosen                                       |
+| `newsletter_submit`        | Diagnostic; signup form accepted, email address not yet confirmed                    |
+| `contact_start`            | Diagnostic                                                                           |
+| `contact_submit_success`   | Diagnostic; message accepted by the server                                           |
 | `begin_checkout`           | Diagnostic                                                                           |
 | `guide_delivery_initiated` | Diagnostic; accepted guide-email dispatch only                                       |
+
+### What triggers each step
+
+| Journey    | Event                      | Sent when                                                                                     |
+| ---------- | -------------------------- | --------------------------------------------------------------------------------------------- |
+| Coaching   | `coaching_cta_click`       | A link to the enquiry form is clicked                                                         |
+|            | `coaching_enquiry_start`   | First typing in the form, once per visit to it                                                |
+|            | `generate_lead`            | The server confirms the enquiry, once per enquiry                                             |
+| Newsletter | `newsletter_submit`        | The server accepts the form, except when it says the address is already confirmed             |
+|            | `sign_up`                  | The visitor returns from the confirmation email in a browser that has accepted analytics      |
+|            | `guide_delivery_initiated` | The same visit, when the guide email was accepted for sending                                 |
+| Stirling   | `room_selected`            | An available room is chosen                                                                   |
+| Workshop   | `workshop_ticket_selected` | One or two tickets are chosen. The preselected single ticket sends nothing if left alone      |
+| Both       | `begin_checkout`           | The payment session is created, once per session                                              |
+|            | `purchase`                 | The confirmation page verifies payment, once per payment, with `payment_type` deposit or full |
+| Contact    | `contact_start`            | First typing or topic choice, once per visit to the form                                      |
+|            | `contact_submit_success`   | The server accepts the message. The topic is never sent, because it can describe access needs |
+
+Guide delivery, email link clicks and downloads stay separate. Newsletter opens and clicks are in Admin > Newsletter, from Postmark. Actual guide downloads are not measured.
+
+`pnpm run test:e2e:production` checks these steps, including failed tries and withdrawal, on a production build with every outside service replaced.
 
 No old guide event should be configured as a key event. Deposits/full payments, hashed transaction IDs, deduplication and exclusion of subsequent balances are unchanged.
 

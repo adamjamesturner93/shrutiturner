@@ -22,34 +22,37 @@ const DEFAULT_SIGNUP_COPY: NewsletterSignupContent = {
   leadMagnetTitle: CANONICAL_LEAD_MAGNET.title,
 };
 
+// The footer form and the popup share one request.
+let request: Promise<NewsletterSignupContent | null> | null = null;
+function loadSignupCopy() {
+  request ??= fetch("/api/content/newsletter-signup")
+    .then((res) => (res.ok ? (res.json() as Promise<NewsletterSignupContent>) : null))
+    .catch(() => null)
+    .then((data) => {
+      if (!data) request = null;
+      return data;
+    });
+  return request;
+}
+
 export function useNewsletterSignupCopy() {
   const [copy, setCopy] = useState<NewsletterSignupContent>(DEFAULT_SIGNUP_COPY);
 
   useEffect(() => {
     let active = true;
 
-    async function load() {
-      try {
-        const res = await fetch("/api/content/newsletter-signup");
-        if (!res.ok) return;
-        const data = (await res.json()) as NewsletterSignupContent;
-        if (active) {
-          setCopy({
-            ...DEFAULT_SIGNUP_COPY,
-            ...data,
-            // Approved general invitation; preserve provider consent and guide-specific content.
-            hookText: NEWSLETTER_HEADLINE,
-            popupTitle: NEWSLETTER_HEADLINE,
-            popupDescription: newsletterInvitation(data.leadMagnetTitle),
-            buttonLabel: NEWSLETTER_BUTTON,
-          });
-        }
-      } catch {
-        // Keep defaults on failure.
-      }
-    }
-
-    load();
+    void loadSignupCopy().then((data) => {
+      if (!active || !data) return;
+      setCopy({
+        ...DEFAULT_SIGNUP_COPY,
+        ...data,
+        // Approved general invitation; preserve provider consent and guide-specific content.
+        hookText: NEWSLETTER_HEADLINE,
+        popupTitle: NEWSLETTER_HEADLINE,
+        popupDescription: newsletterInvitation(data.leadMagnetTitle),
+        buttonLabel: NEWSLETTER_BUTTON,
+      });
+    });
     return () => {
       active = false;
     };

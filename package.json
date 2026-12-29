@@ -69,6 +69,7 @@
     "sync:postmark": "node --experimental-strip-types --experimental-specifier-resolution=node scripts/sync/postmark.ts",
     "sync:stripe:metrics": "node --experimental-strip-types --experimental-specifier-resolution=node scripts/sync/stripe-metrics.ts",
     "test:e2e:events": "playwright test -c playwright.events.config.ts && EVENTS_LATE=1 playwright test -c playwright.events.config.ts",
+    "test:e2e:production": "playwright test -c playwright.production.config.ts",
     "test:e2e:programmes": "playwright test -c playwright.programmes.config.ts",
     "seed:programmes": "node --env-file=.env --experimental-strip-types scripts/seed-programme-cohorts.ts"
   },

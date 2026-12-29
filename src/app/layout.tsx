@@ -4,7 +4,6 @@ import { validPolicyDate } from "@/lib/analytics/policy";
 import type { Metadata } from "next";
 import { AnalyticsProvider } from "@/components/analytics/provider";
 import { VercelMeasurement } from "@/components/analytics/vercel";
-import Script from "next/script";
 import { Inter, Libre_Baskerville } from "next/font/google";
 import "../styles/index.css";
 import { Providers } from "./providers";
@@ -44,7 +43,6 @@ export default async function RootLayout({
       className={`${inter.variable} ${libreBaskerville.variable}`}
     >
       <body>
-        <Script src="https://challenges.cloudflare.com/turnstile/v0/api.js" strategy="lazyOnload" />
         <Providers platformSettings={platformSettings}>
           {children}
           <Suspense fallback={null}>

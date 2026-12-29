@@ -4,16 +4,16 @@ import { AboutPage } from "@/views/about";
 
 const ABOUT_SOCIAL_IMAGE = "https://shrutiturner.co.uk/social/about";
 
+const TITLE = "About Shruti Turner | Strength Coach & Yoga Teacher";
+const DESCRIPTION =
+  "Find out how my PhD in Rehabilitation, teaching yoga and living with inflammatory arthritis have shaped the way I coach.";
+
 export async function generateMetadata(): Promise<Metadata> {
   return buildSeoMetadata({
-    title: "About Shruti Turner | Strength Coach, Yoga Teacher & Rehabilitation PhD",
+    title: TITLE,
     absoluteTitle: true,
-    description:
-      "Meet Shruti, a strength and conditioning coach and yoga teacher combining rehabilitation research, coaching and lived experience.",
+    description: DESCRIPTION,
     canonicalUrl: "https://shrutiturner.co.uk/about",
-    openGraphTitle: "Meet Shruti Turner | Research, Coaching & Lived Experience",
-    openGraphDescription:
-      "Discover the research, coaching experience and lived experience behind Shruti Turner's approach to rehabilitation, fitness and wellbeing.",
     image: ABOUT_SOCIAL_IMAGE,
     imageAlt: "Shruti Turner outdoors in the mountains",
     keywords: [

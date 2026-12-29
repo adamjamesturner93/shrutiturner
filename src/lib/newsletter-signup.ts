@@ -1,5 +1,7 @@
 "use client";
 
+import { track } from "@/lib/analytics/client";
+
 const popupDismissedUntil = "newsletter_popup_dismissed_until";
 
 export function dismissNewsletterPopup() {
@@ -50,7 +52,12 @@ export async function submitNewsletterSignup(payload: NewsletterSignupPayload): 
     message?: string;
     state?: "pending" | "subscribed";
   } | null;
-  if (res.ok) dismissNewsletterPopup();
+  if (res.ok) {
+    dismissNewsletterPopup();
+    // An address that is already confirmed has nothing left to confirm, so it is not a new signup.
+    if (data?.state !== "subscribed")
+      track("newsletter_submit", { signup_type: "newsletter", signup_location: payload.source });
+  }
   return {
     ok: res.ok,
     message: data?.message,

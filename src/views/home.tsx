@@ -14,23 +14,16 @@ import {
 import { WellbeingVenn } from "@/components/marketing/wellbeing-venn";
 import { Button } from "@/components/ui/button";
 import type { TestimonialContent } from "@/lib/content";
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 
 interface HomePageProps {
   testimonials: TestimonialContent[];
 }
 
-export function HomePage({ testimonials }: HomePageProps) {
-  const searchParams = useSearchParams();
-  const verifiedState = searchParams.get("verified");
-  const [isIntroVideoPlaying, setIsIntroVideoPlaying] = useState(false);
-
-  useEffect(() => {
-    return () => setIsIntroVideoPlaying(false);
-  }, []);
-
+function ConfirmationMessage() {
+  const verifiedState = useSearchParams().get("verified");
   return (
-    <Layout>
+    <>
       {verifiedState === "success" ? (
         <div className="bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
           <div className="container mx-auto flex max-w-7xl items-center gap-2">
@@ -48,6 +41,23 @@ export function HomePage({ testimonials }: HomePageProps) {
           </div>
         </div>
       ) : null}
+    </>
+  );
+}
+
+export function HomePage({ testimonials }: HomePageProps) {
+  const [isIntroVideoPlaying, setIsIntroVideoPlaying] = useState(false);
+
+  useEffect(() => {
+    return () => setIsIntroVideoPlaying(false);
+  }, []);
+
+  return (
+    <Layout>
+      {/* Only this message depends on the address, so the page itself can be prerendered. */}
+      <Suspense fallback={null}>
+        <ConfirmationMessage />
+      </Suspense>
       <EditorialHero
         eyebrow="Understanding | Movement | Strength"
         size="compact"

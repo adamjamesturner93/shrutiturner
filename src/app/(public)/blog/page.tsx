@@ -7,16 +7,16 @@ import { createBlogSchema, createWebPageSchema } from "@/lib/seo/structured-data
 
 const BLOG_SOCIAL_IMAGE = "https://shrutiturner.co.uk/social/blog";
 
+const TITLE = "Strength Training, Exercise & Yoga Blog | Shruti Turner";
+const DESCRIPTION =
+  "How do you know when to do a little more? I write about getting stronger, trying new things and adapting your training when life gets in the way.";
+
 export async function generateMetadata(): Promise<Metadata> {
   return buildSeoMetadata({
-    title: "Movement, Strength & Rehabilitation Blog | Shruti Turner",
+    title: TITLE,
     absoluteTitle: true,
-    description:
-      "Evidence-informed articles about movement, strength, pain, recovery and wellbeing, translating research into practical choices for real bodies and real life.",
+    description: DESCRIPTION,
     canonicalUrl: "https://shrutiturner.co.uk/blog",
-    openGraphTitle: "Movement & Strength Resources | Shruti Turner",
-    openGraphDescription:
-      "Clear, evidence-informed writing about movement, rehabilitation, strength and wellbeing without unnecessary jargon.",
     image: BLOG_SOCIAL_IMAGE,
     imageAlt: "Shruti Turner strength training",
     keywords: [
@@ -39,8 +39,7 @@ export default async function Page() {
             name: "Blog",
             path: "/blog",
             type: "CollectionPage",
-            description:
-              "Evidence-informed articles about movement, strength, rehabilitation, recovery and wellbeing.",
+            description: DESCRIPTION,
           }),
           createBlogSchema({ posts }),
         ]}

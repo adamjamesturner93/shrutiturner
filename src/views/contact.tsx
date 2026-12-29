@@ -2,7 +2,7 @@
 
 import { EnquiryPhoto } from "@/components/marketing/enquiry-photo";
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ArrowRight, CheckCircle2, Mail } from "lucide-react";
 import { Layout } from "@/components/layout";
 import { TurnstileWidget } from "@/components/turnstile-widget";
@@ -17,6 +17,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { canMeasure, track } from "@/lib/analytics/client";
 import { usePlatformSettings } from "@/context/platform-settings-context";
 
 const TOPIC_OPTIONS = [
@@ -52,6 +53,12 @@ export function ContactPage({
   const [error, setError] = useState("");
   const [turnstileToken, setTurnstileToken] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const started = useRef(false);
+  const trackStart = () => {
+    if (started.current || !canMeasure()) return;
+    started.current = true;
+    track("contact_start", { form_location: "contact" });
+  };
   const [formData, setFormData] = useState({
     name: "",
     email: "",
@@ -90,6 +97,7 @@ export function ContactPage({
         throw new Error(payload?.message || "Failed to send your message.");
       }
 
+      track("contact_submit_success", { form_location: "contact" });
       setSubmitted(true);
       setTurnstileToken("");
     } catch (submitError) {
@@ -145,7 +153,7 @@ export function ContactPage({
               </div>
             ) : (
               <div className="marketing-panel rounded-[2rem] p-6 shadow-[0_24px_60px_rgba(46,31,51,0.08)] md:p-9">
-                <form onSubmit={handleSubmit} className="space-y-6">
+                <form onSubmit={handleSubmit} onInput={trackStart} className="space-y-6">
                   <div className="space-y-2">
                     <Label htmlFor="contact-name">Your name</Label>
                     <Input
@@ -174,7 +182,10 @@ export function ContactPage({
                     <Select
                       required
                       value={formData.topic}
-                      onValueChange={(topic) => setFormData({ ...formData, topic })}
+                      onValueChange={(topic) => {
+                        trackStart();
+                        setFormData({ ...formData, topic });
+                      }}
                     >
                       <SelectTrigger
                         id="contact-topic"

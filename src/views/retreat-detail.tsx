@@ -2,6 +2,7 @@
 import { RetreatTicketChoices } from "@/components/retreat-ticket-choices";
 import { pairSavings } from "@/lib/retreats/pair-savings";
 import { track } from "@/lib/analytics/client";
+import { trackSelectedTicket } from "@/lib/analytics/conversions";
 import { stirlingDateId } from "@/lib/retreats/stirling";
 import { isPrivateRoom } from "@/lib/retreats/room-choice";
 import { evenBullets, sentenceCase, withRealNewlines } from "@/lib/retreats/tidy-copy";
@@ -1257,7 +1258,10 @@ export function RetreatDetailPage({
                             selectedRoom.availableSpots,
                             selectedDate?.availableSpaces ?? 0
                           )}
-                          onSelect={setSelectedGuestCount}
+                          onSelect={(count) => {
+                            trackSelectedTicket(retreat.slug, selectedDate?.eventKind, count);
+                            setSelectedGuestCount(count);
+                          }}
                         />
                       ) : (
                         selectedDate.roomOptions.map(renderRoomOption)

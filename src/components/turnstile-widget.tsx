@@ -14,6 +14,20 @@ declare global {
   }
 }
 
+const SCRIPT_URL = "https://challenges.cloudflare.com/turnstile/v0/api.js";
+
+// Loaded by the first form a visitor approaches, not by every page.
+function loadScript() {
+  const existing = document.querySelector(`script[src="${SCRIPT_URL}"]`);
+  if (window.turnstile || (existing && !existing.hasAttribute("data-failed"))) return;
+  existing?.remove();
+  const script = document.createElement("script");
+  script.src = SCRIPT_URL;
+  script.async = true;
+  script.onerror = () => script.setAttribute("data-failed", "");
+  document.head.appendChild(script);
+}
+
 interface TurnstileWidgetProps {
   className?: string;
   onTokenChange: (token: string) => void;
@@ -85,10 +99,21 @@ export function TurnstileWidget({
       }
     };
 
-    mount();
+    // Start before the form is on screen, so the check is usually ready by the time it is needed.
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting) return;
+        observer.disconnect();
+        loadScript();
+        mount();
+      },
+      { rootMargin: "600px 0px" }
+    );
+    if (containerRef.current) observer.observe(containerRef.current);
 
     return () => {
       cancelled = true;
+      observer.disconnect();
       if (timer) clearTimeout(timer);
       if (widgetIdRef.current && window.turnstile) {
         window.turnstile.remove(widgetIdRef.current);

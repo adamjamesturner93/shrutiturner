@@ -13,6 +13,10 @@ import { getFeaturedTestimonials } from "@/lib/content";
 
 const HOME_SOCIAL_IMAGE = "https://shrutiturner.co.uk/social/active";
 
+const TITLE = "Online Personal Training, Strength Coaching & Yoga | Shruti Turner";
+const DESCRIPTION =
+  "Whether you'd like to get stronger, get back to exercise or enjoy a walking holiday, explore online coaching, yoga workshops and retreats with Shruti Turner.";
+
 export async function generateMetadata(): Promise<Metadata> {
   if (isHoldingStage()) {
     return buildSeoMetadata({
@@ -24,14 +28,10 @@ export async function generateMetadata(): Promise<Metadata> {
   }
 
   return buildSeoMetadata({
-    title: "Personal Training, Strength Coaching & Yoga | Shruti Turner",
+    title: TITLE,
     absoluteTitle: true,
-    description:
-      "Personalised coaching, strength training and yoga with Shruti Turner. Build fitness, understand your body and discover what you're capable of.",
+    description: DESCRIPTION,
     canonicalUrl: "https://shrutiturner.co.uk/",
-    openGraphTitle: "Personal Training, Strength Coaching & Yoga | Shruti Turner",
-    openGraphDescription:
-      "Personalised coaching, strength training and yoga with Shruti Turner. Build fitness, understand your body and discover what you're capable of.",
     image: HOME_SOCIAL_IMAGE,
     imageAlt: "Shruti Turner strength training",
     keywords: [
@@ -72,10 +72,9 @@ export default async function Page() {
           createWebSiteSchema(),
           createOrganizationSchema(),
           createWebPageSchema({
-            name: "Personal Training, Strength Coaching & Yoga",
+            name: "Online Personal Training, Strength Coaching & Yoga",
             path: "/",
-            description:
-              "Personalised coaching, strength training and yoga with Shruti Turner. Build fitness, understand your body and discover what you're capable of.",
+            description: DESCRIPTION,
           }),
         ]}
       />

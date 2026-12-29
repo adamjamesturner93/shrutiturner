@@ -169,6 +169,7 @@ export function CoachingPage({ testimonials = [] }: { testimonials?: Testimonial
           src="/images/shruti-paddleboarding.jpeg"
           alt=""
           preload
+          fetchPriority="high"
           sizes="100vw"
           className="absolute inset-0 -z-20 h-full w-full object-cover object-[center_25%]"
         />

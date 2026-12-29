@@ -37,6 +37,19 @@ describe("curated testimonial placements", () => {
     entries[2].fields.featured = false;
     expect(await getCoachingStories()).toEqual([]);
   });
+  it("keeps the newest story when more than three are featured", async () => {
+    getEntries.mockResolvedValue({
+      items: ["first", "second", "third", "newest"].map((id) => ({
+        sys: { id },
+        fields: { authorName: id, quote: id, featured: true, reviewAreas: ["Coaching"] },
+      })),
+    });
+    expect((await getCoachingStories()).map((item) => item.id)).toEqual([
+      "second",
+      "third",
+      "newest",
+    ]);
+  });
   it("maps editor labels to the correct areas without accepting unknown values", async () => {
     getEntries.mockResolvedValue({
       items: [

@@ -259,7 +259,7 @@ test("public metadata, sitemap and preview indexing protection", async ({
     );
     if (route === "/coaching")
       await expect(page).toHaveTitle(
-        "Online Personal Training & Movement Coaching | Shruti Turner"
+        "Online Personal Training & Strength Coaching | Shruti Turner"
       );
     if (route === "/retreats") {
       await expect(page.getByRole("link", { name: "View Event", exact: true })).toHaveAttribute(

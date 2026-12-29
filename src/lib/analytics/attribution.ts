@@ -7,8 +7,18 @@ export const CAMPAIGN_SOURCES = [
   "linkedin",
   "google",
   "bing",
+  "youtube",
+  "threads",
+  "poster",
 ] as const;
-export const CAMPAIGN_MEDIA = ["social", "organic_social", "email", "organic", "referral"] as const;
+export const CAMPAIGN_MEDIA = [
+  "social",
+  "organic_social",
+  "email",
+  "organic",
+  "referral",
+  "qr",
+] as const;
 export const CAMPAIGN_NAMES = [
   "coaching",
   "newsletter",
@@ -16,6 +26,7 @@ export const CAMPAIGN_NAMES = [
   "pause-and-restore-2026",
   "powis-house",
   "powis-house-2027",
+  "nature-of-connection-2027",
 ] as const;
 const REFERRERS: Record<string, string> = {
   "instagram.com": "instagram.com",

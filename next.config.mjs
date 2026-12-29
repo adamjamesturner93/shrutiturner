@@ -34,7 +34,9 @@ const nextConfig = {
     ].map((path) => ({ source: `/${path}/:path*`, headers: noindex }));
   },
   images: {
+    formats: ["image/avif", "image/webp"],
     remotePatterns: [
+      { protocol: "https", hostname: "i.ytimg.com", pathname: "/vi/**" },
       { protocol: "https", hostname: "images.ctfassets.net" },
       { protocol: "https", hostname: "images.contentful.com" },
       { protocol: "https", hostname: "images.unsplash.com" },

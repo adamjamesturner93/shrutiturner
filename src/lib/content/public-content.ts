@@ -1241,8 +1241,8 @@ export async function getRetreatsCombined(): Promise<RetreatCombinedContent[]> {
 }
 
 export async function getFeaturedTestimonials(): Promise<TestimonialContent[]> {
-  const { getApprovedTestimonials } = await import("./testimonials");
-  return (await getApprovedTestimonials("home")).filter((item) => item.featured).slice(0, 3);
+  const { getApprovedTestimonials, newestFeatured } = await import("./testimonials");
+  return newestFeatured(await getApprovedTestimonials("home"));
 }
 
 export async function getRetreatBySlugCombined(

@@ -1,7 +1,7 @@
 "use client";
 import { RetreatTicketChoices } from "@/components/retreat-ticket-choices";
 import { track } from "@/lib/analytics/client";
-import { trackStartedCheckout } from "@/lib/analytics/conversions";
+import { trackSelectedTicket, trackStartedCheckout } from "@/lib/analytics/conversions";
 import { isPrivateRoom } from "@/lib/retreats/room-choice";
 import { AnalyticsPage } from "@/components/analytics/page";
 import { selectedRoomSummary } from "@/lib/retreats/room-choice";
@@ -657,6 +657,8 @@ export function RetreatCheckoutPage({
                   src={getRetreatCardImageSrc(retreat)}
                   alt={retreat.imageAlt || retreat.title}
                   className="mt-4 aspect-[16/7] w-full rounded-xl object-cover"
+                  preload
+                  fetchPriority="high"
                   sizes="(max-width: 1024px) 100vw, 440px"
                   style={{
                     objectPosition: getRetreatCardImagePosition(
@@ -1284,7 +1286,10 @@ export function RetreatCheckoutPage({
                         selectedRoom.availableSpots,
                         selectedDate?.availableSpaces ?? 0
                       )}
-                      onSelect={setSelectedGuestCount}
+                      onSelect={(count) => {
+                        trackSelectedTicket(retreat.slug, selectedDate?.eventKind, count);
+                        setSelectedGuestCount(count);
+                      }}
                     />
                   ) : (
                     <div className="mt-6">

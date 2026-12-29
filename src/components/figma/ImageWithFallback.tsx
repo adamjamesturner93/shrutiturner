@@ -17,6 +17,7 @@ const OPTIMIZED_REMOTE_HOSTS = new Set([
   "images.ctfassets.net",
   "images.contentful.com",
   "images.unsplash.com",
+  "i.ytimg.com",
 ]);
 
 function canUseNextImage(src: string) {

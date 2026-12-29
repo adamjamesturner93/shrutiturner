@@ -7,16 +7,16 @@ import { CoachingPage } from "@/views/coaching";
 
 const COACHING_SOCIAL_IMAGE = "https://shrutiturner.co.uk/social/active";
 
+const TITLE = "Online Personal Training & Strength Coaching | Shruti Turner";
+const DESCRIPTION =
+  "Tell me what you'd love to be able to do. We'll build a training programme around your goals, the time you have and the kind of support you'd find useful.";
+
 export async function generateMetadata(): Promise<Metadata> {
   return buildSeoMetadata({
-    title: "Online Personal Training & Movement Coaching | Shruti Turner",
+    title: TITLE,
     absoluteTitle: true,
-    description:
-      "Personalised online training and movement coaching bringing together rehabilitation, fitness and wellbeing, with support built around your body, goals and real life.",
+    description: DESCRIPTION,
     canonicalUrl: "https://shrutiturner.co.uk/coaching",
-    openGraphTitle: "Coaching that works with your body, not against it | Shruti Turner",
-    openGraphDescription:
-      "Personal online coaching that combines rehabilitation, fitness and wellbeing, with the level of support shaped around what you need.",
     image: COACHING_SOCIAL_IMAGE,
     imageAlt: "Shruti Turner coaching outdoors",
     keywords: [
@@ -36,10 +36,9 @@ export default async function Page() {
       <JsonLd
         data={[
           createWebPageSchema({
-            name: "Online Personal Training & Coaching",
+            name: "Online Personal Training & Strength Coaching",
             path: "/coaching",
-            description:
-              "Personalised movement and wellbeing support built around your body, goals and real life.",
+            description: DESCRIPTION,
           }),
           createServiceSchema({
             name: "Shruti Turner Online Personal Training & Coaching",

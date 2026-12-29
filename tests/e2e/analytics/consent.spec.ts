@@ -159,6 +159,9 @@ test("local preference controls are accessible and cannot load GA even after acc
 for (const campaign of [
   { source: "instagram", medium: "social", name: "powis-house-2027" },
   { source: "newsletter", medium: "email", name: "pause-and-restore-2026" },
+  { source: "youtube", medium: "social", name: "coaching" },
+  { source: "threads", medium: "social", name: "nature-of-connection-2027" },
+  { source: "poster", medium: "qr", name: "powis-house-2027" },
 ]) {
   test(`${campaign.source} attribution is consent-only, native, persistent and cleared on withdrawal`, async ({
     page,
@@ -203,6 +206,19 @@ for (const campaign of [
     expect((await calls(page)).find((x) => x[1] === "generate_lead")?.[2]).toMatchObject(expected);
     expect(JSON.stringify(await calls(page))).not.toMatch(
       /private|example.com|secret|session_id|email=/
+    );
+    const checkout = "/retreats/powis-house/checkout";
+    await command(
+      page,
+      `history.pushState(null,'','${checkout}');analytics.registerAnalyticsPage('${checkout}');analytics.syncAnalytics(true);analytics.track('begin_checkout',{event_id:'powis-house',event_type:'retreat',currency:'GBP'},'key')`
+    );
+    await expect
+      .poll(async () => (await calls(page)).filter((x) => x[1] === "begin_checkout").length)
+      .toBe(1);
+    expect((await calls(page)).find((x) => x[1] === "begin_checkout")?.[2]).toMatchObject(expected);
+    await command(
+      page,
+      "history.pushState(null,'','/coaching/enquire');analytics.syncAnalytics(true)"
     );
     // A full same-tab reload restores only the validated campaign record.
     await page.reload();

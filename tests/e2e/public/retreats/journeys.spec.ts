@@ -25,10 +25,10 @@ async function expectNoSeriousAccessibilityViolations(page: Page) {
 test.describe("retreat catalogue", () => {
   test("lists The Middle Ground online workshop", async ({ page }) => {
     await page.goto("/retreats");
-    await expect(page).toHaveTitle("Movement Retreats & Online Workshops | Shruti Turner");
+    await expect(page).toHaveTitle("Yoga Retreats in Scotland & Online Workshops | Shruti Turner");
     await expect(page.locator('meta[name="description"]')).toHaveAttribute(
       "content",
-      /^Small-group retreats and online workshops/
+      /^Join me for a weekend near Stirling/
     );
 
     await expect(

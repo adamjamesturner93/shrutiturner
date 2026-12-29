@@ -47,6 +47,7 @@ export default defineConfig({
     "**/video/**",
     "**/retreat-ux/**",
     "**/events/**",
+    "**/production/**",
   ], // These suites use standalone configurations.
   timeout: 60_000,
   workers: 3,
