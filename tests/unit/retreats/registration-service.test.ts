@@ -219,18 +219,76 @@ describe("registration invitations", () => {
   });
 });
 
-it.each([
-  ["buyer", "buyer@example.com"],
-  ["recipient", "sam@example.com"],
-])("delivers an online pair invitation using the %s preference", async (delivery, to) => {
-  db.retreatAttendee.findUnique.mockResolvedValue({
+describe("online pair invitations", () => {
+  const token = "b".repeat(32);
+  const pair = (delivery: "buyer" | "recipient", change: object = {}) => ({
     ...attendee,
+    email: delivery === "buyer" ? "" : "sam@example.com",
+    claimToken: token,
     booking: {
       ...attendee.booking,
+      bookingStatus: "paid_in_full",
+      purchaserUserId: "buyer",
+      purchaserFirstName: "Alex",
+      attendeeUserId: "buyer",
+      attendeeEmail: "buyer@example.com",
       paymentPlanSnapshotJson: { invitationDelivery: delivery },
-      retreatDate: { ...attendee.booking.retreatDate, eventKind: "online_workshop" },
+      retreatDate: {
+        ...attendee.booking.retreatDate,
+        retreatType: "online",
+        eventKind: "online_workshop",
+      },
     },
+    ...change,
   });
-  await sendRetreatRegistrationInvitation(attendee.id, { automatic: true });
-  expect(send).toHaveBeenCalledWith(expect.objectContaining({ to }));
+  it("sends the buyer a link to share, without the guest's address", async () => {
+    db.retreatAttendee.findUnique.mockResolvedValue(pair("buyer"));
+    await sendRetreatRegistrationInvitation(attendee.id, { automatic: true });
+    expect(send).toHaveBeenCalledTimes(1);
+    const message = send.mock.calls[0][0];
+    expect(message).toMatchObject({
+      to: "buyer@example.com",
+      subject: "A link to share with Sam: Retreat",
+    });
+    expect(decodeURIComponent(message.textBody)).toContain(`registration/guest-2?claim=${token}`);
+  });
+  it("emails the guest directly without a claim link", async () => {
+    db.retreatAttendee.findUnique.mockResolvedValue(pair("recipient"));
+    await sendRetreatRegistrationInvitation(attendee.id, { automatic: true });
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0][0].to).toBe("sam@example.com");
+    expect(send.mock.calls[0][0].textBody).not.toContain("claim");
+  });
+  it("sends nothing on a retry", async () => {
+    db.retreatAttendee.findUnique.mockResolvedValue(pair("buyer"));
+    db.retreatAttendee.updateMany.mockResolvedValue({ count: 0 });
+    expect(await sendRetreatRegistrationInvitation(attendee.id, { automatic: true })).toEqual({
+      skipped: true,
+    });
+    expect(send).not.toHaveBeenCalled();
+  });
+  it("lets a verified guest open their place with the shared link", async () => {
+    db.retreatAttendee.findFirst.mockResolvedValue(pair("buyer"));
+    expect(await getOwnRetreatRegistration("sam", "guest-2", token)).toMatchObject({
+      attendeeId: "guest-2",
+      linked: false,
+    });
+  });
+  it.each([
+    ["the buyer's account", "buyer", "other@example.com", pair("buyer")],
+    ["the buyer's address", "second-account", "buyer@example.com", pair("buyer")],
+    ["a directly emailed place", "stranger", "stranger@example.com", pair("recipient")],
+    [
+      "a place already claimed",
+      "stranger",
+      "s@example.com",
+      pair("buyer", { claimedAt: new Date() }),
+    ],
+    ["a primary place", "stranger", "s@example.com", pair("buyer", { isPrimary: true })],
+    ["a replaced link", "stranger", "s@example.com", pair("buyer", { claimToken: "c".repeat(32) })],
+  ])("refuses the shared link for %s", async (_, userId, email, record) => {
+    db.user.findUnique.mockResolvedValue({ email, emailVerified: new Date() });
+    db.retreatAttendee.findFirst.mockResolvedValue(record);
+    await expect(getOwnRetreatRegistration(userId, "guest-2", token)).rejects.toThrow("NOT_FOUND");
+  });
 });

@@ -39,16 +39,23 @@ function splitName(name: string) {
   };
 }
 
-export function ContactPage({ retreat }: { retreat?: string }) {
+export function ContactPage({
+  retreat,
+  topic,
+}: {
+  retreat?: string;
+  topic?: (typeof TOPIC_OPTIONS)[number]["value"];
+}) {
   const contactEmail = usePlatformSettings().contactEmail || "shruti@shrutiturner.co.uk";
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [turnstileToken, setTurnstileToken] = useState("");
+  const [attempt, setAttempt] = useState(0);
   const [formData, setFormData] = useState({
     name: "",
     email: "",
-    topic: retreat ? "workshops-retreats-classes" : "",
+    topic: topic ?? (retreat ? "workshops-retreats-classes" : ""),
     message: "",
     contactConsent: false,
   });
@@ -87,6 +94,9 @@ export function ContactPage({ retreat }: { retreat?: string }) {
       setTurnstileToken("");
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : "Failed to send your message.");
+      // A security check can only be used once, so another try needs a new one.
+      setTurnstileToken("");
+      setAttempt((value) => value + 1);
     } finally {
       setSubmitting(false);
     }
@@ -118,7 +128,7 @@ export function ContactPage({ retreat }: { retreat?: string }) {
 
       <section className="section-wash px-4 py-12 md:py-16">
         <div className="container mx-auto grid max-w-6xl items-start gap-12 lg:grid-cols-[0.8fr_1.2fr]">
-          <EnquiryPhoto />
+          <EnquiryPhoto caption={false} />
           <div className="min-w-0">
             {submitted ? (
               <div
@@ -196,7 +206,7 @@ export function ContactPage({ retreat }: { retreat?: string }) {
                     />
                   </div>
 
-                  <TurnstileWidget onTokenChange={setTurnstileToken} />
+                  <TurnstileWidget key={attempt} onTokenChange={setTurnstileToken} />
 
                   <label className="text-muted-foreground flex items-start gap-3 text-sm leading-relaxed">
                     <input

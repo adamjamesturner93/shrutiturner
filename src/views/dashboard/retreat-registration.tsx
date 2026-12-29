@@ -11,10 +11,13 @@ type Data = Awaited<ReturnType<typeof getOwnRetreatRegistration>>;
 export function RetreatRegistration({
   initialData,
   healthProfile,
+  claim,
 }: {
   initialData: Data;
+  claim?: string;
   healthProfile: HealthProfile;
 }) {
+  const endpoint = `/api/me/retreat-registrations/${initialData.attendeeId}${claim ? `?claim=${claim}` : ""}`;
   const [data, setData] = useState(initialData);
   const [practical, setPractical] = useState(data.practical);
   const [confirmed, setConfirmed] = useState(false);
@@ -25,7 +28,7 @@ export function RetreatRegistration({
     setSaving(true);
     setError("");
     try {
-      const response = await fetch(`/api/me/retreat-registrations/${data.attendeeId}`, {
+      const response = await fetch(endpoint, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...practical, confirmed }),
@@ -46,7 +49,7 @@ export function RetreatRegistration({
       healthInformationOptional={!data.residential}
       initialData={data}
       initialHealthProfile={healthProfile}
-      refreshEndpoint={`/api/me/retreat-registrations/${data.attendeeId}`}
+      refreshEndpoint={endpoint}
       eventLabel={data.residential ? "Retreat registration" : "Workshop registration"}
       completionBlocked={dirty || !data.linked || (data.residential && !data.practicalConfirmedAt)}
       continueHref={

@@ -31,30 +31,76 @@ const PAID_STATUSES: RetreatPaymentStatus[] = [
 ];
 
 type CancellationSnapshot = {
-  id: string; status: string;
-  bookings: Array<{ id: string; attendeeCount: number; depositPaidPence: number; balancePaidPence: number; giftPurchase: { totalPaidPence: number; refundedAmountPence: number } | null; refunds: Array<{ amountPence: number }> }>;
-  giftPurchases: Array<{ id: string; status: string; totalPaidPence: number; refundedAmountPence: number }>;
+  id: string;
+  status: string;
+  bookings: Array<{
+    id: string;
+    attendeeCount: number;
+    depositPaidPence: number;
+    balancePaidPence: number;
+    giftPurchase: { totalPaidPence: number; refundedAmountPence: number } | null;
+    refunds: Array<{ amountPence: number }>;
+  }>;
+  giftPurchases: Array<{
+    id: string;
+    status: string;
+    totalPaidPence: number;
+    refundedAmountPence: number;
+  }>;
 };
 
 function cancellationPreview(date: CancellationSnapshot) {
-  const bookings = date.bookings.map((booking) => ({
-    id: booking.id, guests: booking.attendeeCount,
-    refund: Math.max(0, (booking.giftPurchase ? booking.giftPurchase.totalPaidPence - booking.giftPurchase.refundedAmountPence : booking.depositPaidPence + booking.balancePaidPence) - booking.refunds.reduce((sum, refund) => sum + refund.amountPence, 0)),
-  })).sort((a, b) => a.id.localeCompare(b.id));
-  const gifts = date.giftPurchases.map((gift) => ({ id: gift.id, refund: gift.status === "purchased" ? Math.max(0, gift.totalPaidPence - gift.refundedAmountPence) : 0 })).sort((a, b) => a.id.localeCompare(b.id));
+  const bookings = date.bookings
+    .map((booking) => ({
+      id: booking.id,
+      guests: booking.attendeeCount,
+      refund: Math.max(
+        0,
+        (booking.giftPurchase
+          ? booking.giftPurchase.totalPaidPence - booking.giftPurchase.refundedAmountPence
+          : booking.depositPaidPence + booking.balancePaidPence) -
+          booking.refunds.reduce((sum, refund) => sum + refund.amountPence, 0)
+      ),
+    }))
+    .sort((a, b) => a.id.localeCompare(b.id));
+  const gifts = date.giftPurchases
+    .map((gift) => ({
+      id: gift.id,
+      refund:
+        gift.status === "purchased"
+          ? Math.max(0, gift.totalPaidPence - gift.refundedAmountPence)
+          : 0,
+    }))
+    .sort((a, b) => a.id.localeCompare(b.id));
   return {
     available: !["cancelled", "completed"].includes(date.status),
-    bookingCount: bookings.length, guestCount: bookings.reduce((sum, row) => sum + row.guests, 0), giftCount: gifts.length,
+    bookingCount: bookings.length,
+    guestCount: bookings.reduce((sum, row) => sum + row.guests, 0),
+    giftCount: gifts.length,
     refundPence: [...bookings, ...gifts].reduce((sum, row) => sum + row.refund, 0),
-    version: createHash("sha256").update(JSON.stringify({ id: date.id, status: date.status, bookings, gifts })).digest("hex"),
+    version: createHash("sha256")
+      .update(JSON.stringify({ id: date.id, status: date.status, bookings, gifts }))
+      .digest("hex"),
   };
 }
 
 export async function getAdminRetreatCancellationPreview(id: string) {
-  const date = await db.retreatDate.findUnique({ where: { id }, include: {
-    bookings: { where: { bookingStatus: { in: CANCELLABLE_BOOKING_STATUSES } }, include: { giftPurchase: true, refunds: { where: { status: "succeeded" } } } },
-    giftPurchases: { where: { type: "retreat", status: { in: [GiftPurchaseStatus.pending_payment, GiftPurchaseStatus.purchased] }, retreatBooking: null } },
-  } });
+  const date = await db.retreatDate.findUnique({
+    where: { id },
+    include: {
+      bookings: {
+        where: { bookingStatus: { in: CANCELLABLE_BOOKING_STATUSES } },
+        include: { giftPurchase: true, refunds: { where: { status: "succeeded" } } },
+      },
+      giftPurchases: {
+        where: {
+          type: "retreat",
+          status: { in: [GiftPurchaseStatus.pending_payment, GiftPurchaseStatus.purchased] },
+          retreatBooking: null,
+        },
+      },
+    },
+  });
   if (!date) throw new Error("NOT_FOUND");
   return cancellationPreview(date);
 }
@@ -107,7 +153,8 @@ export async function cancelAdminRetreatEvent(input: {
       },
     });
     if (!retreatDate) throw new Error("NOT_FOUND");
-    if (input.expectedVersion && cancellationPreview(retreatDate).version !== input.expectedVersion) throw new Error("CANCELLATION_PREVIEW_CHANGED");
+    if (input.expectedVersion && cancellationPreview(retreatDate).version !== input.expectedVersion)
+      throw new Error("CANCELLATION_PREVIEW_CHANGED");
     if (["cancelled", "completed"].includes(retreatDate.status)) {
       throw new Error("EVENT_CANCELLATION_NOT_AVAILABLE");
     }
@@ -305,6 +352,8 @@ export async function cancelAdminRetreatEvent(input: {
         ];
     for (const attendee of attendeeRecipients.filter(
       (recipient, index, recipients) =>
+        // A guest who hasn't used their shared link yet has no address. The buyer is told.
+        recipient.email &&
         recipient.email.toLowerCase() !== booking.purchaserEmail.toLowerCase() &&
         recipients.findIndex(
           (candidate) => candidate.email.toLowerCase() === recipient.email.toLowerCase()

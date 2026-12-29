@@ -2,14 +2,17 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/lib/db";
 
-const provider = vi.hoisted(() => ({ send: vi.fn() }));
+const provider = vi.hoisted(() => {
+  // Set before the app reads its settings, so the fake provider is used on every computer.
+  process.env.POSTMARK_API_TOKEN = "fixture-token";
+  process.env.POSTMARK_FROM_EMAIL = "Test <test@example.com>";
+  return { send: vi.fn() };
+});
 vi.mock("postmark", () => ({
   ServerClient: vi.fn(function () {
     return { sendEmailBatch: provider.send };
   }),
 }));
-process.env.POSTMARK_API_TOKEN = "fixture-token";
-process.env.POSTMARK_FROM_EMAIL = "Test <test@example.com>";
 const { retryContentfulCampaign, reconcileContentfulCampaign } =
   await import("@/lib/newsletter/campaign-automation");
 const prefix = `recovery-${randomUUID()}`;

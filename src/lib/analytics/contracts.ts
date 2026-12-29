@@ -13,7 +13,9 @@ export type Purchase = {
   items: Array<{ item_id: string; item_category: EventType; price: number; quantity: 1 }>;
 };
 export type Events = {
-  page_view: { page_location: string; page_title: string; page_referrer: string };
+  // The title is read when the event is sent, after a client-side navigation has updated it.
+  page_view: { page_location: string; page_referrer: string };
+  scroll: { percent_scrolled: 90 };
   coaching_cta_click: {
     service_type: "coaching";
     cta_location: "hero" | "plan" | "final" | "navigation" | "content";

@@ -63,7 +63,8 @@ let enabled = false;
 let registered: string | null = null;
 let currentPath = "";
 let lastPage = "";
-let pending: Array<{ name: keyof Events; params: object }> = [];
+let scrolledPage = "";
+let pending: Array<{ name: keyof Events; params: object; key: string | null }> = [];
 let ready = false;
 let storageFailed = false;
 export function readConsent(): Consent {
@@ -127,7 +128,18 @@ export function canMeasure() {
     permittedPath(location.pathname, registered)
   );
 }
-export function stopAnalytics() {
+// The frame can never hold focus, so tell Google's own timer when the visitor's page gains or
+// loses it. The tag still measures the time itself; nothing here creates or estimates it.
+function signalFrame(type: "focus" | "blur" | "pagehide") {
+  try {
+    frame?.contentWindow?.dispatchEvent(new Event(type));
+  } catch {
+    /* A blocked analytics frame must not affect the page. */
+  }
+}
+export function stopAnalytics({ leavingPage = false } = {}) {
+  // Send the time already earned on a permitted page before leaving it, never after withdrawal.
+  if (leavingPage && ready && readConsent() === "granted") signalFrame("pagehide");
   // Removing the browsing context also destroys Google's timers/listeners. A removed script alone would not.
   try {
     const context = frame?.contentWindow as
@@ -152,14 +164,16 @@ export function stopAnalytics() {
   pending = [];
   currentPath = "";
 }
-function send(name: keyof Events, params: object) {
+function send(name: keyof Events, params: object, key: string | null = null) {
   maintainAnalyticsStorage();
-  if (!canMeasure() || !frame) return false;
+  if (!canMeasure() || !frame) return;
   if (!ready) {
-    pending.push({ name, params });
-    return true;
+    if (!key || !pending.some((item) => item.key === key)) pending.push({ name, params, key });
+    return;
   }
   const context = frame.contentWindow as Window & { gtag?: (...args: unknown[]) => void };
+  // Also title Google's automatic events, using the title the page has now rather than on arrival.
+  context.gtag?.("set", { page_title: document.title });
   context.gtag?.("event", name, {
     page_location: `https://shrutiturner.co.uk${currentPath}`,
     page_title: document.title,
@@ -167,7 +181,8 @@ function send(name: keyof Events, params: object) {
     ...params,
     ...attribution,
   });
-  return true;
+  // Record a one-off conversion only once the tag has it, so an interrupted page can retry.
+  if (key) localStorage.setItem(key, JSON.stringify({ recordedAt: Date.now() }));
 }
 export function track<K extends keyof Events>(name: K, params: Events[K], once?: string) {
   try {
@@ -175,8 +190,7 @@ export function track<K extends keyof Events>(name: K, params: Events[K], once?:
     cleanupDedupe(localStorage);
     const key = once ? `${DEDUPE_PREFIX}${name}:${once}` : null;
     if (key && validDedupeRecord(localStorage.getItem(key))) return;
-    if (send(name, params) && key)
-      localStorage.setItem(key, JSON.stringify({ recordedAt: Date.now() }));
+    send(name, params, key);
   } catch {
     /* Analytics must never interrupt a transaction. */
   }
@@ -191,28 +205,39 @@ export function syncAnalytics(production: boolean) {
     return;
   }
   const path = location.pathname;
-  if (currentPath && currentPath !== path) stopAnalytics();
+  if (currentPath && currentPath !== path) stopAnalytics({ leavingPage: true });
   currentPath = path;
   updateAttribution(path);
   if (!frame) {
     frame = document.createElement("iframe");
-    frame.hidden = true;
+    // Laid out but invisible. In a display:none frame Google reports a 90% scroll on every load.
+    frame.style.cssText =
+      "position:fixed;top:0;left:0;width:1px;height:1px;border:0;opacity:0;pointer-events:none";
+    frame.tabIndex = -1;
     frame.title = "Analytics";
     frame.setAttribute("aria-hidden", "true");
     frame.referrerPolicy = "no-referrer";
-    // Only fixed allowlisted attribution values are interpolated, never raw URLs or user data. Automatic interactions occur in an empty document, not in the form document.
-    const frameHtml = `<!doctype html><html><head><meta name="referrer" content="no-referrer"><title>Website analytics</title></head><body><script>
+    // Only the permitted path and allowlisted attribution are interpolated, never raw URLs or user data. Automatic interactions occur in an empty document, not in the form document.
+    const defaults = JSON.stringify({
+      page_location: `https://shrutiturner.co.uk${path}`,
+      page_referrer: "",
+      ...attribution,
+    }).replace(/</g, "\\u003c");
+    const frameHtml = `<!doctype html><html><head><meta name="referrer" content="no-referrer"><title>Website analytics</title></head><body><div style="height:10000px"></div><script>
+      document.hasFocus=function(){return parent.document.hasFocus()};
+      // Once disabled, removing this frame must not make Google send what it was still holding.
+      ['pagehide','beforeunload','unload','visibilitychange'].forEach(function(type){addEventListener(type,function(e){if(window['ga-disable-${MEASUREMENT_ID}'])e.stopImmediatePropagation()},true)});
       window.dataLayer=[];function gtag(){dataLayer.push(arguments)};
       gtag('consent','default',{analytics_storage:'denied',ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied'});
       gtag('consent','update',{analytics_storage:'granted',ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied'});
       gtag('js',new Date());
-      gtag('config','${MEASUREMENT_ID}',{send_page_view:false,allow_google_signals:false,allow_ad_personalization_signals:false,cookie_domain:'shrutiturner.co.uk',cookie_expires:15552000,cookie_update:false,page_location:'https://shrutiturner.co.uk/',page_referrer:'',page_title:'Website analytics',...${JSON.stringify(attribution)}});
+      gtag('config','${MEASUREMENT_ID}',{send_page_view:false,allow_google_signals:false,allow_ad_personalization_signals:false,cookie_domain:'shrutiturner.co.uk',cookie_expires:15552000,cookie_update:false,...${defaults}});
       addEventListener('message',function(e){if(e.source!==parent||e.origin!=='https://shrutiturner.co.uk')return;
         if(e.data.type==='stop'){window['ga-disable-${MEASUREMENT_ID}']=true;gtag('consent','update',{analytics_storage:'denied',ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied'});return;}
         if(e.data.type==='event')gtag('event',e.data.name,e.data.params);
       });
-      var s=document.createElement('script');s.async=true;s.src='https://www.googletagmanager.com/gtag/js?id=${MEASUREMENT_ID}';document.head.appendChild(s);
-      parent.postMessage({type:'analytics-ready'},'https://shrutiturner.co.uk');
+      var s=document.createElement('script');s.async=true;s.src='https://www.googletagmanager.com/gtag/js?id=${MEASUREMENT_ID}';
+      s.onload=function(){parent.postMessage({type:'analytics-ready'},'https://shrutiturner.co.uk')};document.head.appendChild(s);
     </script></body></html>`;
     const target = frame;
     target.addEventListener(
@@ -233,9 +258,9 @@ export function syncAnalytics(production: boolean) {
   if (lastPage !== path) {
     const previous = lastPage;
     lastPage = path;
+    scrolledPage = "";
     track("page_view", {
       page_location: `https://shrutiturner.co.uk${path}`,
-      page_title: document.title,
       page_referrer: previous ? `https://shrutiturner.co.uk${previous}` : "",
     });
   }
@@ -251,7 +276,7 @@ export function receiveAnalyticsMessage(event: MessageEvent) {
   ready = true;
   const queue = pending;
   pending = [];
-  for (const item of queue) send(item.name, item.params);
+  for (const item of queue) send(item.name, item.params, item.key);
   window.dispatchEvent(new Event("analytics-ready-client"));
 }
 // Destroy the tag synchronously before a client-side route change can expose private pages.
@@ -259,7 +284,8 @@ export function installNavigationGuard() {
   const push = history.pushState.bind(history),
     replace = history.replaceState.bind(history);
   const changed = (url?: string | URL | null) => {
-    if (url && new URL(url, location.href).pathname !== location.pathname) stopAnalytics();
+    if (url && new URL(url, location.href).pathname !== location.pathname)
+      stopAnalytics({ leavingPage: true });
   };
   history.pushState = (...args) => {
     changed(args[2]);
@@ -270,15 +296,38 @@ export function installNavigationGuard() {
     replace(...args);
   };
   const onPop = () => {
-    if (currentPath !== location.pathname) stopAnalytics();
+    if (currentPath !== location.pathname) stopAnalytics({ leavingPage: true });
+  };
+  const onPageHide = () => stopAnalytics({ leavingPage: true });
+  // Returning through the browser's back/forward cache is a new visit to the page.
+  const onPageShow = (event: PageTransitionEvent) => {
+    if (event.persisted) lastPage = "";
+  };
+  const onFocus = () => signalFrame("focus");
+  const onBlur = () => signalFrame("blur");
+  // The visitor's own scrolling, once per page view. The frame cannot observe it.
+  const onScroll = () => {
+    if (window.scrollY <= 0 || scrolledPage === location.pathname || !canMeasure()) return;
+    const reached = window.scrollY + window.innerHeight;
+    if (reached < document.documentElement.scrollHeight * 0.9) return;
+    scrolledPage = location.pathname;
+    track("scroll", { percent_scrolled: 90 });
   };
   window.addEventListener("popstate", onPop);
-  window.addEventListener("pagehide", stopAnalytics);
+  window.addEventListener("pagehide", onPageHide);
+  window.addEventListener("pageshow", onPageShow);
+  window.addEventListener("focus", onFocus);
+  window.addEventListener("blur", onBlur);
+  window.addEventListener("scroll", onScroll, { passive: true });
   return () => {
     history.pushState = push;
     history.replaceState = replace;
     window.removeEventListener("popstate", onPop);
-    window.removeEventListener("pagehide", stopAnalytics);
+    window.removeEventListener("pagehide", onPageHide);
+    window.removeEventListener("pageshow", onPageShow);
+    window.removeEventListener("focus", onFocus);
+    window.removeEventListener("blur", onBlur);
+    window.removeEventListener("scroll", onScroll);
     stopAnalytics();
   };
 }
@@ -319,7 +368,7 @@ export function maintainAnalyticsStorage() {
     else if (attributionExpires && attributionExpires <= Date.now()) {
       clearAttribution();
       // Drop expired campaign defaults without losing subsequent conversions.
-      stopAnalytics();
+      stopAnalytics({ leavingPage: true });
       attributionPage = location.pathname;
       syncAnalytics(enabled);
     } else {

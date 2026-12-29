@@ -1,52 +1,51 @@
 import { calculatePercentageDeposit } from "@/lib/retreats/pricing";
 
 // The published occurrence, independent of the venue's other retreats.
-const arrival = "2027-06-11";
-export const stirlingDateId = `a-weekend-to-unwind-move-rest-${arrival}-1789812602545`;
+export const stirlingDateId = "a-weekend-to-unwind-move-rest-2027-06-11-1789812602545";
 const publishedBasisPoints = 2500;
-const refundDays = 90;
+// The one date for both the deposit refund and the remaining balance: the last moment of
+// 8 March 2027 in the UK, which is on GMT. Bookings keep the date they were made with.
+const deadline = new Date("2027-03-08T23:59:59.999Z");
 const ukDay = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/London" });
 const ukLabel = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: "Europe/London" });
+const reviewNotice = "Shruti reviews other payments and later cancellations individually.";
 
 export function stirlingTerms(
-  date: { externalDateId: string; startsAt: Date },
+  date: { externalDateId: string },
   basisPoints = publishedBasisPoints
 ) {
   if (date.externalDateId !== stirlingDateId) return undefined;
-  const deadline = new Date(ukDay.format(date.startsAt));
-  deadline.setUTCDate(deadline.getUTCDate() - refundDays);
-  return depositTerms(ukDay.format(deadline), basisPoints);
+  return { ...depositTerms(ukDay.format(deadline), basisPoints), balanceDueAt: deadline };
 }
 
 function depositTerms(depositRefundThrough: string, basisPoints: number) {
   const refundDeadline = ukLabel.format(new Date(depositRefundThrough));
   const percentage = `${basisPoints / 100}%`;
+  const deadlines = `Your ${percentage} accommodation deposit is refundable up to and including ${refundDeadline}, which is also when your remaining balance is due.`;
   return {
     depositRefundThrough,
     basisPoints,
     refundDeadline,
     percentage,
-    notice: `The ${percentage} accommodation deposit is refundable if you cancel by the end of ${refundDeadline} (UK time, ${refundDays} days before arrival). Shruti reviews other payments and later cancellations individually.`,
+    deadlines,
+    notice: `${deadlines} Both deadlines are 11:59pm UK time. ${reviewNotice}`,
+    // Nothing remains to be paid, and only the deposit portion is promised back.
+    paidInFullNotice: `The ${percentage} accommodation deposit within your payment is refundable up to and including ${refundDeadline} (until 11:59pm UK time). ${reviewNotice}`,
   };
 }
 
-export const publishedStirlingTerms = stirlingTerms({
-  externalDateId: stirlingDateId,
-  startsAt: new Date(arrival),
-})!;
+export const publishedStirlingTerms = stirlingTerms({ externalDateId: stirlingDateId })!;
 
-export function stirlingPaymentCopy(
-  terms: ReturnType<typeof stirlingTerms>,
-  balanceDueAt: Date | null
-) {
-  if (!terms || !balanceDueAt) return;
+export function stirlingPaymentCopy(terms: ReturnType<typeof stirlingTerms>) {
+  if (!terms) return;
+  const { balanceDueAt, ...copy } = terms;
   const balanceDeadline = ukLabel.format(balanceDueAt);
   return {
-    ...terms,
+    ...copy,
     balanceDeadline,
     choice: `Secure your place with a ${terms.percentage} deposit or pay in full when you book.`,
-    deadlines: `Your deposit is refundable until ${terms.refundDeadline}. Your remaining balance is due by ${balanceDeadline}.`,
     depositOption: `Reserve your place today and pay the remaining balance by ${balanceDeadline}.`,
+    payInFullOption: "Pay the full amount today, with no remaining balance.",
   };
 }
 
@@ -55,7 +54,8 @@ export const registrationInstructions =
 
 export function bookedStirlingTerms(booking: {
   giftPurchaseId?: string | null;
-  retreatDate: { externalDateId: string; startsAt: Date };
+  paymentStatus?: string;
+  retreatDate: { externalDateId: string };
   refundPolicySnapshotJson?: unknown;
 }) {
   if (booking.retreatDate.externalDateId !== stirlingDateId) return;
@@ -64,7 +64,10 @@ export function bookedStirlingTerms(booking: {
     !snapshot ||
     typeof snapshot !== "object" ||
     (booking.giftPurchaseId &&
-      !("giftTermsVersion" in snapshot && snapshot.giftTermsVersion === 1)) ||
+      !(
+        "giftTermsVersion" in snapshot &&
+        (snapshot.giftTermsVersion === 1 || snapshot.giftTermsVersion === 2)
+      )) ||
     !("depositRefundThrough" in snapshot) ||
     typeof snapshot.depositRefundThrough !== "string" ||
     !("notice" in snapshot) ||
@@ -76,9 +79,16 @@ export function bookedStirlingTerms(booking: {
     "basisPoints" in snapshot && typeof snapshot.basisPoints === "number"
       ? snapshot.basisPoints
       : publishedBasisPoints;
+  // Agreements made before the paid-in-full wording existed keep the text they were given.
+  const notice =
+    booking.paymentStatus === "paid_in_full" &&
+    "paidInFullNotice" in snapshot &&
+    typeof snapshot.paidInFullNotice === "string"
+      ? snapshot.paidInFullNotice
+      : snapshot.notice;
   return {
     depositRefundThrough: snapshot.depositRefundThrough,
-    notice: snapshot.notice,
+    notice,
     basisPoints,
   };
 }
@@ -142,15 +152,40 @@ export function balanceDate(
 // in a versioned prefix on newly issued codes. Read only the stored code, never
 // a submitted code, and copy the terms onto the booking when the gift is claimed.
 export function retreatGiftCode(terms: ReturnType<typeof stirlingTerms>) {
-  const prefix = terms ? `S1-${terms.depositRefundThrough}-${terms.basisPoints}-` : "";
+  const prefix = terms ? `S2-${terms.depositRefundThrough}-${terms.basisPoints}-` : "";
   return `GIFT-RT-${prefix}${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
 }
 
 export function stirlingGiftTerms(code: string, date?: { externalDateId: string } | null) {
   if (date?.externalDateId !== stirlingDateId) return;
-  const match = /^GIFT-RT-S1-(\d{4}-\d{2}-\d{2})-(\d+)-[A-F0-9]{8}$/.exec(code);
+  const match = /^GIFT-RT-S([12])-(\d{4}-\d{2}-\d{2})-(\d+)-[A-F0-9]{8}$/.exec(code);
   if (!match) return;
-  return { ...depositTerms(match[1], Number(match[2])), giftTermsVersion: 1 };
+  const [, version, depositRefundThrough, rate] = match;
+  const basisPoints = Number(rate);
+  if (version === "1") return firstGiftTerms(depositRefundThrough, basisPoints);
+  const terms = depositTerms(depositRefundThrough, basisPoints);
+  return {
+    depositRefundThrough,
+    basisPoints,
+    refundDeadline: terms.refundDeadline,
+    percentage: terms.percentage,
+    notice: terms.paidInFullNotice,
+    giftTermsVersion: 2,
+  };
+}
+
+// The wording agreed for gifts bought before the deposit and balance deadlines were aligned.
+function firstGiftTerms(depositRefundThrough: string, basisPoints: number) {
+  const refundDeadline = ukLabel.format(new Date(depositRefundThrough));
+  const percentage = `${basisPoints / 100}%`;
+  return {
+    depositRefundThrough,
+    basisPoints,
+    refundDeadline,
+    percentage,
+    notice: `The ${percentage} accommodation deposit is refundable if you cancel by the end of ${refundDeadline} (UK time, 90 days before arrival). ${reviewNotice}`,
+    giftTermsVersion: 1,
+  };
 }
 
 export function stirlingGiftRefund(

@@ -28,9 +28,8 @@ export async function workshopStripeProduct(dateId: string) {
     },
     { idempotencyKey: `workshop-product:${date.id}` }
   );
-  await db.retreatDate.update({
-    where: { id: date.id },
-    data: { stripeWorkshopProductId: product.id },
-  });
+  // Leaves updatedAt alone: checkout treats a newer updatedAt as an edit to the event and would
+  // refuse the first booking.
+  await db.$executeRaw`UPDATE "RetreatDate" SET "stripeWorkshopProductId" = ${product.id} WHERE "id" = ${date.id}`;
   return product.id;
 }

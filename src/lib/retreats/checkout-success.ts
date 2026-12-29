@@ -24,6 +24,9 @@ export type RetreatCheckoutSuccessState = {
   timezone: string;
   roomLabel: string | null;
   deliveryTarget?: string;
+  /** How a pair's second guest receives their invitation. Not set for gifts. */
+  invitationDelivery?: "recipient" | "buyer";
+  secondGuestName?: string;
 };
 
 export async function getRetreatCheckoutSuccessState(
@@ -97,7 +100,7 @@ export async function getRetreatCheckoutSuccessState(
         sequence: session.metadata?.instalmentSequence,
         slug: booking.retreatDate.retreatSlug,
         eventKind: booking.retreatDate.eventKind,
-        outstandingPence: Math.max(0, booking.totalPricePence - (session.amount_total ?? 0)),
+        outstandingPence: booking.balanceAmountPence,
         cancelled: booking.bookingStatus === "cancelled",
       }),
       kind: "booking",
@@ -116,6 +119,16 @@ export async function getRetreatCheckoutSuccessState(
       endsAt: booking.retreatDate.endsAt.toISOString(),
       timezone: booking.retreatDate.timezone,
       roomLabel: booking.roomOptionLabelSnapshot,
+      ...(booking.retreatDate.eventKind === "online_workshop" && booking.attendeeCount > 1
+        ? {
+            invitationDelivery:
+              (booking.paymentPlanSnapshotJson as { invitationDelivery?: string } | null)
+                ?.invitationDelivery === "buyer"
+                ? ("buyer" as const)
+                : ("recipient" as const),
+            secondGuestName: booking.guestTwoFirstName || "your guest",
+          }
+        : {}),
     };
   }
 

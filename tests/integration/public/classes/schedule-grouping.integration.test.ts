@@ -1,4 +1,10 @@
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@/lib/content", () => ({
+  getClassDefinitions: async () => [{ slug: "strength-foundations", equipment: [] }],
+  getClassDefinitionBySlug: vi.fn(),
+  getInstructorProfilesByIds: async () => [],
+}));
 import { db } from "@/lib/db";
 import { getScheduleGroupedByDay } from "@/lib/classes/session-service";
 

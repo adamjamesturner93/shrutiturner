@@ -3,10 +3,9 @@ import { isHoldingStage } from "@/lib/site-stage";
 import { validPolicyDate } from "@/lib/analytics/policy";
 import type { Metadata } from "next";
 import { AnalyticsProvider } from "@/components/analytics/provider";
+import { VercelMeasurement } from "@/components/analytics/vercel";
 import Script from "next/script";
 import { Inter, Libre_Baskerville } from "next/font/google";
-import { Analytics } from "@vercel/analytics/next";
-import { SpeedInsights } from "@vercel/speed-insights/next";
 import "../styles/index.css";
 import { Providers } from "./providers";
 import { env } from "@/lib/env";
@@ -59,8 +58,7 @@ export default async function RootLayout({
             />
           </Suspense>
         </Providers>
-        <Analytics />
-        <SpeedInsights />
+        <VercelMeasurement />
       </body>
     </html>
   );

@@ -224,7 +224,7 @@ test.describe("retreat catalogue", () => {
 
 test("Stirling deposit exception and standard terms are accessible @a11y", async ({ page }) => {
   await page.goto("/refund-policy");
-  await expect(page.getByText(/25% accommodation deposit.*13 March 2027/).first()).toBeVisible();
+  await expect(page.getByText(/25% accommodation deposit.*8 March 2027/).first()).toBeVisible();
   await expect(page.getByText(/take precedence over the standard charges/).first()).toBeVisible();
   await expect(page.getByText(/More than 95 days/).first()).toBeVisible();
   await expectNoSeriousAccessibilityViolations(page);

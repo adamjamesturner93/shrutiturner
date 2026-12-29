@@ -165,6 +165,28 @@ function formatDateRange(start: Date, end: Date) {
   return `${formatter.format(start)} - ${formatter.format(end)}`;
 }
 
+// Return a cancelled checkout to the choices that were priced. Personal details stay out of URLs.
+function checkoutCancelUrl(
+  input: {
+    retreatSlug: string;
+    retreatDateId: string;
+    roomOptionId: string;
+    purchaseMode: "self" | "gift";
+  },
+  selection: { guests: number; beds: string | null; payInFull?: boolean }
+) {
+  const params = new URLSearchParams({
+    date: input.retreatDateId,
+    room: input.roomOptionId,
+    guests: String(selection.guests),
+    ...(selection.beds ? { beds: selection.beds } : {}),
+    ...(selection.payInFull ? { pay: "full" } : {}),
+    ...(input.purchaseMode === "gift" ? { gift: "1" } : {}),
+    checkout: "cancelled",
+  });
+  return `${getBaseSiteUrl()}/retreats/${input.retreatSlug}/checkout?${params}`;
+}
+
 function createBalanceToken() {
   return crypto.randomUUID().replace(/-/g, "");
 }
@@ -1102,10 +1124,10 @@ async function mapOperationalDate(
     addons,
     paymentPlan: undefined,
     paymentPolicy,
-    balanceDueAt: date.balanceDueAt?.toISOString() || null,
+    balanceDueAt: (terms?.balanceDueAt ?? date.balanceDueAt)?.toISOString() || null,
     payInFullDiscountEnabled: date.payInFullDiscountEnabled,
     refundNotes: terms?.notice,
-    paymentCopy: stirlingPaymentCopy(terms, date.balanceDueAt),
+    paymentCopy: stirlingPaymentCopy(terms),
     onlineJoiningNotes: undefined,
     instructorProfileSlugs: undefined,
   };
@@ -1710,13 +1732,21 @@ export async function createRetreatCheckout(input: {
     retreatDate.eventKind === "online_workshop" &&
     selectedGuestCount === 2 &&
     input.purchaseMode === "self";
+  // A buyer who shares the link themselves doesn't have to give us their guest's email.
+  const sharesInvitation = onlinePair && input.deliveryTarget === "buyer";
+  const guestTwoEmail =
+    input.guestTwoEmail?.trim() && !sharesInvitation ? normalizeEmail(input.guestTwoEmail) : "";
   if (
     onlinePair &&
     (!input.guestTwoFirstName?.trim() ||
       !input.guestTwoLastName?.trim() ||
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.guestTwoEmail?.trim() || "") ||
-      normalizeEmail(input.attendeeEmail || input.purchaserEmail) !==
-        normalizeEmail(input.purchaserEmail))
+      (!sharesInvitation && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guestTwoEmail)))
+  )
+    throw new Error("SECOND_GUEST_REQUIRED");
+  if (
+    onlinePair &&
+    normalizeEmail(input.attendeeEmail || input.purchaserEmail) !==
+      normalizeEmail(input.purchaserEmail)
   )
     throw new Error("ATTENDEE_REQUIRED");
   if (!eventCapabilities.allowsMultipleGuests && !onlinePair && selectedGuestCount !== 1) {
@@ -1903,7 +1933,10 @@ export async function createRetreatCheckout(input: {
     });
 
     const successUrl = `${getBaseSiteUrl()}/retreats/checkout/success?session_id={CHECKOUT_SESSION_ID}`;
-    const cancelUrl = `${getBaseSiteUrl()}/retreats/${input.retreatSlug}/checkout?date=${input.retreatDateId}&gift=1&checkout=cancelled`;
+    const cancelUrl = checkoutCancelUrl(input, {
+      guests: quote.totalGuestCount,
+      beds: bedPreference,
+    });
 
     const session = await stripe.checkout.sessions.create({
       mode: "payment",
@@ -1986,11 +2019,7 @@ export async function createRetreatCheckout(input: {
   if (!attendeeFirstName || !attendeeLastName || !attendeeEmail) {
     throw new Error("ATTENDEE_REQUIRED");
   }
-  if (
-    quote.totalGuestCount > 1 &&
-    input.guestTwoEmail &&
-    normalizeEmail(input.guestTwoEmail) === attendeeEmail
-  ) {
+  if (quote.totalGuestCount > 1 && guestTwoEmail && guestTwoEmail === attendeeEmail) {
     throw new Error("SECOND_GUEST_EMAIL_MUST_DIFFER");
   }
 
@@ -2012,11 +2041,12 @@ export async function createRetreatCheckout(input: {
   const nonRefundableAmountPence = terms ? 0 : refundPolicySnapshot.nonRefundableAmountPence;
   const paymentPlan = retreatDate.paymentPlanSnapshotJson as RetreatPaymentPlan | null;
   const instalmentDrafts = buildRetreatInstalmentPlan({
-    balanceDueAt: terms ? retreatDate.balanceDueAt : undefined,
+    balanceDueAt: terms?.balanceDueAt,
     totalPence: payableAccommodationPence,
     depositPence: accommodationDepositPence,
     startsAt: retreatDate.startsAt,
-    paymentPlan,
+    // The event's single balance date replaces any configured schedule for new bookings.
+    paymentPlan: terms ? null : paymentPlan,
     payInFull: effectivePaymentOption === "pay_in_full",
   }).map((instalment, index) =>
     index === 0
@@ -2072,7 +2102,7 @@ export async function createRetreatCheckout(input: {
         mobilityNeeds: normalizeText(input.mobilityNeeds || "", 1000) || null,
         guestTwoFirstName: normalizeText(input.guestTwoFirstName || "", 80) || null,
         guestTwoLastName: normalizeText(input.guestTwoLastName || "", 80) || null,
-        guestTwoEmail: input.guestTwoEmail ? normalizeEmail(input.guestTwoEmail) : null,
+        guestTwoEmail: guestTwoEmail || null,
         attendeeCount: quote.totalGuestCount,
         singleRoomRequested:
           roomOption.bookingUnit === RetreatBookingUnit.whole_room && quote.totalGuestCount === 1,
@@ -2112,9 +2142,11 @@ export async function createRetreatCheckout(input: {
         bookingStatus: "pending",
         paymentStatus: "unpaid",
         balancePaymentUrlToken: balanceAmountPence > 0 ? createBalanceToken() : null,
-        balanceDueAt: retreatDate.balanceDueAt,
+        balanceDueAt: terms?.balanceDueAt ?? retreatDate.balanceDueAt,
         paymentPlanSnapshotJson: toPrismaJson(
-          onlinePair ? { ...paymentPlan, invitationDelivery: input.deliveryTarget } : paymentPlan
+          onlinePair
+            ? { ...paymentPlan, invitationDelivery: sharesInvitation ? "buyer" : "recipient" }
+            : paymentPlan
         ),
         refundPolicySnapshotJson: toPrismaJson(
           terms ? { ...terms, initialDepositPence: refundDepositPence } : refundPolicySnapshot
@@ -2158,10 +2190,10 @@ export async function createRetreatCheckout(input: {
               claimedAt:
                 input.purchaserUserId && attendeeEmail === purchaserEmail ? new Date() : null,
             },
-            ...(quote.totalGuestCount > 1 && input.guestTwoEmail
+            ...(quote.totalGuestCount > 1 && (guestTwoEmail || sharesInvitation)
               ? [
                   {
-                    email: normalizeEmail(input.guestTwoEmail),
+                    email: guestTwoEmail,
                     firstName: normalizeText(input.guestTwoFirstName || "", 80),
                     lastName: normalizeText(input.guestTwoLastName || "", 80),
                     displayName:
@@ -2170,7 +2202,7 @@ export async function createRetreatCheckout(input: {
                         80
                       )}`.trim(),
                     isPrimary: false,
-                    isPurchaser: normalizeEmail(input.guestTwoEmail) === purchaserEmail,
+                    isPurchaser: guestTwoEmail === purchaserEmail,
                     claimToken: createBalanceToken(),
                   },
                 ]
@@ -2216,7 +2248,11 @@ export async function createRetreatCheckout(input: {
   });
 
   const successUrl = `${getBaseSiteUrl()}/retreats/checkout/success?session_id={CHECKOUT_SESSION_ID}`;
-  const cancelUrl = `${getBaseSiteUrl()}/retreats/${input.retreatSlug}/checkout?date=${input.retreatDateId}&checkout=cancelled`;
+  const cancelUrl = checkoutCancelUrl(input, {
+    guests: quote.totalGuestCount,
+    beds: bedPreference,
+    payInFull: !requiresFullPayment && effectivePaymentOption === "pay_in_full",
+  });
 
   const session = await stripe.checkout.sessions.create({
     mode: "payment",
@@ -2337,6 +2373,16 @@ async function sendDepositConfirmationEmail(bookingId: string) {
       : buildAbsoluteUrl(`/retreats/${booking.retreatDate.retreatSlug}`);
   const paidInFull = booking.balanceAmountPence <= 0;
   const refundNotes = bookedStirlingTerms(booking)?.notice;
+  const guestInstructions = refundNotes
+    ? registrationInstructions
+    : booking.retreatDate.eventKind === "online_workshop" && booking.attendeeCount > 1
+      ? `Each of you will need to complete your own registration details before the workshop. You can join from the same device or from different locations. ${
+          (booking.paymentPlanSnapshotJson as { invitationDelivery?: string } | null)
+            ?.invitationDelivery === "buyer"
+            ? `We’ll send you a separate email with a link to share with ${booking.guestTwoFirstName || "your guest"}.`
+            : `We’ll email ${booking.guestTwoFirstName || "your guest"} their own invitation.`
+        }`
+      : undefined;
   const paidAmountLabel = paidInFull ? "Payment received" : "Deposit paid";
   const bedArrangement = getBedPreferenceLabel(booking.bedPreference);
   const extras = booking.items.flatMap((item) =>
@@ -2349,7 +2395,7 @@ async function sendDepositConfirmationEmail(bookingId: string) {
     }`,
     react: RetreatBookingEmail({
       refundNotes,
-      guestInstructions: refundNotes ? registrationInstructions : undefined,
+      guestInstructions,
       firstName: booking.purchaserFirstName,
       retreatName: booking.retreatDate.retreatTitleSnapshot,
       retreatDates: formatDateRange(booking.retreatDate.startsAt, booking.retreatDate.endsAt),
@@ -2364,7 +2410,7 @@ async function sendDepositConfirmationEmail(bookingId: string) {
       bedArrangement,
       extras,
     }),
-    textBody: `${paidInFull ? "Payment" : "Deposit"} received for ${booking.retreatDate.retreatTitleSnapshot}\nDates: ${formatDateRange(booking.retreatDate.startsAt, booking.retreatDate.endsAt)}${bedArrangement ? `\nBed arrangement: ${bedArrangement}` : ""}\n${paidAmountLabel}: ${formatCurrency(paidInFull ? booking.totalPricePence : booking.depositAmountPence, booking.currency)}\nRemaining balance: ${formatCurrency(booking.balanceAmountPence, booking.currency)}${extras.length ? `\nExtras: ${extras.join(", ")}` : ""}${!paidInFull && booking.balanceDueAt ? `\nBalance due by ${formatDate(booking.balanceDueAt)}` : ""}${refundNotes ? `\n${refundNotes}\n${registrationInstructions}` : ""}\nDetails: ${retreatDetailsUrl}`,
+    textBody: `${paidInFull ? "Payment" : "Deposit"} received for ${booking.retreatDate.retreatTitleSnapshot}\nDates: ${formatDateRange(booking.retreatDate.startsAt, booking.retreatDate.endsAt)}${bedArrangement ? `\nBed arrangement: ${bedArrangement}` : ""}\n${paidAmountLabel}: ${formatCurrency(paidInFull ? booking.totalPricePence : booking.depositAmountPence, booking.currency)}\nRemaining balance: ${formatCurrency(booking.balanceAmountPence, booking.currency)}${extras.length ? `\nExtras: ${extras.join(", ")}` : ""}${!paidInFull && booking.balanceDueAt ? `\nBalance due by ${formatDate(booking.balanceDueAt)}` : ""}${refundNotes ? `\n${refundNotes}` : ""}${guestInstructions ? `\n${guestInstructions}` : ""}\nDetails: ${retreatDetailsUrl}`,
     tag: "retreat-deposit-confirmation",
     templateKey: "retreat-deposit-confirmation",
     metadata: {
@@ -2535,7 +2581,8 @@ export async function processRetreatCheckoutCompleted(session: Stripe.Checkout.S
           items: booking.items.map((item) => ({
             id: item.id,
             addonId: item.addonId,
-            originalPence: item.unitPricePence * item.quantity,
+            // A pair ticket uses two places but is charged once.
+            originalPence: item.addonId ? item.unitPricePence * item.quantity : item.unitPricePence,
           })),
         })
       : null;
@@ -2797,40 +2844,17 @@ export async function createRetreatBalanceCheckout(input: {
     throw new Error("BALANCE_NOT_DUE");
   }
 
-  const snapshot =
-    booking.complianceSnapshotJson &&
-    typeof booking.complianceSnapshotJson === "object" &&
-    !Array.isArray(booking.complianceSnapshotJson)
-      ? (booking.complianceSnapshotJson as Record<string, unknown>)
-      : null;
-  const snapshotStates = Array.isArray(snapshot?.acceptanceStates)
-    ? (snapshot.acceptanceStates as Array<Record<string, unknown>>)
-    : [];
-  const evidenceTypes = new Set<string>([
-    ...booking.guestAcceptanceEvents
-      .filter((event) => Boolean(event.version))
-      .map((event) => event.type),
-    ...snapshotStates
-      .filter(
-        (state) =>
-          typeof state.type === "string" &&
-          typeof state.version === "string" &&
-          state.version.length > 0
-      )
-      .map((state) => state.type as string),
-  ]);
-  if (booking.acceptedTermsVersion) evidenceTypes.add(AcceptanceType.terms);
-  if (booking.acceptedHealthWaiverVersion) evidenceTypes.add(AcceptanceType.health_waiver);
-  if (booking.acceptedHealthDataVersion) evidenceTypes.add(AcceptanceType.health_data);
-
-  const requiredOriginalEvidence = [
-    AcceptanceType.terms,
-    AcceptanceType.health_waiver,
-    AcceptanceType.health_data,
-  ];
-  if (requiredOriginalEvidence.some((type) => !evidenceTypes.has(type))) {
-    throw new Error("ORIGINAL_ACCEPTANCE_EVIDENCE_MISSING");
-  }
+  // Checkout asks for the terms only; attendees give health agreements separately in My Studio.
+  const snapshot = booking.complianceSnapshotJson as {
+    acceptanceStates?: Array<{ type?: string; version?: string }>;
+  } | null;
+  const acceptedTerms =
+    booking.acceptedTermsVersion ||
+    [
+      ...booking.guestAcceptanceEvents,
+      ...(Array.isArray(snapshot?.acceptanceStates) ? snapshot.acceptanceStates : []),
+    ].some((item) => item.type === AcceptanceType.terms && item.version);
+  if (!acceptedTerms) throw new Error("ORIGINAL_ACCEPTANCE_EVIDENCE_MISSING");
   await assertNoResourceDisputeHold("retreat_booking", booking.id);
 
   const nextInstalment =
@@ -3162,8 +3186,10 @@ export async function getMyRetreatBookingDetail(userId: string, bookingId: strin
       booking.attendeeCount > 1
         ? (() => {
             const attendee = booking.attendees.find((entry) => !entry.isPrimary);
-            const email = attendee?.email || booking.guestTwoEmail;
-            if (!email) return null;
+            // An address given by a guest who used a shared link stays private to them.
+            const email =
+              booking.guestTwoEmail || (attendee?.claimedAt ? "" : attendee?.email) || "";
+            if (!attendee && !email) return null;
             return {
               firstName: attendee?.firstName || booking.guestTwoFirstName || "",
               lastName: attendee?.lastName || booking.guestTwoLastName || "",
@@ -3224,12 +3250,24 @@ export async function updateMyRetreatSecondaryGuest(input: {
       throw new Error("SECONDARY_GUEST_ALREADY_CLAIMED");
     }
 
+    const invitationDelivery = (
+      booking.paymentPlanSnapshotJson as { invitationDelivery?: string } | null
+    )?.invitationDelivery;
     await tx.retreatBooking.update({
       where: { id: booking.id },
       data: {
         guestTwoFirstName: firstName,
         guestTwoLastName: lastName,
         guestTwoEmail: email,
+        // Giving us an address means we email the guest instead of sending a link to share.
+        ...(invitationDelivery === "buyer"
+          ? {
+              paymentPlanSnapshotJson: {
+                ...(booking.paymentPlanSnapshotJson as Prisma.JsonObject),
+                invitationDelivery: "recipient",
+              },
+            }
+          : {}),
       },
     });
 
@@ -5529,7 +5567,13 @@ export async function getAdminRetreatDetail(retreatDateId: string) {
     depositAmountPence: bookingRows.depositAmountPence,
     pricePence: bookingRows.pricePence,
     singleRoomSupplementPence: bookingRows.singleRoomSupplementPence,
-    balanceDueAt: bookingRows.balanceDueAt?.toISOString() || null,
+    balanceDueAt:
+      (
+        (activeDepositRule?.depositType === RetreatDepositType.percentage
+          ? stirlingTerms(bookingRows)
+          : undefined
+        )?.balanceDueAt ?? bookingRows.balanceDueAt
+      )?.toISOString() || null,
     paymentPolicy:
       activeDepositRule?.depositType === RetreatDepositType.full_payment
         ? ("full_payment" as const)

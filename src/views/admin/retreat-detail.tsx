@@ -1333,6 +1333,7 @@ export function AdminRetreatDetail({
                               day: "numeric",
                               month: "long",
                               year: "numeric",
+                              timeZone: "Europe/London",
                             }).format(new Date(retreat.balanceDueAt))
                           : "Before arrival"}
                     </p>

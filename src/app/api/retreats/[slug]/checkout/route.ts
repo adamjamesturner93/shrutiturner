@@ -102,6 +102,15 @@ export async function POST(request: Request, context: { params: Promise<{ slug: 
         { status: 401 }
       );
     }
+    if (error instanceof Error && error.message === "SECOND_GUEST_REQUIRED") {
+      return NextResponse.json(
+        {
+          message:
+            "Enter your second guest’s first and last name, and their email address if you’d like us to send the invitation.",
+        },
+        { status: 400 }
+      );
+    }
     if (error instanceof Error && error.message === "SECOND_GUEST_EMAIL_MUST_DIFFER") {
       return NextResponse.json(
         {
@@ -119,7 +128,6 @@ export async function POST(request: Request, context: { params: Promise<{ slug: 
         error.message === "RETREAT_GUEST_COUNT_INVALID" ||
         error.message === "RETREAT_RATE_PLAN_NOT_FOUND" ||
         error.message === "ATTENDEE_REQUIRED" ||
-        error.message === "SECOND_GUEST_REQUIRED" ||
         error.message === "RECIPIENT_REQUIRED" ||
         error.message === "RETREAT_ADDON_INVALID" ||
         error.message === "RETREAT_GIFT_ADDONS_UNSUPPORTED")

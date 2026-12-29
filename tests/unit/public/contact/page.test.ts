@@ -16,3 +16,13 @@ it.each([
   const view = await form.type(form.props);
   expect(view.props.retreat).toBe(expected);
 });
+
+it.each([
+  ["example-event", "accessibility", "Example event", "accessibility"],
+  ["unpublished", "accessibility", undefined, "accessibility"],
+  ["example-event", "<script>", "Example event", undefined],
+])("validates event %s and topic %s together", async (retreat, topic, event, expected) => {
+  const form = Page({ searchParams: Promise.resolve({ retreat, topic }) }).props.children;
+  const view = await form.type(form.props);
+  expect(view.props).toMatchObject({ retreat: event, topic: expected });
+});

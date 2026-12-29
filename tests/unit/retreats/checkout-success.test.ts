@@ -68,16 +68,49 @@ it("recognises a completed free order", async () => {
     retreatGuestCount: 1,
     currency: "GBP",
     totalPaidPence: 3500,
-    deliveryTarget: "purchaser",
+    deliveryTarget: "buyer",
   });
   expect(await getRetreatCheckoutSuccessState("cs_test")).toMatchObject({
     paidNowPence: 0,
     balancePence: 0,
     paymentComplete: true,
-    deliveryTarget: "purchaser",
+    deliveryTarget: "buyer",
   });
 });
 it("rejects a checkout session that does not belong to the booking", async () => {
   mocks.booking.mockResolvedValue({ stripeDepositSessionId: "cs_other" });
   await expect(getRetreatCheckoutSuccessState("cs_test")).rejects.toThrow("INVALID_SESSION");
+});
+
+it("describes a pair's invitation separately from gift delivery", async () => {
+  mocks.booking.mockResolvedValue({
+    ...(await mocks.booking()),
+    guestTwoFirstName: "Sam",
+    paymentPlanSnapshotJson: { invitationDelivery: "buyer" },
+    retreatDate: { ...date, eventKind: "online_workshop", retreatType: "online" },
+  });
+  const state = await getRetreatCheckoutSuccessState("cs_test");
+  expect(state).toMatchObject({ invitationDelivery: "buyer", secondGuestName: "Sam" });
+  expect(state).not.toHaveProperty("deliveryTarget");
+});
+it("records a discounted full payment as full at the amount paid", async () => {
+  mocks.retrieve.mockResolvedValue({
+    id: "cs_test",
+    status: "complete",
+    payment_status: "paid",
+    currency: "gbp",
+    amount_total: 4000,
+    metadata: { kind: "retreat_instalment", bookingId: "booking", instalmentSequence: "1" },
+  });
+  mocks.booking.mockResolvedValue({
+    ...(await mocks.booking()),
+    totalPricePence: 5000,
+    balanceAmountPence: 0,
+    retreatDate: { ...date, retreatSlug: "connection", eventKind: "online_workshop" },
+  });
+  expect((await getRetreatCheckoutSuccessState("cs_test")).analyticsPurchase).toMatchObject({
+    value: 40,
+    currency: "GBP",
+    payment_type: "full",
+  });
 });

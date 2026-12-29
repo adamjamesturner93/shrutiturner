@@ -1010,8 +1010,8 @@ export function RetreatDetailPage({
                   book.
                 </p>
                 <p>
-                  Your remaining balance is due by {paymentCopy.balanceDeadline}. If you’ve already
-                  paid some or all of the balance, I’ll review that payment separately.
+                  If you’ve already paid some or all of the balance, I’ll review that payment
+                  separately.
                 </p>
                 <p>
                   Independently booked travel and accommodation costs aren’t reimbursed unless the

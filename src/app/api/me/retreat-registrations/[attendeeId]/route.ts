@@ -6,13 +6,20 @@ import {
   saveOwnRetreatRegistration,
 } from "@/lib/retreats/registration-service";
 
+// Present only when a pair's second guest opens the link their friend shared.
+function claimFrom(request: Request) {
+  return new URL(request.url).searchParams.get("claim") || undefined;
+}
+
 type Context = { params: Promise<{ attendeeId: string }> };
 export const GET = handleApiRoute(
-  async ({ sessionUser }, context?: Context) => {
+  async ({ sessionUser, request }, context?: Context) => {
     await connection();
     const { attendeeId } = await context!.params;
     try {
-      return apiOk(await getOwnRetreatRegistration(sessionUser!.id, attendeeId));
+      return apiOk(
+        await getOwnRetreatRegistration(sessionUser!.id, attendeeId, claimFrom(request))
+      );
     } catch (error) {
       if (error instanceof Error && error.message === "NOT_FOUND")
         throw notFound("Registration not found.");
@@ -29,7 +36,12 @@ export const PUT = handleApiRoute(
     if (!body || typeof body !== "object" || Array.isArray(body))
       throw badRequest("Check your registration details.");
     try {
-      const result = await saveOwnRetreatRegistration(sessionUser!.id, attendeeId, body);
+      const result = await saveOwnRetreatRegistration(
+        sessionUser!.id,
+        attendeeId,
+        body,
+        claimFrom(request)
+      );
       revalidatePath("/admin/retreats", "layout");
       revalidatePath("/dashboard/retreats", "layout");
       return apiOk(result);

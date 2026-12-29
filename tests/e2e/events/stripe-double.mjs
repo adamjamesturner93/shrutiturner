@@ -1,0 +1,147 @@
+import http from "node:http";
+import { createHmac } from "node:crypto";
+
+// A local stand-in for the parts of Stripe Checkout these journeys use. It checks that this app
+// and its own bookkeeping agree; it does not prove Stripe accepts the same requests.
+const [port, appUrl, secret] = [
+  Number(process.env.STRIPE_DOUBLE_PORT),
+  process.env.STRIPE_DOUBLE_APP_URL,
+  process.env.STRIPE_WEBHOOK_SECRET,
+];
+const sessions = new Map();
+const products = new Map();
+let counter = 0;
+const nextId = (prefix) => `${prefix}_${Date.now().toString(36)}${++counter}`;
+const field = (form, path) => form.get(path) ?? undefined;
+
+async function deliver(session, eventId = nextId("evt")) {
+  const payload = JSON.stringify({
+    id: eventId,
+    object: "event",
+    type: "checkout.session.completed",
+    created: Math.floor(Date.now() / 1000),
+    data: { object: session.public },
+  });
+  const time = Math.floor(Date.now() / 1000);
+  const signature = createHmac("sha256", secret).update(`${time}.${payload}`).digest("hex");
+  const response = await fetch(`${appUrl}/api/webhooks/stripe`, {
+    method: "POST",
+    headers: { "stripe-signature": `t=${time},v1=${signature}` },
+    body: payload,
+  });
+  session.lastEvent = eventId;
+  return response.status;
+}
+
+http
+  .createServer(async (request, response) => {
+    const url = new URL(request.url, `http://127.0.0.1:${port}`);
+    let raw = "";
+    for await (const chunk of request) raw += chunk;
+    const form = new URLSearchParams(raw);
+    const send = (body, status = 200) => {
+      response.writeHead(status, { "Content-Type": "application/json" });
+      response.end(JSON.stringify(body));
+    };
+    const [, area, id, action] = url.pathname.split("/");
+    if (area === "health") return send({ ok: true });
+
+    if (url.pathname === "/v1/products") {
+      const product = { id: nextId("prod"), object: "product", metadata: {} };
+      products.set(product.id, product);
+      return send(product);
+    }
+    if (url.pathname === "/v1/customers") return send({ id: nextId("cus"), object: "customer" });
+    if (url.pathname === "/v1/checkout/sessions" && request.method === "POST") {
+      const lines = [];
+      for (let index = 0; field(form, `line_items[${index}][quantity]`); index++) {
+        const key = `line_items[${index}]`;
+        const amount =
+          Number(field(form, `${key}[price_data][unit_amount]`)) *
+          Number(field(form, `${key}[quantity]`));
+        const known = products.get(field(form, `${key}[price_data][product]`));
+        const addonId = field(form, `${key}[price_data][product_data][metadata][addonId]`);
+        lines.push({
+          id: nextId("li"),
+          object: "item",
+          currency: "gbp",
+          quantity: Number(field(form, `${key}[quantity]`)),
+          amount_subtotal: amount,
+          amount_discount: 0,
+          amount_tax: 0,
+          amount_total: amount,
+          price: { product: known ?? { id: nextId("prod"), metadata: addonId ? { addonId } : {} } },
+        });
+      }
+      const total = lines.reduce((sum, line) => sum + line.amount_total, 0);
+      const metadata = Object.fromEntries(
+        [...form].flatMap(([key, value]) => {
+          const match = /^metadata\[(.+)\]$/.exec(key);
+          return match ? [[match[1], value]] : [];
+        })
+      );
+      const sessionId = nextId("cs_test");
+      const session = {
+        lines,
+        public: {
+          id: sessionId,
+          object: "checkout.session",
+          mode: "payment",
+          url: `http://127.0.0.1:${port}/pay/${sessionId}`,
+          success_url: field(form, "success_url").replace("{CHECKOUT_SESSION_ID}", sessionId),
+          cancel_url: field(form, "cancel_url"),
+          metadata,
+          currency: "gbp",
+          amount_subtotal: total,
+          amount_total: total,
+          total_details: { amount_discount: 0 },
+          discounts: [],
+          status: "open",
+          payment_status: "unpaid",
+          payment_intent: null,
+        },
+      };
+      sessions.set(sessionId, session);
+      return send(session.public);
+    }
+    const apiMatch = /^\/v1\/checkout\/sessions\/([^/]+)(\/line_items)?$/.exec(url.pathname);
+    if (apiMatch) {
+      const session = sessions.get(apiMatch[1]);
+      if (!session) return send({ error: { message: "No such session" } }, 404);
+      return send(
+        apiMatch[2] ? { object: "list", data: session.lines, has_more: false } : session.public
+      );
+    }
+
+    const session = sessions.get(id);
+    if (!session) return send({ error: { message: `Not supported: ${url.pathname}` } }, 404);
+    if (area === "retry")
+      // Stripe can resend the same event, or a new event about the same payment.
+      return send({
+        same: await deliver(session, session.lastEvent),
+        fresh: await deliver(session),
+      });
+    if (area === "pay" && action === "decline") {
+      response.writeHead(303, { Location: `/pay/${id}?declined=1` });
+      return response.end();
+    }
+    if (area === "pay" && request.method === "POST") {
+      Object.assign(session.public, {
+        status: "complete",
+        payment_status: "paid",
+        payment_intent: nextId("pi"),
+      });
+      const status = await deliver(session);
+      if (status !== 200) return send({ error: `Webhook returned ${status}` }, 500);
+      response.writeHead(303, { Location: session.public.success_url });
+      return response.end();
+    }
+    response.writeHead(200, { "Content-Type": "text/html" });
+    response.end(`<!doctype html><html lang="en"><title>Local payment page</title><main>
+      <h1>Local payment page</h1><p data-amount>${session.public.amount_total}</p>
+      ${url.searchParams.has("declined") ? '<p role="alert">Your card was declined.</p>' : ""}
+      <form method="post"><button>Pay</button></form>
+      <form method="post" action="/pay/${id}/decline"><button>Pay with a declined card</button></form>
+      <a href="${session.public.cancel_url.replace(/&/g, "&amp;")}">Back to the website</a></main></html>`);
+  })
+  .listen(port, "127.0.0.1");

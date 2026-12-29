@@ -98,7 +98,7 @@ export default async function Page({
           <h2 className="mt-7 text-2xl">What happens next</h2>
           {state.kind === "gift" ? (
             <p className="text-muted-foreground mx-auto mt-3 max-w-xl text-sm leading-relaxed">
-              {state.deliveryTarget === "purchaser"
+              {state.deliveryTarget === "buyer"
                 ? "The gift email goes to you to pass on to the recipient."
                 : "The gift email goes to the recipient after payment is confirmed."}{" "}
               The recipient claims their place and completes their own attendee details. Sign in
@@ -108,6 +108,16 @@ export default async function Page({
             <p className="text-muted-foreground mx-auto mt-3 max-w-xl text-sm leading-relaxed">
               Your next step is the short workshop setup for your date of birth, health profile and
               current agreements.
+              {state.invitationDelivery ? (
+                <>
+                  {" "}
+                  Each of you will need to complete your own registration details before the
+                  workshop.{" "}
+                  {state.invitationDelivery === "buyer"
+                    ? `We’ll email you a link to share with ${state.secondGuestName}.`
+                    : `We’ll email ${state.secondGuestName} their own invitation.`}
+                </>
+              ) : null}
             </p>
           ) : (
             <p className="text-muted-foreground mt-3 text-sm leading-relaxed">

@@ -94,7 +94,8 @@ describe("instructor participant gallery", () => {
       })
     );
     expect(html).toContain('aria-label="Workshop participants"');
-    expect(html).toContain("sm:grid-cols-2");
+    // Two columns of one shared width, whatever size the gallery works out.
+    expect(html).toMatch(/grid-template-columns:repeat\(2, [\d.]+px\)/);
     expect(html).toContain('aria-label="Hand raised"');
     for (const id of [1, 2, 3, 4]) expect(html).toContain(`Guest ${id}`);
   });

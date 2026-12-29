@@ -25,42 +25,88 @@ import {
 
 const date = { externalDateId: stirlingDateId, startsAt: new Date("2027-06-11T14:00:00Z") };
 const terms = stirlingTerms(date)!;
-const last = new Date("2027-03-13T23:59:59.999Z");
-const due = new Date("2027-03-08T14:00:00Z");
+// 8 March is before the clocks change, so UK time is GMT.
+const last = new Date("2027-03-08T23:59:59.999Z");
+const due = last;
+const reviewed = "Shruti reviews other payments and later cancellations individually.";
+// Exactly what bookings and gifts made before the deadlines were aligned have stored.
+const oldTerms = {
+  depositRefundThrough: "2027-03-13",
+  basisPoints: 2500,
+  refundDeadline: "13 March 2027",
+  percentage: "25%",
+  notice: `The 25% accommodation deposit is refundable if you cancel by the end of 13 March 2027 (UK time, 90 days before arrival). ${reviewed}`,
+};
 
 describe("Stirling cancellation and booking", () => {
-  it("isolates the published occurrence and handles the UK clock change", () => {
+  it("uses one deadline for this occurrence only, whatever its stored times", () => {
     const other = { ...date, externalDateId: "other" };
     expect(stirlingTerms(other)).toBeUndefined();
-    expect(terms.depositRefundThrough).toBe("2027-03-13");
-    expect(terms.notice).toContain("13 March 2027");
+    expect(terms.balanceDueAt).toEqual(last);
+    expect(terms.depositRefundThrough).toBe("2027-03-08");
+    expect(stirlingTerms({ ...date, startsAt: new Date("2027-06-25") } as typeof date)).toEqual(
+      terms
+    );
     const legacy = new Date("2027-04-16T14:00:00Z");
     expect(balanceDate(date, due, legacy)).toEqual(due);
     expect(balanceDate(other, due, legacy)).toEqual(legacy);
   });
 
-  it("generates the published booking copy from UK dates and the active terms", () => {
-    expect(stirlingPaymentCopy(terms, due)).toMatchObject({
+  it("generates the published booking copy from the active terms", () => {
+    expect(stirlingPaymentCopy(terms)).toMatchObject({
       choice: "Secure your place with a 25% deposit or pay in full when you book.",
       deadlines:
-        "Your deposit is refundable until 13 March 2027. Your remaining balance is due by 8 March 2027.",
+        "Your 25% accommodation deposit is refundable up to and including 8 March 2027, which is also when your remaining balance is due.",
       depositOption: "Reserve your place today and pay the remaining balance by 8 March 2027.",
+      payInFullOption: "Pay the full amount today, with no remaining balance.",
+      balanceDeadline: "8 March 2027",
     });
     expect(publishedStirlingTerms).toEqual(terms);
-    expect(stirlingPaymentCopy(terms, null)).toBeUndefined();
-    expect(stirlingPaymentCopy(undefined, due)).toBeUndefined();
-    expect(stirlingPaymentCopy(terms, new Date("2027-04-10T23:30Z"))?.balanceDeadline).toBe(
-      "11 April 2027"
+    expect(stirlingPaymentCopy(undefined)).toBeUndefined();
+    expect(stirlingPaymentCopy(stirlingTerms(date, 3000))?.deadlines).toContain("Your 30% ");
+  });
+
+  it("never promises a paid-in-full booking more than its deposit", () => {
+    expect(terms.paidInFullNotice).toContain("25% accommodation deposit within your payment");
+    expect(terms.paidInFullNotice).toContain(reviewed);
+    expect(terms.paidInFullNotice).not.toMatch(/remaining balance|full refund/i);
+    const booking = { retreatDate: date, refundPolicySnapshotJson: { ...terms } };
+    expect(bookedStirlingTerms({ ...booking, paymentStatus: "deposit_paid" })?.notice).toBe(
+      terms.notice
+    );
+    expect(bookedStirlingTerms({ ...booking, paymentStatus: "paid_in_full" })?.notice).toBe(
+      terms.paidInFullNotice
     );
   });
 
-  it("uses the agreed refund cutoff and rate even after the event is edited", () => {
+  it("allows 8 March 23:59 and reviews 9 March 00:00 UK time", () => {
+    const refund = (at: string) => stirlingRefund(terms, new Date(at), 42500, 10625, 0);
+    expect(refund("2027-03-08T23:59:00Z")).toMatchObject({
+      manualReview: false,
+      refundableAmountPence: 10625,
+    });
+    expect(refund("2027-03-09T00:00:00Z")).toMatchObject({
+      manualReview: true,
+      refundableAmountPence: 0,
+    });
+  });
+
+  it("keeps the terms agreed by existing bookings", () => {
     const booking = {
       retreatDate: { ...date, startsAt: new Date("2027-06-25") },
-      refundPolicySnapshotJson: terms,
+      paymentStatus: "paid_in_full",
+      refundPolicySnapshotJson: oldTerms,
     };
     const saved = bookedStirlingTerms(booking)!;
-    expect(saved.depositRefundThrough).toBe("2027-03-13");
+    expect(saved).toEqual({
+      depositRefundThrough: "2027-03-13",
+      notice: oldTerms.notice,
+      basisPoints: 2500,
+    });
+    expect(stirlingRefund(saved, new Date("2027-03-13T23:59:59Z"), 42500, 10625, 0)).toMatchObject({
+      manualReview: false,
+      refundableAmountPence: 10625,
+    });
     expect(stirlingRefund(saved, new Date("2027-03-14T00:00Z"), 42500, 10625, 0).manualReview).toBe(
       true
     );
@@ -68,8 +114,8 @@ describe("Stirling cancellation and booking", () => {
       bookedStirlingTerms({
         ...booking,
         refundPolicySnapshotJson: {
-          notice: terms.notice,
-          depositRefundThrough: terms.depositRefundThrough,
+          notice: oldTerms.notice,
+          depositRefundThrough: oldTerms.depositRefundThrough,
         },
       })
     ).toEqual(saved);
@@ -92,15 +138,15 @@ describe("Stirling cancellation and booking", () => {
           totalPrice: "£900",
           depositAmount: "£225",
           remainderAmount: "£675",
-          remainderDueDate: stirlingPaymentCopy(terms, due)!.balanceDeadline,
-          refundNotes: terms.notice,
+          remainderDueDate: stirlingPaymentCopy(terms)!.balanceDeadline,
+          refundNotes: paidInFull ? terms.paidInFullNotice : terms.notice,
           guestInstructions: registrationInstructions,
           paidInFull,
         })
       );
       expect(html).toContain("separate registration email");
-      expect(html).toContain("13 March 2027");
-      expect(html.includes("8 March 2027")).toBe(!paidInFull);
+      expect(html).toContain("8 March 2027");
+      expect(html.includes("remaining balance is due")).toBe(!paidInFull);
       expect(html.includes("Remaining balance")).toBe(!paidInFull);
     }
   );
@@ -181,25 +227,35 @@ describe("Stirling cancellation and booking", () => {
 });
 
 describe("Stirling gift terms", () => {
-  it.each([42500, 91000])(
-    "preserves the %i pence gift terms before and after redemption",
-    (totalPaidPence) => {
-      const gift = { code: retreatGiftCode(terms), totalPaidPence, refundedAmountPence: 0 };
-      const snapshot = stirlingGiftTerms(gift.code, date);
-      expect(snapshot).toMatchObject(terms);
-      const saved = bookedStirlingTerms({
-        giftPurchaseId: "gift",
-        retreatDate: date,
-        refundPolicySnapshotJson: snapshot,
-      })!;
-      for (const [when, minimum] of [
-        ["2027-03-13T23:59:59.999Z", totalPaidPence / 4],
-        ["2027-03-14T00:00:00Z", 0],
-      ] as const) {
-        const at = new Date(when);
-        const result = stirlingGiftRefund(gift, date, at);
-        expect(result).toMatchObject({ manualReview: true, refundableAmountPence: minimum });
-        expect(stirlingRefund(saved, at, totalPaidPence, totalPaidPence, 0)).toEqual(result);
+  it.each([
+    ["new", retreatGiftCode(terms), 2, "2027-03-08", "2027-03-09"],
+    ["existing", "GIFT-RT-S1-2027-03-13-2500-00AE4FDD", 1, "2027-03-13", "2027-03-14"],
+  ] as const)(
+    "applies the %s gift's own terms before and after redemption",
+    (_, code, giftTermsVersion, lastDay, nextDay) => {
+      for (const totalPaidPence of [42500, 91000]) {
+        const gift = { code, totalPaidPence, refundedAmountPence: 0 };
+        const snapshot = stirlingGiftTerms(code, date)!;
+        expect(snapshot).toMatchObject({ giftTermsVersion, depositRefundThrough: lastDay });
+        expect(snapshot.notice).toBe(
+          giftTermsVersion === 1 ? oldTerms.notice : terms.paidInFullNotice
+        );
+        const saved = bookedStirlingTerms({
+          giftPurchaseId: "gift",
+          paymentStatus: "paid_in_full",
+          retreatDate: date,
+          refundPolicySnapshotJson: snapshot,
+        })!;
+        expect(saved.notice).toBe(snapshot.notice);
+        for (const [when, minimum] of [
+          [`${lastDay}T23:59:59.999Z`, totalPaidPence / 4],
+          [`${nextDay}T00:00:00Z`, 0],
+        ] as const) {
+          const at = new Date(when);
+          const result = stirlingGiftRefund(gift, date, at);
+          expect(result).toMatchObject({ manualReview: true, refundableAmountPence: minimum });
+          expect(stirlingRefund(saved, at, totalPaidPence, totalPaidPence, 0)).toEqual(result);
+        }
       }
     }
   );
