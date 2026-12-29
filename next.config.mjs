@@ -18,6 +18,7 @@ const nextConfig = {
     if (process.env.VERCEL_ENV !== "production") return [{ source: "/:path*", headers: noindex }];
     return [
       "admin",
+      "app",
       "dashboard",
       "account",
       "auth",

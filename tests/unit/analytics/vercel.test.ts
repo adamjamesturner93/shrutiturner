@@ -5,6 +5,7 @@ describe("safeVercelUrl", () => {
   it.each([
     ["/coaching?email=a%40b.com#secret", "/coaching"],
     ["/retreats/balance/abc123secret?x=1", "/retreats/balance/[token]"],
+    ["/app/login#code=123456", "/app/login"],
     ["/gift/redeem/GIFT-1", "/gift/redeem/[code]"],
     ["/r/ALICE20", "/r/[code]"],
     [
