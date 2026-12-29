@@ -2,6 +2,7 @@ import { RefreshWhileWaiting } from "@/components/refresh-while-waiting";
 import { AnalyticsPage } from "@/components/analytics/page";
 import { formatRetreatDate, formatRetreatDateTimeRange } from "@/lib/retreats/presentation";
 import type { Metadata } from "next";
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
@@ -9,10 +10,11 @@ import { CheckCircle2, Gift, UserRoundCheck } from "lucide-react";
 import { Layout } from "@/components/layout";
 import { Button } from "@/components/ui/button";
 import { auth } from "@/lib/auth";
+import { formatPayment, refundCopy } from "@/lib/retreats/payment-copy";
 import { getRetreatCheckoutSuccessState } from "@/lib/retreats/checkout-success";
 
 export const metadata: Metadata = {
-  title: "Booking received",
+  title: "Your booking",
   robots: { index: false, follow: false },
 };
 
@@ -27,53 +29,71 @@ export default async function Page({
   if (!sessionId) notFound();
   const state = await getRetreatCheckoutSuccessState(sessionId).catch(() => null);
   if (!state) notFound();
-  if (state.returned)
+  const money = (pence: number) => formatPayment(pence, state.currency);
+  const isGift = state.kind === "gift";
+  const isFree = state.paidNowPence === 0;
+
+  if (state.outcome === "awaiting_payment")
     return (
-      <Layout footerVariant="utility">
-        <main className="section-wash flex-1 px-4 py-14 md:py-20">
-          <div className="marketing-panel mx-auto max-w-2xl rounded-[2rem] p-7 text-center md:p-10">
-            <h1 className="text-3xl md:text-4xl">Your booking isn’t confirmed</h1>
-            <p className="text-muted-foreground mx-auto mt-4 max-w-xl leading-relaxed">
-              Sorry, {state.firstName}. We couldn’t hold a place for you at {state.title}. If you
-              paid, we’ll refund the full amount and email you when it’s on its way.
-            </p>
-            <div className="mt-7 flex flex-wrap justify-center gap-3">
-              <Button asChild>
-                <Link href="/retreats">See retreats &amp; workshops</Link>
-              </Button>
-              <Button asChild variant="outline">
-                <Link href="/contact">Get help</Link>
-              </Button>
-            </div>
-          </div>
-        </main>
-      </Layout>
+      <Notice
+        heading="We’re waiting for your payment to be confirmed"
+        paragraphs={["Please don’t pay again. We’ll email you as soon as we have an update."]}
+      >
+        <RefreshWhileWaiting
+          checking="This page will update automatically for up to two minutes. You can close it at any time."
+          stopped="We’re still waiting for your payment to be confirmed. You can close this page and wait for our email."
+        />
+      </Notice>
     );
-  if (state.checking)
+  if (state.outcome === "checking")
     return (
-      <Layout footerVariant="utility">
-        <RefreshWhileWaiting />
-        <main className="section-wash flex-1 px-4 py-14 md:py-20">
-          <div
-            className="marketing-panel mx-auto max-w-2xl rounded-[2rem] p-7 text-center md:p-10"
-            role="status"
-          >
-            <h1 className="text-3xl md:text-4xl">We’re checking your booking</h1>
-            <p className="text-muted-foreground mx-auto mt-4 max-w-xl leading-relaxed">
-              {state.paidNowPence > 0
-                ? "We’ve received your payment and we’re checking your booking. Please don’t pay again."
-                : "We’ve received your order and we’re checking your booking."}
-            </p>
-            <p className="text-muted-foreground mx-auto mt-3 max-w-xl leading-relaxed">
-              This page updates by itself. We’ll also email you.
-            </p>
-            <Button asChild variant="outline" className="mt-7">
-              <Link href="/contact">Get help</Link>
-            </Button>
-          </div>
-        </main>
-      </Layout>
+      <Notice
+        heading={`We’re checking your ${isGift ? "gift" : "booking"}`}
+        paragraphs={[
+          isFree
+            ? `We’ve received your ${isGift ? "gift" : "booking"} request. There’s nothing to pay.`
+            : "We’ve received your payment. Please don’t pay again.",
+        ]}
+      >
+        <RefreshWhileWaiting
+          checking="This page will update automatically for up to two minutes. You can close it at any time. We’ll email you with an update."
+          stopped={`We’re still checking your ${isGift ? "gift" : "booking"}. You can close this page and wait for our email.`}
+        />
+      </Notice>
     );
+  if (state.outcome === "payment_failed")
+    return (
+      <Notice
+        heading="Your payment didn’t go through"
+        paragraphs={[
+          `${isGift ? "The recipient’s" : "Your"} place hasn’t been booked. You can try again or get in touch if you’d like help.`,
+        ]}
+        action={{ href: `/retreats/${state.eventSlug}`, label: "Try again" }}
+      />
+    );
+  if (state.outcome === "not_confirmed") {
+    const { returned } = state;
+    const thing = isGift ? "gift" : "booking";
+    return (
+      <Notice
+        heading={returned ? `Your ${thing} isn’t confirmed` : `Your ${thing} has been cancelled`}
+        paragraphs={
+          returned
+            ? [
+                returned.reason === "cancelled"
+                  ? `Your ${thing} for ${state.title} had already been cancelled when we checked it.`
+                  : `I’m sorry, there was no longer a place available when we checked your ${thing}.`,
+                refundCopy(returned.refund, money(state.paidNowPence)),
+              ]
+            : [
+                `Your ${thing} for ${state.title} is no longer active. Please check your email for the details, or get in touch if you’d like help.`,
+              ]
+        }
+        action={{ href: "/retreats", label: "See retreats & workshops" }}
+      />
+    );
+  }
+
   const session = await auth();
   const destination =
     state.kind === "booking" && state.isOnline && state.bookingId
@@ -81,10 +101,6 @@ export default async function Page({
       : state.kind === "booking" && state.bookingId
         ? `/dashboard/retreats/${state.bookingId}`
         : "/dashboard/retreats";
-  const money = (pence: number) =>
-    new Intl.NumberFormat("en-GB", { style: "currency", currency: state.currency }).format(
-      pence / 100
-    );
   const loginHref = `/login?intent=online-workshop&email=${encodeURIComponent(state.email)}&redirect=${encodeURIComponent(destination)}`;
 
   return (
@@ -98,13 +114,13 @@ export default async function Page({
             <CheckCircle2 className="text-brand-accent mx-auto h-11 w-11" />
           )}
           <h1 className="mt-5 text-3xl md:text-4xl">
-            {state.paymentComplete ? "Payment received" : "Payment is being confirmed"}
+            {isFree ? `Your ${isGift ? "gift" : "booking"} is confirmed` : "Payment received"}
           </h1>
           <p className="text-muted-foreground mx-auto mt-4 max-w-xl leading-relaxed">
             Thanks {state.firstName}.{" "}
-            {state.paymentComplete
-              ? `Your payment for ${state.title} has been received. We’ll email your booking confirmation.`
-              : `We’re waiting for confirmation of your payment for ${state.title}. Please don’t pay again. Your booking will be confirmed once payment is complete.`}
+            {isFree
+              ? "There’s nothing to pay. We’ll email you the details."
+              : `Your payment for ${state.title} has been received. We’ll email your ${isGift ? "gift" : "booking"} confirmation.`}
           </p>
           <dl className="bg-secondary/20 mt-6 space-y-3 rounded-2xl p-5 text-left text-sm">
             <div>
@@ -125,12 +141,12 @@ export default async function Page({
               <dt className="text-muted-foreground">Guests</dt>
               <dd>{state.guestCount}</dd>
             </div>
-            <div>
-              <dt className="text-muted-foreground">
-                {state.paymentComplete ? "Paid today" : "Payment awaiting confirmation"}
-              </dt>
-              <dd>{money(state.paidNowPence)}</dd>
-            </div>
+            {isFree ? null : (
+              <div>
+                <dt className="text-muted-foreground">Paid today</dt>
+                <dd>{money(state.paidNowPence)}</dd>
+              </div>
+            )}
             {state.balancePence > 0 ? (
               <div>
                 <dt className="text-muted-foreground">
@@ -148,7 +164,7 @@ export default async function Page({
             <p className="text-muted-foreground mx-auto mt-3 max-w-xl text-sm leading-relaxed">
               {state.deliveryTarget === "buyer"
                 ? "The gift email goes to you to pass on to the recipient."
-                : "The gift email goes to the recipient after payment is confirmed."}{" "}
+                : "The gift email goes to the recipient."}{" "}
               The recipient claims their place and completes their own attendee details. Sign in
               with the purchase email to manage your gift.
             </p>
@@ -169,11 +185,12 @@ export default async function Page({
             </p>
           ) : (
             <p className="text-muted-foreground mt-3 text-sm leading-relaxed">
-              After payment is confirmed, open your booking in My Studio to complete your health,
-              access and emergency details.
+              Open your booking in My Studio to complete your health, access and emergency details.
               {state.guestCount > 1
                 ? " Add or check your second guest’s email and send their registration invitation. Each guest completes their own details privately."
-                : " Your place is paid for separately from these preparation steps."}
+                : isFree
+                  ? ""
+                  : " Your place is paid for separately from these preparation steps."}
             </p>
           )}
           <div className="mt-7 flex flex-wrap justify-center gap-3">
@@ -189,6 +206,45 @@ export default async function Page({
                   : "Sign in or create account"}
               </Link>
             </Button>
+            <Button asChild variant="outline">
+              <Link href="/contact">Get help</Link>
+            </Button>
+          </div>
+        </div>
+      </main>
+    </Layout>
+  );
+}
+
+/** A state with no place secured, so it offers no registration or gift management. */
+function Notice({
+  heading,
+  paragraphs,
+  action,
+  children,
+}: {
+  heading: string;
+  paragraphs: string[];
+  action?: { href: string; label: string };
+  children?: ReactNode;
+}) {
+  return (
+    <Layout footerVariant="utility">
+      <main className="section-wash flex-1 px-4 py-14 md:py-20">
+        <div className="marketing-panel mx-auto max-w-2xl rounded-[2rem] p-7 text-center md:p-10">
+          <h1 className="text-3xl md:text-4xl">{heading}</h1>
+          {paragraphs.map((text) => (
+            <p key={text} className="text-muted-foreground mx-auto mt-4 max-w-xl leading-relaxed">
+              {text}
+            </p>
+          ))}
+          {children}
+          <div className="mt-7 flex flex-wrap justify-center gap-3">
+            {action ? (
+              <Button asChild>
+                <Link href={action.href}>{action.label}</Link>
+              </Button>
+            ) : null}
             <Button asChild variant="outline">
               <Link href="/contact">Get help</Link>
             </Button>

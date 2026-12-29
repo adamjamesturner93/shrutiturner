@@ -15,7 +15,7 @@ import {
   needsRefundReview,
   reviewedRefund,
   stirlingDateId,
-  stirlingFullPaymentNote,
+  stirlingPolicy,
   stirlingRefund,
   stirlingTerms,
 } from "@/lib/retreats/stirling";
@@ -135,9 +135,6 @@ describe("Stirling cancellation and booking", () => {
     const code = retreatGiftCode(late);
     expect(code).toMatch(/^GIFT-RT-S3-/);
     expect(stirlingGiftTerms(code, date)).toMatchObject({ notice, giftTermsVersion: 3 });
-    expect(stirlingFullPaymentNote).toBe(
-      "You can start a deposit payment before 11.29 pm UK time on 8 March. After that, you’ll need to pay in full when you book. The deadline for paying your balance or requesting a deposit refund is still 11.59 pm that evening."
-    );
     const booked = bookedStirlingTerms({
       giftPurchaseId: "gift",
       paymentStatus: "paid_in_full",
@@ -149,6 +146,14 @@ describe("Stirling cancellation and booking", () => {
       manualReview: true,
       refundableAmountPence: 0,
     });
+  });
+
+  it("publishes the deposit cut-off and the later balance and refund deadline", () => {
+    expect(stirlingPolicy.split("\n\n")).toEqual([
+      "To book with a 25% accommodation deposit, start your payment before 11:29pm UK time on 8 March 2027. From 11:29pm, new bookings must be paid in full.",
+      "If you’ve paid a deposit, your remaining balance is due by 11:59pm UK time that evening. You can request a refund of the deposit up to the same time. If you’ve paid in full or bought a gift, this applies to the 25% deposit included in your payment.",
+      "Shruti reviews other payments and later cancellations individually. The standard charges below don’t apply automatically to this retreat. Earlier bookings and gifts keep the dates and terms in their original confirmation.",
+    ]);
   });
 
   it("keeps the terms agreed by existing bookings", () => {

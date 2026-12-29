@@ -168,12 +168,27 @@ describe("payments and the hold on a place", () => {
     });
   });
   const clear = async () => {
+    await db.emailDelivery.deleteMany({ where: { tag: slug } });
     await db.giftPurchase.deleteMany({ where: { productSlug: slug } });
     await db.retreatBooking.deleteMany({ where: { retreatDate: { retreatSlug: slug } } });
   };
   beforeEach(async () => {
     await clear();
     vi.clearAllMocks();
+    // Stripe's requests for information are remembered through the alert that was sent.
+    email.mockImplementation(async ({ templateKey, metadata }) => {
+      if (templateKey === "retreat-refund-action-admin")
+        await db.emailDelivery.create({
+          data: {
+            toEmail: "admin@example.test",
+            templateKey,
+            subject: "",
+            tag: slug,
+            payloadJson: {},
+            metadataJson: metadata,
+          },
+        });
+    });
     stripe.sessions.clear();
     stripe.create.mockImplementation(async (input: Stripe.Checkout.SessionCreateParams) => {
       const session = {
@@ -436,12 +451,18 @@ describe("payments and the hold on a place", () => {
 
   describe.each(["self", "gift", "duplicate"] as const)("a refund for a %s payment", (mode) => {
     /** Leaves a refund that Stripe has accepted but not completed. */
-    async function startRefund() {
-      stripe.refund.mockImplementation(async ({ metadata }: Stripe.RefundCreateParams) => ({
-        id: "re_slow",
-        status: "pending",
-        metadata,
-      }));
+    async function startRefund(result: Partial<Stripe.Refund> = {}, byHand = false) {
+      const refund = { id: "re_slow", status: "pending", ...result };
+      if (byHand) {
+        stripe.refund.mockRejectedValue(
+          Object.assign(new Error("Already refunded"), { code: "charge_already_refunded" })
+        );
+        stripe.refunds.mockResolvedValue({ data: [refund] });
+      } else
+        stripe.refund.mockImplementation(async ({ metadata }: Stripe.RefundCreateParams) => ({
+          ...refund,
+          metadata,
+        }));
       if (mode === "duplicate") {
         const id = (await book("self", "deposit")).bookingId!;
         await processRetreatCheckoutCompleted(paid(lastSession()));
@@ -463,12 +484,15 @@ describe("payments and the hold on a place", () => {
           : processRetreatCheckoutCompleted(late));
       return id;
     }
-    const news = (status: string) =>
+    const news = (status: string, extra: Partial<Stripe.Refund> = {}) =>
       processRetreatRefundUpdated({
         ...stripe.refund.mock.calls[0][0],
         id: "re_slow",
         status,
+        amount: mode === "duplicate" ? 30000 : 40000,
+        currency: "gbp",
         failure_reason: status === "failed" ? "expired_or_canceled_card" : undefined,
+        ...extra,
       } as unknown as Stripe.Refund);
     const isRefunded = async (id: string) =>
       mode === "gift"
@@ -476,12 +500,21 @@ describe("payments and the hold on a place", () => {
         : (await db.retreatRefund.findFirstOrThrow({ where: { bookingId: id } })).status ===
           "succeeded";
     const subjects = () => emails("retreat-payment-returned").map(([message]) => message.subject);
+    const expectFailureAlert = (id: string) => {
+      expect(emails("retreat-refund-failed-admin")).toHaveLength(1);
+      const { subject, textBody } = emails("retreat-refund-failed-admin")[0][0];
+      const amount = mode === "duplicate" ? "£300" : "£400";
+      expect(subject).toBe(`Action needed — ${amount} refund failed for Test weekend`);
+      for (const text of [mode === "gift" ? "Gift reference" : id, "re_slow", amount, "expired_or"])
+        expect(textBody).toContain(text);
+    };
 
     it("is confirmed only when Stripe has completed it", async () => {
       const id = await startRefund();
       expect(stripe.refund).toHaveBeenCalledTimes(1);
       expect(await isRefunded(id)).toBe(false);
-      expect(subjects()).toEqual(["Test weekend: we’re refunding your payment"]);
+      const whose = mode === "duplicate" ? "a duplicate" : "your";
+      expect(subjects()).toEqual([`Test weekend: we’re refunding ${whose} payment`]);
       expect(emails("retreat-payment-returned")[0][0].textBody).not.toContain("We’ve refunded");
       await news("pending");
       await news("succeeded");
@@ -489,8 +522,8 @@ describe("payments and the hold on a place", () => {
       await news("pending");
       expect(await isRefunded(id)).toBe(true);
       expect(subjects()).toEqual([
-        "Test weekend: we’re refunding your payment",
-        "Test weekend: your payment has been refunded",
+        `Test weekend: we’re refunding ${whose} payment`,
+        `Test weekend: we’ve refunded ${whose} payment`,
       ]);
       if (mode === "duplicate")
         expect(await booking(id)).toMatchObject({
@@ -500,17 +533,77 @@ describe("payments and the hold on a place", () => {
         });
     });
 
-    it("is flagged once when it fails", async () => {
+    it("tells the customer and admin once when it fails", async () => {
       const id = await startRefund();
       await news("failed");
       await news("failed");
       expect(await isRefunded(id)).toBe(false);
-      expect(subjects()).toHaveLength(1);
-      expect(emails("retreat-refund-failed-admin")).toHaveLength(1);
-      expect(emails("retreat-refund-failed-admin")[0][0].textBody).toContain("re_slow");
+      expect(subjects()).toEqual([
+        `Test weekend: we’re refunding ${mode === "duplicate" ? "a duplicate" : "your"} payment`,
+        "Test weekend: we couldn’t complete your refund",
+      ]);
+      expectFailureAlert(id);
       if (mode === "gift")
         expect(await gift()).toMatchObject({ status: "cancelled", refundedAmountPence: 0 });
     });
+
+    it("never says it is on its way when it fails at once", async () => {
+      const id = await startRefund({
+        status: "failed",
+        failure_reason: "expired_or_canceled_card",
+      });
+      expect(await isRefunded(id)).toBe(false);
+      expect(subjects()).toEqual(["Test weekend: we couldn’t complete your refund"]);
+      expect(emails("retreat-payment-returned")[0][0].textBody).not.toMatch(
+        /We’re refunding|We’ve refunded/
+      );
+      expect(emails("retreat-payment-returned-admin")).toHaveLength(0);
+      expectFailureAlert(id);
+    });
+
+    it("asks once for information Stripe needs, then confirms", async () => {
+      const id = await startRefund();
+      const next_action = {
+        type: "display_details",
+        display_details: { email_sent: { email_sent_at: 1, email_sent_to: "x@example.test" } },
+      } as unknown as Stripe.Refund["next_action"];
+      await news("requires_action", { next_action });
+      await news("requires_action", { next_action });
+      expect(emails("retreat-payment-returned")).toHaveLength(2);
+      expect(emails("retreat-payment-returned")[1][0].textBody).toContain(
+        "Stripe, has emailed you"
+      );
+      expect(emails("retreat-refund-action-admin")).toHaveLength(1);
+      await news("succeeded");
+      expect(await isRefunded(id)).toBe(true);
+      expect(emails("retreat-payment-returned")).toHaveLength(3);
+    });
+
+    it("asks admin to step in when Stripe has not contacted the customer", async () => {
+      await startRefund({ status: "requires_action" });
+      expect(emails("retreat-payment-returned")).toHaveLength(1);
+      expect(emails("retreat-payment-returned")[0][0].textBody).not.toContain("has emailed you");
+      expect(emails("retreat-refund-action-admin")[0][0].textBody).toContain("get in touch");
+    });
+
+    it.each(["succeeded", "failed"])(
+      "follows a refund started by hand until it has %s",
+      async (status) => {
+        const id = await startRefund({ amount: mode === "duplicate" ? 30000 : 40000 }, true);
+        const byHand = { metadata: {} };
+        // Another payment, amount or currency is not this refund.
+        const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+        for (const wrong of [{ payment_intent: "pi_other" }, { amount: 1 }, { currency: "eur" }])
+          expect(await news(status, { ...byHand, ...wrong })).toBe(false);
+        quiet.mockRestore();
+        expect(emails("retreat-payment-returned")).toHaveLength(1);
+        expect(await news(status, byHand)).toBe(true);
+        await news(status, byHand);
+        expect(await isRefunded(id)).toBe(status === "succeeded");
+        expect(emails("retreat-payment-returned")).toHaveLength(2);
+        expect(emails("retreat-refund-failed-admin")).toHaveLength(status === "failed" ? 1 : 0);
+      }
+    );
   });
 
   it("uses the progress of a refund already made by hand", async () => {
@@ -569,20 +662,23 @@ describe("payments and the hold on a place", () => {
       else await endBookingHold(id);
       // Refreshing before the notice arrives changes nothing.
       for (let count = 0; count < 2; count++)
-        expect(await successPage(late)).toMatchObject({ checking: true, analyticsPurchase: null });
+        expect(await successPage(late)).toMatchObject({
+          outcome: "checking",
+          analyticsPurchase: null,
+        });
       const other = (await book()) && lastSession();
       await complete(paid(late));
       expect(await successPage(late)).toMatchObject({
-        checking: false,
-        returned: true,
+        outcome: "not_confirmed",
+        returned: { reason: "unavailable", refund: "refunded" },
         analyticsPurchase: null,
       });
 
       await processRetreatCheckoutCompleted(paid(other));
       const [first, again] = [await successPage(other), await successPage(other)];
       expect(first).toMatchObject({
-        checking: false,
-        returned: false,
+        outcome: "confirmed",
+        returned: null,
         analyticsPurchase: { value: 400, payment_type: "full" },
       });
       expect(again.analyticsPurchase).toEqual(first.analyticsPurchase);

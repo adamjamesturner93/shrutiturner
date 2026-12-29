@@ -1,10 +1,19 @@
 import { beforeEach, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ retrieve: vi.fn(), booking: vi.fn(), gift: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  retrieve: vi.fn(),
+  booking: vi.fn(),
+  gift: vi.fn(),
+  refunds: vi.fn(),
+}));
 vi.mock("@/lib/billing/stripe-client", () => ({
   getStripeClient: () => ({ checkout: { sessions: { retrieve: mocks.retrieve } } }),
 }));
 vi.mock("@/lib/db", () => ({
-  db: { retreatBooking: { findUnique: mocks.booking }, giftPurchase: { findUnique: mocks.gift } },
+  db: {
+    retreatBooking: { findUnique: mocks.booking },
+    giftPurchase: { findUnique: mocks.gift },
+    retreatRefund: { findMany: mocks.refunds },
+  },
 }));
 import { getRetreatCheckoutSuccessState } from "@/lib/retreats/checkout-success";
 const date = {
@@ -15,10 +24,12 @@ const date = {
   timezone: "Europe/London",
 };
 beforeEach(() => {
+  mocks.refunds.mockResolvedValue([]);
   mocks.retrieve.mockResolvedValue({
     id: "cs_test",
     status: "complete",
     payment_status: "paid",
+    payment_intent: "pi_test",
     amount_total: 22500,
     metadata: { kind: "retreat_instalment", bookingId: "booking" },
   });
@@ -43,7 +54,7 @@ it("summarises two-person deposits and the balance date without attendee health 
     paidNowPence: 22500,
     balancePence: 67500,
     balanceDueAt: "2027-04-16T00:00:00.000Z",
-    paymentComplete: true,
+    outcome: "confirmed",
   });
 });
 it("does not describe an unpaid completed session as payment received", async () => {
@@ -53,7 +64,8 @@ it("does not describe an unpaid completed session as payment received", async ()
     payment_status: "unpaid",
     metadata: { kind: "retreat_instalment", bookingId: "booking" },
   });
-  expect((await getRetreatCheckoutSuccessState("cs_test")).paymentComplete).toBe(false);
+  mocks.booking.mockResolvedValue({ ...(await mocks.booking()), bookingStatus: "pending" });
+  expect((await getRetreatCheckoutSuccessState("cs_test")).outcome).toBe("awaiting_payment");
 });
 it("recognises a completed free order", async () => {
   mocks.retrieve.mockResolvedValue({
@@ -76,7 +88,7 @@ it("recognises a completed free order", async () => {
   expect(await getRetreatCheckoutSuccessState("cs_test")).toMatchObject({
     paidNowPence: 0,
     balancePence: 0,
-    paymentComplete: true,
+    outcome: "confirmed",
     deliveryTarget: "buyer",
   });
 });
@@ -154,18 +166,112 @@ it("names the event on a gift purchase, without anyone's details", async () => {
   expect(JSON.stringify(analyticsPurchase)).not.toMatch(/private|cs_test/i);
 });
 
+const paid = { payment_status: "paid", payment_intent: "pi_test", amount_total: 22500 };
+const free = { payment_status: "no_payment_required", payment_intent: null, amount_total: 0 };
+const unpaid = { payment_status: "unpaid", payment_intent: "pi_test", amount_total: 22500 };
+const returnedWith = (status: string) => [
+  {
+    id: "return",
+    status,
+    stripeRefundIdsJson: { paymentIntentId: "pi_test", reason: "unavailable" },
+  },
+];
+const cancelled = { bookingStatus: "cancelled", paymentStatus: "unpaid" };
+
 it.each([
-  ["pending", { checking: true, returned: false }],
-  ["cancelled", { checking: false, returned: true }],
-])("counts no purchase while the booking is %s", async (bookingStatus, expected) => {
+  ["a payment still with the bank", unpaid, {}, [], "awaiting_payment", null],
+  ["a payment being checked", paid, {}, [], "checking", null],
+  ["a free order being checked", free, {}, [], "checking", null],
+  [
+    "a failed payment",
+    unpaid,
+    { ...cancelled, paymentStatus: "failed" },
+    [],
+    "payment_failed",
+    null,
+  ],
+  ["a lapsed hold before the notice arrives", paid, cancelled, [], "checking", null],
+  ["a free order that was too late", free, cancelled, [], "not_confirmed", "free"],
+  [
+    "a refund in progress",
+    paid,
+    cancelled,
+    returnedWith("processing"),
+    "not_confirmed",
+    "processing",
+  ],
+  ["a completed refund", paid, cancelled, returnedWith("succeeded"), "not_confirmed", "refunded"],
+  ["a failed refund", paid, cancelled, returnedWith("failed"), "not_confirmed", "failed"],
+  [
+    "a booking cancelled later",
+    paid,
+    { ...cancelled, depositPaidPence: 22500 },
+    [],
+    "not_confirmed",
+    null,
+  ],
+])("describes %s and counts no purchase", async (_, session, row, refunds, outcome, refund) => {
+  mocks.retrieve.mockResolvedValue({ ...(await mocks.retrieve()), ...session });
   mocks.booking.mockResolvedValue({
     ...(await mocks.booking()),
-    bookingStatus,
+    bookingStatus: "pending",
     depositPaidPence: 0,
     balancePaidPence: 0,
+    ...row,
   });
-  expect(await getRetreatCheckoutSuccessState("cs_test")).toMatchObject({
-    ...expected,
-    analyticsPurchase: null,
+  mocks.refunds.mockResolvedValue(refunds);
+  const state = await getRetreatCheckoutSuccessState("cs_test");
+  expect(state).toMatchObject({ outcome, analyticsPurchase: null });
+  expect(state.returned?.refund ?? null).toBe(refund);
+});
+
+it.each([
+  ["awaiting payment", unpaid, { status: "pending_payment" }, "awaiting_payment", null],
+  ["being checked", paid, { status: "expired" }, "checking", null],
+  ["whose payment failed", unpaid, { status: "cancelled" }, "payment_failed", null],
+  ["that was free and too late", free, { status: "cancelled" }, "not_confirmed", "free"],
+  [
+    "being refunded",
+    paid,
+    {
+      status: "cancelled",
+      stripePaymentIntentId: "pi_test",
+      stripeRefundId: "re",
+      refundedAmountPence: 1,
+    },
+    "not_confirmed",
+    "processing",
+  ],
+  [
+    "whose refund failed",
+    paid,
+    {
+      status: "cancelled",
+      stripePaymentIntentId: "pi_test",
+      stripeRefundId: "re",
+      refundedAmountPence: 0,
+    },
+    "not_confirmed",
+    "failed",
+  ],
+])("describes a gift %s and counts no purchase", async (_, session, row, outcome, refund) => {
+  mocks.retrieve.mockResolvedValue({
+    ...(await mocks.retrieve()),
+    ...session,
+    metadata: { kind: "retreat_gift", giftPurchaseId: "gift" },
   });
+  mocks.gift.mockResolvedValue({
+    id: "gift",
+    purchasedAt: null,
+    stripeRefundId: null,
+    stripePaymentIntentId: null,
+    refundedAmountPence: 0,
+    retreatDate: { ...date, status: "open" },
+    stripeCheckoutSessionId: "cs_test",
+    currency: "GBP",
+    ...row,
+  });
+  const state = await getRetreatCheckoutSuccessState("cs_test");
+  expect(state).toMatchObject({ outcome, analyticsPurchase: null });
+  expect(state.returned?.refund ?? null).toBe(refund);
 });

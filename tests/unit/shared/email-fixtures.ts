@@ -45,9 +45,8 @@ import RetreatCancellationEmail, {
 import RetreatGiftRefundEmail from "@/emails/retreat-gift-refund";
 import RetreatLiveReminderEmail from "@/emails/retreat-live-reminder";
 import RetreatPaymentReceiptEmail from "@/emails/retreat-payment-receipt";
-import RetreatPaymentReturnedEmail, {
-  paymentReturnedCopy,
-} from "@/emails/retreat-payment-returned";
+import RetreatPaymentReturnedEmail from "@/emails/retreat-payment-returned";
+import { paymentReturnedCopy } from "@/lib/retreats/payment-copy";
 import RetreatRegistrationEmail from "@/emails/retreat-registration";
 import RetreatRemainderEmail from "@/emails/retreat-remainder";
 import SecurityAlertEmail from "@/emails/security-alert";
@@ -331,7 +330,21 @@ export const emailFixtures = [
     name: "retreat-payment-returned",
     element: createElement(RetreatPaymentReturnedEmail, {
       firstName: "Taylor",
-      ...paymentReturnedCopy("unavailable", "Pause, Move, Breathe", "£105.00", "refunded"),
+      ...paymentReturnedCopy({
+        reason: "unavailable",
+        event: "Pause, Move, Breathe",
+        amount: "£105",
+        state: "refunded",
+        isGift: false,
+        isCard: true,
+      }),
+      // Only admin emails have these, but the long references must still fit.
+      details: [
+        ["Booking reference", "cmy93afhf0007kzoh9gbj1lb8"],
+        ["Stripe refund", "re_3TestTestTestTestTestTest"],
+        ["Amount", "£105"],
+        ["Stripe’s reason", "expired_or_canceled_card"],
+      ],
     }),
   },
   {

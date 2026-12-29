@@ -7,15 +7,20 @@ import {
 } from "@prisma/client";
 import type Stripe from "stripe";
 import RetreatPaymentReturnedEmail, {
-  paymentFailedCopy,
-  paymentReturnedCopy,
-  type PaymentReturnedReason,
-  type PaymentReturnedState,
+  paymentReturnedText,
+  type RetreatPaymentReturnedEmailProps,
 } from "@/emails/retreat-payment-returned";
 import { getStripeClient } from "@/lib/billing/stripe-client";
 import { db } from "@/lib/db";
 import { sendPostmarkReactEmail } from "@/lib/postmark/client";
 import { sendRetreatOperationalEmail } from "@/lib/retreats/notification-service";
+import {
+  formatPayment,
+  paymentFailedCopy,
+  paymentReturnedCopy,
+  type PaymentReturnedReason,
+  type PaymentReturnedState,
+} from "@/lib/retreats/payment-copy";
 
 /**
  * Payments that cannot be used: the place has gone, the booking was cancelled, or the same amount
@@ -33,7 +38,10 @@ import { sendRetreatOperationalEmail } from "@/lib/retreats/notification-service
  */
 const KIND = "retreat_unapplied_payment";
 type ReturnReference = { retreatRefundId: string } | { giftPurchaseId: string };
-type RefundResult = Pick<Stripe.Refund, "id" | "status" | "amount" | "failure_reason">;
+type RefundResult = Pick<
+  Stripe.Refund,
+  "id" | "status" | "amount" | "failure_reason" | "destination_details" | "next_action"
+>;
 
 /** The earlier return of this payment, if there is one. Call with the date locked. */
 export async function findBookingReturn(
@@ -44,14 +52,14 @@ export async function findBookingReturn(
   const returns = await tx.retreatRefund.findMany({
     where: { bookingId, cancellationRequestId: null },
   });
-  for (const { id, stripeRefundIdsJson: details } of returns)
+  for (const { id, status, stripeRefundIdsJson: details } of returns)
     if (
       details &&
       typeof details === "object" &&
       "paymentIntentId" in details &&
       details.paymentIntentId === paymentIntentId
     )
-      return { id, reason: details.reason as PaymentReturnedReason };
+      return { id, status, reason: details.reason as PaymentReturnedReason };
   return null;
 }
 
@@ -74,6 +82,18 @@ export async function recordBookingReturn(
     },
   });
   return id;
+}
+
+/** How far the return of a gift's payment has got. Only for a gift that was never bought. */
+export function giftReturnStatus(gift: {
+  status: GiftPurchaseStatus;
+  stripeRefundId: string | null;
+  refundedAmountPence: number;
+}): RetreatRefundStatus | null {
+  if (gift.status === GiftPurchaseStatus.refunded) return "succeeded";
+  if (gift.status !== GiftPurchaseStatus.cancelled) return null;
+  if (!gift.stripeRefundId) return "pending";
+  return gift.refundedAmountPence > 0 ? "processing" : "failed";
 }
 
 async function loadReturn(tx: Prisma.TransactionClient, reference: ReturnReference) {
@@ -99,16 +119,7 @@ async function loadReturn(tx: Prisma.TransactionClient, reference: ReturnReferen
     include: { retreatDate: true },
   });
   if (!gift?.retreatDate || gift.purchasedAt) return null;
-  const status: RetreatRefundStatus | null =
-    gift.status === GiftPurchaseStatus.refunded
-      ? "succeeded"
-      : gift.status !== GiftPurchaseStatus.cancelled
-        ? null
-        : !gift.stripeRefundId
-          ? "pending"
-          : gift.refundedAmountPence > 0
-            ? "processing"
-            : "failed";
+  const status = giftReturnStatus(gift);
   if (!status) return null;
   return {
     row: null,
@@ -155,14 +166,69 @@ export async function returnUnappliedPayment(input: {
 /** Records Stripe's later news about a returned payment. */
 export async function processUnappliedRefundUpdated(refund: Stripe.Refund) {
   const { kind, reason, retreatRefundId, giftPurchaseId } = refund.metadata ?? {};
-  if (kind !== KIND) return false;
-  await applyRefundResult(
-    retreatRefundId ? { retreatRefundId } : { giftPurchaseId },
-    reason as PaymentReturnedReason,
-    refund
-  );
+  const match =
+    kind === KIND
+      ? {
+          reference: retreatRefundId ? { retreatRefundId } : { giftPurchaseId },
+          reason: reason as PaymentReturnedReason,
+        }
+      : await findSavedRefund(refund);
+  if (!match) return false;
+  await applyRefundResult(match.reference, match.reason, refund);
   return true;
 }
+
+/** A refund started by hand in Stripe has none of our metadata, only the ID we saved for it. */
+async function findSavedRefund(refund: Stripe.Refund) {
+  const paymentIntentId =
+    typeof refund.payment_intent === "string" ? refund.payment_intent : refund.payment_intent?.id;
+  const row = await db.retreatRefund.findFirst({
+    where: {
+      cancellationRequestId: null,
+      stripeRefundIdsJson: { path: ["refundId"], equals: refund.id },
+    },
+  });
+  const gift = row
+    ? null
+    : await db.giftPurchase.findFirst({
+        where: { stripeRefundId: refund.id, purchasedAt: null },
+        include: { retreatDate: true },
+      });
+  const saved = row
+    ? {
+        ...(row.stripeRefundIdsJson as { paymentIntentId: string; reason: PaymentReturnedReason }),
+        reference: { retreatRefundId: row.id },
+        amountPence: row.amountPence,
+        currency: row.currency,
+      }
+    : gift?.retreatDate
+      ? {
+          paymentIntentId: gift.stripePaymentIntentId,
+          reason: giftReturnReason(gift.retreatDate),
+          reference: { giftPurchaseId: gift.id },
+          // A failed refund has no amount left to compare, and nothing further to record.
+          amountPence: gift.refundedAmountPence || refund.amount,
+          currency: gift.currency,
+        }
+      : null;
+  if (!saved) return null;
+  if (
+    saved.paymentIntentId !== paymentIntentId ||
+    saved.amountPence !== refund.amount ||
+    saved.currency.toLowerCase() !== refund.currency.toLowerCase()
+  ) {
+    console.error("A refund update does not match the payment it was saved for", {
+      refundId: refund.id,
+      ...saved.reference,
+    });
+    return null;
+  }
+  return { reference: saved.reference as ReturnReference, reason: saved.reason };
+}
+
+/** A gift does not store why it was returned, but the date still shows it. */
+export const giftReturnReason = (date: { status: string }): PaymentReturnedReason =>
+  date.status === "cancelled" ? "cancelled" : "unavailable";
 
 // Notices can repeat or arrive out of order, and a refund can still fail after it succeeded.
 const EARLIER: Record<"processing" | "succeeded" | "failed", RetreatRefundStatus[]> = {
@@ -227,32 +293,70 @@ async function applyRefundResult(
     }
     return { ...current, amountPence };
   });
-  if (!before) return;
-
-  if (status !== "failed") {
-    await sendReturnEmails(before, reason, status === "succeeded" ? "refunded" : "processing");
+  const isCard = refund.destination_details?.type === "card";
+  if (refund.status === "requires_action") {
+    await sendRefundActionEmails(reference, reason, refund, Boolean(before));
     return;
   }
-  // The customer still needs to know their booking isn't confirmed, but not that it is refunded.
-  if (before.status === "pending") await sendReturnEmails(before, reason, "processing");
+  if (!before) return;
+  if (status !== "failed") {
+    await sendReturnEmails(before, reason, status === "succeeded" ? "refunded" : "processing", {
+      isCard,
+      refundId: refund.id,
+    });
+    return;
+  }
+
   const event = before.retreatDate.retreatTitleSnapshot;
-  const amount = formatAmount(before);
-  const body = `Stripe could not refund ${amount} to ${before.to} for ${event}. The customer has not had this money back.`;
-  const next = `Find payment refund ${refund.id} in Stripe, then refund the customer another way and let them know.`;
+  const amount = formatPayment(before.amountPence, before.currency);
   await settle([
-    sendRetreatOperationalEmail({
-      subject: `Action needed: a refund failed for ${event}`,
-      react: RetreatPaymentReturnedEmail({
-        firstName: "Shruti",
-        heading: "A refund didn’t go through.",
-        body,
-        next,
-      }),
-      textBody: `${body}\n${next}`,
-      tag: "retreat-refund-failed-admin",
-      templateKey: "retreat-refund-failed-admin",
-      metadata: { ...before.about, retreatDateId: before.retreatDate.id },
-      dispatchMode: "immediate_best_effort",
+    sendReturnedCustomerEmail(before, reason, "failed"),
+    sendRefundAlert(before, refund, {
+      template: "retreat-refund-failed-admin",
+      subject: `Action needed — ${amount} refund failed for ${event}`,
+      heading: "A refund didn’t go through.",
+      paragraphs: [
+        `Stripe couldn’t complete the ${amount} refund for ${before.to}. Check refund ${refund.id} in Stripe and confirm whether the money has been returned before arranging another refund. Contact the customer with an update.`,
+      ],
+    }),
+  ]);
+}
+
+const ACTION_ALERT = "retreat-refund-action-admin";
+
+/** Some payment methods need the customer's bank details. Stripe can repeat this, so ask once. */
+async function sendRefundActionEmails(
+  reference: ReturnReference,
+  reason: PaymentReturnedReason,
+  refund: RefundResult,
+  isFirstNews: boolean
+) {
+  const current = await loadReturn(db, reference);
+  if (current?.status !== "processing") return;
+  const asked = await db.emailDelivery.findFirst({
+    where: { templateKey: ACTION_ALERT, metadataJson: { path: ["refundId"], equals: refund.id } },
+    select: { id: true },
+  });
+  if (asked) return;
+  // Only send the customer to Stripe's email if Stripe says it sent one.
+  const emailed = Boolean(refund.next_action?.display_details?.email_sent);
+  const event = current.retreatDate.retreatTitleSnapshot;
+  const amount = formatPayment(current.amountPence, current.currency);
+  await settle([
+    ...(emailed || isFirstNews
+      ? [sendReturnedCustomerEmail(current, reason, emailed ? "action" : "processing")]
+      : []),
+    sendRefundAlert(current, refund, {
+      template: ACTION_ALERT,
+      subject: `Action needed — ${amount} refund for ${event} is waiting for information`,
+      heading: "A refund is waiting for information.",
+      paragraphs: [
+        `Stripe needs more information before it can refund ${amount} to ${current.to}. Check refund ${refund.id} in Stripe. ${
+          emailed
+            ? "Stripe has emailed the customer about it, and we’ve asked them to follow that email."
+            : "Stripe hasn’t told us it contacted the customer, so please get in touch with them about what’s needed."
+        }`,
+      ],
     }),
   ]);
 }
@@ -260,62 +364,131 @@ async function applyRefundResult(
 type Customer = Pick<LoadedReturn, "to" | "firstName" | "about"> & {
   retreatDate: Pick<LoadedReturn["retreatDate"], "id" | "retreatTitleSnapshot">;
 };
-const formatAmount = ({ amountPence, currency }: { amountPence: number; currency: string }) =>
-  new Intl.NumberFormat("en-GB", { style: "currency", currency }).format(amountPence / 100);
+type Payment = Customer & { amountPence: number; currency: string };
+
+const isGift = (input: Customer) => "giftPurchaseId" in input.about;
+const referenceDetail = (input: Customer): [string, string] => [
+  isGift(input) ? "Gift reference" : "Booking reference",
+  Object.values(input.about)[0],
+];
 
 export async function sendReturnEmails(
-  input: Customer & { amountPence: number; currency: string },
+  input: Payment,
   reason: PaymentReturnedReason,
-  state: PaymentReturnedState
+  state: "refunded" | "processing" | "free",
+  refund?: { isCard: boolean; refundId: string }
 ) {
   const event = input.retreatDate.retreatTitleSnapshot;
-  const amount = formatAmount(input);
-  const copy = paymentReturnedCopy(reason, event, amount, state);
-  const [subject, adminSubject] = {
-    refunded: ["your payment has been refunded", "Payment refunded automatically"],
-    processing: ["we’re refunding your payment", "Refund started automatically"],
-    free: ["your booking isn’t confirmed", "Free order not confirmed"],
+  const amount = formatPayment(input.amountPence, input.currency);
+  const heading = {
+    refunded: "Payment refunded automatically",
+    processing: "Refund started automatically",
+    free: "Free order not confirmed",
   }[state];
+  const why = {
+    unavailable: "The place was no longer available.",
+    cancelled: `The ${isGift(input) ? "gift" : "booking"} had already been cancelled.`,
+    duplicate: "This amount had already been paid. The booking is still confirmed.",
+  }[reason];
   await settle([
-    sendCustomerEmail(input, `${event}: ${subject}`, copy, "retreat-payment-returned"),
-    sendRetreatOperationalEmail({
-      subject: `${adminSubject}: ${event}`,
-      react: RetreatPaymentReturnedEmail({ firstName: "Shruti", ...copy }),
-      textBody: `${copy.heading}\nCustomer: ${input.to}\nAmount: ${amount}\nReason: ${reason}\nReference: ${Object.values(input.about)[0]}`,
-      tag: "retreat-payment-returned-admin",
-      templateKey: "retreat-payment-returned-admin",
-      metadata: { ...input.about, retreatDateId: input.retreatDate.id },
-      dispatchMode: "immediate_best_effort",
+    sendReturnedCustomerEmail(input, reason, state, refund?.isCard),
+    sendAdminEmail(input, {
+      template: "retreat-payment-returned-admin",
+      subject: `${heading}: ${event}`,
+      heading: `${heading}.`,
+      paragraphs: [why, "We’ve emailed the customer. There’s nothing you need to do."],
+      details: [
+        ["Customer", input.to],
+        ["Amount", amount],
+        referenceDetail(input),
+        ...(refund ? [["Stripe refund", refund.refundId] as [string, string]] : []),
+      ],
     }),
   ]);
 }
 
-export async function sendPaymentFailedEmail(input: Customer, balance: boolean) {
-  const event = input.retreatDate.retreatTitleSnapshot;
+export async function sendPaymentFailedEmail(input: Customer, isBalance: boolean) {
   await settle([
     sendCustomerEmail(
       input,
-      `${event}: your payment didn’t go through`,
-      paymentFailedCopy(event, balance),
+      paymentFailedCopy(
+        input.retreatDate.retreatTitleSnapshot,
+        isBalance ? "balance" : isGift(input) ? "gift" : "booking"
+      ),
       "retreat-payment-failed"
     ),
   ]);
 }
 
+function sendReturnedCustomerEmail(
+  input: Payment,
+  reason: PaymentReturnedReason,
+  state: PaymentReturnedState,
+  isCard = false
+) {
+  const copy = paymentReturnedCopy({
+    reason,
+    state,
+    isCard,
+    event: input.retreatDate.retreatTitleSnapshot,
+    amount: formatPayment(input.amountPence, input.currency),
+    isGift: isGift(input),
+  });
+  return sendCustomerEmail(input, copy, "retreat-payment-returned");
+}
+
 function sendCustomerEmail(
   input: Customer,
-  subject: string,
-  copy: ReturnType<typeof paymentFailedCopy>,
+  { subject, ...copy }: ReturnType<typeof paymentFailedCopy>,
   template: string
 ) {
+  const content = { firstName: input.firstName, ...copy };
   return sendPostmarkReactEmail({
     to: input.to,
-    subject,
-    react: RetreatPaymentReturnedEmail({ firstName: input.firstName, ...copy }),
-    textBody: `Hi ${input.firstName},\n\n${copy.heading}\n\n${copy.body}\n\n${copy.next}`,
+    subject: `${input.retreatDate.retreatTitleSnapshot}: ${subject[0].toLowerCase()}${subject.slice(1)}`,
+    react: RetreatPaymentReturnedEmail(content),
+    textBody: paymentReturnedText(content),
     tag: template,
     templateKey: template,
     metadata: { ...input.about, retreatDateId: input.retreatDate.id },
+    dispatchMode: "immediate_best_effort",
+  });
+}
+
+type AdminEmail = Omit<RetreatPaymentReturnedEmailProps, "firstName"> & {
+  template: string;
+  subject: string;
+};
+
+function sendRefundAlert(input: Payment, refund: RefundResult, email: AdminEmail) {
+  return sendAdminEmail(
+    input,
+    {
+      ...email,
+      details: [
+        referenceDetail(input),
+        ["Stripe refund", refund.id],
+        ["Amount", formatPayment(input.amountPence, input.currency)],
+        ["Stripe’s reason", refund.failure_reason || refund.status || "Not given"],
+      ],
+    },
+    { refundId: refund.id }
+  );
+}
+
+function sendAdminEmail(
+  input: Customer,
+  { template, subject, ...copy }: AdminEmail,
+  metadata: Record<string, string> = {}
+) {
+  const content = { firstName: "Shruti", ...copy };
+  return sendRetreatOperationalEmail({
+    subject,
+    react: RetreatPaymentReturnedEmail(content),
+    textBody: paymentReturnedText(content),
+    tag: template,
+    templateKey: template,
+    metadata: { ...input.about, retreatDateId: input.retreatDate.id, ...metadata },
     dispatchMode: "immediate_best_effort",
   });
 }

@@ -10,8 +10,10 @@ const deadline = new Date("2027-03-08T23:59:59.999Z");
 const ukDay = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/London" });
 const ukLabel = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: "Europe/London" });
 const reviewNotice = "Shruti reviews other payments and later cancellations individually.";
-export const stirlingFullPaymentNote =
-  "You can start a deposit payment before 11.29 pm UK time on 8 March. After that, you’ll need to pay in full when you book. The deadline for paying your balance or requesting a deposit refund is still 11.59 pm that evening.";
+const ukTime = (date: Date) =>
+  new Intl.DateTimeFormat("en-GB", { timeStyle: "short", hour12: true, timeZone: "Europe/London" })
+    .format(date)
+    .replace(/\s/g, "");
 
 export function stirlingTerms(
   date: { externalDateId: string },
@@ -72,6 +74,14 @@ export const publishedStirlingTerms = stirlingTerms(
   publishedBasisPoints,
   new Date(0)
 )!;
+
+const depositsClose = ukTime(new Date(lastDepositCheckout(deadline).getTime() + 1));
+/** The refund policy's own section for this retreat. */
+export const stirlingPolicy = `To book with a ${publishedStirlingTerms.percentage} accommodation deposit, start your payment before ${depositsClose} UK time on ${publishedStirlingTerms.refundDeadline}. From ${depositsClose}, new bookings must be paid in full.
+
+If you’ve paid a deposit, your remaining balance is due by ${ukTime(deadline)} UK time that evening. You can request a refund of the deposit up to the same time. If you’ve paid in full or bought a gift, this applies to the ${publishedStirlingTerms.percentage} deposit included in your payment.
+
+Shruti reviews other payments and later cancellations individually. The standard charges below don’t apply automatically to this retreat. Earlier bookings and gifts keep the dates and terms in their original confirmation.`;
 
 export function stirlingPaymentCopy(terms: ReturnType<typeof stirlingTerms>) {
   if (!terms) return;

@@ -120,7 +120,7 @@ import {
   sendPaymentFailedEmail,
   sendReturnEmails,
 } from "@/lib/retreats/unapplied-payment";
-import type { PaymentReturnedReason } from "@/emails/retreat-payment-returned";
+import type { PaymentReturnedReason } from "@/lib/retreats/payment-copy";
 
 const ACTIVE_RETREAT_BOOKING_STATUSES: RetreatBookingStatus[] = [
   RetreatBookingStatus.deposit_paid,
