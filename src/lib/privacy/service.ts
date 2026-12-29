@@ -48,6 +48,8 @@ export async function buildUserExportData(userId: string) {
     coachingApplications,
     contactSubmissions,
     giftPurchases,
+    appSessions,
+    appPreference,
   ] = await Promise.all([
     db.user.findUnique({
       where: { id: userId },
@@ -147,6 +149,12 @@ export async function buildUserExportData(userId: string) {
       },
       orderBy: { createdAt: "desc" },
     }),
+    db.appSession.findMany({
+      where: { userId },
+      omit: { tokenHash: true },
+      orderBy: { createdAt: "desc" },
+    }),
+    db.appPreference.findUnique({ where: { userId } }),
   ]);
 
   return {
@@ -168,6 +176,8 @@ export async function buildUserExportData(userId: string) {
     coachingApplications,
     contactSubmissions,
     giftPurchases,
+    appSessions,
+    appPreference,
   };
 }
 
@@ -226,6 +236,13 @@ function getPrivacyExportSections(exportData: PrivacyExportData) {
       data: exportData.contactSubmissions,
     },
     { key: "gift-purchases", fileName: "gift-purchases.json", data: exportData.giftPurchases },
+    // Exports saved before the mobile app existed do not have these two.
+    { key: "app-logins", fileName: "app-logins.json", data: exportData.appSessions ?? [] },
+    {
+      key: "app-preferences",
+      fileName: "app-preferences.json",
+      data: exportData.appPreference ?? null,
+    },
   ] as const;
 }
 
@@ -401,30 +418,38 @@ export async function downloadPrivacyExportRequest(requestId: string) {
 }
 
 export async function previewPrivacyDeletion(userId: string) {
-  const [openDisputes, sessions, healthProfile, retreatBookings, programmeEnrollments, user] =
-    await Promise.all([
-      db.billingDisputeCase.count({
-        where: {
-          userId,
-          status: "open",
-        },
-      }),
-      db.session.count({ where: { userId } }),
-      db.healthProfile.findUnique({
-        where: { userId },
-        select: { id: true },
-      }),
-      db.retreatBooking.count({
-        where: {
-          OR: [{ purchaserUserId: userId }, { attendeeUserId: userId }],
-        },
-      }),
-      db.smallGroupProgrammeEnrollment.count({ where: { userId } }),
-      db.user.findUnique({
-        where: { id: userId },
-        select: { legalHoldUntil: true },
-      }),
-    ]);
+  const [
+    openDisputes,
+    sessions,
+    appSessions,
+    healthProfile,
+    retreatBookings,
+    programmeEnrollments,
+    user,
+  ] = await Promise.all([
+    db.billingDisputeCase.count({
+      where: {
+        userId,
+        status: "open",
+      },
+    }),
+    db.session.count({ where: { userId } }),
+    db.appSession.count({ where: { userId } }),
+    db.healthProfile.findUnique({
+      where: { userId },
+      select: { id: true },
+    }),
+    db.retreatBooking.count({
+      where: {
+        OR: [{ purchaserUserId: userId }, { attendeeUserId: userId }],
+      },
+    }),
+    db.smallGroupProgrammeEnrollment.count({ where: { userId } }),
+    db.user.findUnique({
+      where: { id: userId },
+      select: { legalHoldUntil: true },
+    }),
+  ]);
 
   const activeLegalHold =
     user?.legalHoldUntil && user.legalHoldUntil.getTime() > Date.now() ? "Active legal hold" : null;
@@ -435,11 +460,17 @@ export async function previewPrivacyDeletion(userId: string) {
     blockReason: activeLegalHold || (openDisputes > 0 ? "Active dispute hold" : null),
     summary: {
       authSessions: sessions,
+      appSessions,
       hasHealthProfile: Boolean(healthProfile),
       retreatBookings,
       programmeEnrollments,
     },
-    deletes: ["Active Auth.js sessions", "Immediate account access and live sessions"],
+    deletes: [
+      "Active Auth.js sessions",
+      "Immediate account access and live sessions",
+      "Mobile app logins and appearance settings",
+      "Login codes",
+    ],
     anonymises: [
       "Core account profile fields",
       "Retreat booking personal and health fields",
@@ -496,6 +527,16 @@ export async function executePrivacyDeletion(actorUserId: string, userId: string
   await db.$transaction(async (tx) => {
     await tx.session.deleteMany({
       where: { userId },
+    });
+    await tx.appSession.deleteMany({ where: { userId } });
+    await tx.appPreference.deleteMany({ where: { userId } });
+
+    const { email } = await tx.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { email: true },
+    });
+    await tx.authChallenge.deleteMany({
+      where: { OR: [{ userId }, { email: email.toLowerCase() }] },
     });
 
     await tx.coachingApplication.updateMany({
@@ -591,6 +632,7 @@ export async function executePrivacyDeletion(actorUserId: string, userId: string
         lastName: null,
         name: "Deleted User",
         email: replacementEmail,
+        pendingEmail: null,
         deletedAt: executedAt,
         image: null,
         dob: null,

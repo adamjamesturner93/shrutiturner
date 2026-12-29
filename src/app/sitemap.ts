@@ -6,6 +6,7 @@ import { HOLDING_SITEMAP_PATHS, isHoldingStage } from "@/lib/site-stage";
 const STATIC_ROUTES = [
   "",
   "/about",
+  "/account-deletion",
   "/blog",
   "/coaching",
   "/contact",

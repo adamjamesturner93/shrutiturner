@@ -639,6 +639,8 @@ model User {
   privacyRequestsActed                  PrivacyRequest[]                          @relation("PrivacyRequestActor")
   adminActionLogs                       AdminActionLog[]                          @relation("AdminActionActor")
   authChallenges                        AuthChallenge[]
+  appSessions                           AppSession[]
+  appPreference                         AppPreference?
   lifecycleEvents                       UserLifecycleEvent[]                      @relation("UserLifecycleSubject")
   lifecycleActions                      UserLifecycleEvent[]                      @relation("UserLifecycleActor")
   platformSettingsUpdates               PlatformSetting[]                         @relation("PlatformSettingUpdatedBy")
@@ -863,6 +865,34 @@ model AuthChallenge {
   @@index([email, purpose, expiresAt])
   @@index([userId, purpose, expiresAt])
   @@index([consumedAt, expiresAt])
+}
+
+/// A login from the mobile app. Only a hash of the token is stored.
+model AppSession {
+  id         String    @id @default(cuid())
+  userId     String
+  tokenHash  String    @unique
+  platform   String
+  deviceName String?
+  appVersion String
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime  @default(now())
+  expiresAt  DateTime
+  revokedAt  DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+/// How the mobile app looks for this person. The website does not use it.
+model AppPreference {
+  userId    String   @id
+  theme     String   @default("system")
+  accent    String   @default("green")
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model UserLifecycleEvent {

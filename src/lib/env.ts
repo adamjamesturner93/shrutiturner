@@ -33,6 +33,9 @@ const schema = z.object({
   NEXT_PUBLIC_APP_URL: optionalUrl,
   NEXT_PUBLIC_SITE_URL: optionalUrl,
   NEXT_PUBLIC_TURNSTILE_SITE_KEY: optionalString,
+  // One demo account for app store reviewers. Off unless both are set.
+  APP_REVIEW_EMAIL: optionalString,
+  APP_REVIEW_CODE: optionalString,
   NEXT_PUBLIC_E2E_TEST_MODE: z.enum(["0", "1"]).optional(),
   POSTMARK_API_TOKEN: optionalString,
   POSTMARK_SERVER_TOKEN: optionalString,

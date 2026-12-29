@@ -1,6 +1,13 @@
 export type SiteStage = "full" | "holding";
 
-export const HOLDING_PUBLIC_ALLOWLIST = ["/", "/privacy", "/terms", "/cookies", "/unsubscribe"];
+export const HOLDING_PUBLIC_ALLOWLIST = [
+  "/",
+  "/privacy",
+  "/terms",
+  "/cookies",
+  "/unsubscribe",
+  "/account-deletion",
+];
 export const HOLDING_SITEMAP_PATHS = ["/"];
 
 const HOLDING_BYPASS_PREFIXES = ["/dashboard", "/account", "/admin", "/login", "/signup", "/auth"];
