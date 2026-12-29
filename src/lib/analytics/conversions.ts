@@ -38,3 +38,12 @@ export function trackStartedCheckout(input: {
     input.checkoutKey
   );
 }
+
+export function trackSelectedTicket(slug: string, kind: string | undefined, guestCount: number) {
+  if (eventType(kind) !== "workshop") return;
+  track("workshop_ticket_selected", {
+    event_id: slug,
+    event_type: "workshop",
+    ticket_type: guestCount === 2 ? "pair" : "single",
+  });
+}

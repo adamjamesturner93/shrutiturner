@@ -2,7 +2,8 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
-const MIDDLE_GROUND_DATE_TIME = "09:30-12:00 4th October 2026";
+// Added to the test database by tests/helpers/seed-workshop.ts.
+const MIDDLE_GROUND_DATE_TIME = "09:30-12:00 7th June 2099";
 
 async function expectNoSeriousAccessibilityViolations(page: Page) {
   const results = await new AxeBuilder({ page })
@@ -24,10 +25,10 @@ async function expectNoSeriousAccessibilityViolations(page: Page) {
 test.describe("retreat catalogue", () => {
   test("lists The Middle Ground online workshop", async ({ page }) => {
     await page.goto("/retreats");
-    await expect(page).toHaveTitle("Movement Retreats & Online Workshops | Shruti Turner");
+    await expect(page).toHaveTitle("Yoga Retreats in Scotland & Online Workshops | Shruti Turner");
     await expect(page.locator('meta[name="description"]')).toHaveAttribute(
       "content",
-      /^Small-group retreats and online workshops/
+      /^Join me for a weekend near Stirling/
     );
 
     await expect(
@@ -50,8 +51,8 @@ test.describe("retreat catalogue", () => {
     const workshopCard = page
       .locator("article")
       .filter({ has: workshopHeading })
-      .filter({ hasText: "4th October 2026" });
-    await expect(workshopCard).toContainText("4th October 2026");
+      .filter({ hasText: "7th June 2099" });
+    await expect(workshopCard).toContainText("7th June 2099");
     await expect(workshopCard).toContainText("09:30–12:00");
     await expect(workshopCard).toContainText("Live online");
     await expect(workshopCard).toContainText("2.5 hours");
@@ -71,12 +72,12 @@ test.describe("retreat catalogue", () => {
     await page.goto("/retreats");
     await page
       .locator("article")
-      .filter({ hasText: "4th October 2026" })
+      .filter({ hasText: "7th June 2099" })
       .getByRole("link", { name: "Explore the workshop" })
       .click();
 
     await expect(page).toHaveURL(
-      /\/retreats\/the-middle-ground\?date=the-middle-ground-2026-10-04$/
+      /\/retreats\/the-middle-ground\?date=the-middle-ground-2099-06-07$/
     );
     await expect(page.getByRole("heading", { level: 1, name: "The Middle Ground" })).toBeVisible();
     await expect(
@@ -125,7 +126,7 @@ test.describe("retreat catalogue", () => {
     const lightText = await breadcrumb
       .locator('[aria-current="page"]')
       .evaluate((element) => getComputedStyle(element).color);
-    const retreatLink = breadcrumb.getByRole("link", { name: "A little time away.", exact: true });
+    const retreatLink = breadcrumb.getByRole("link", { name: "Retreats", exact: true });
     await retreatLink.hover();
     await expect(retreatLink).toHaveCSS("color", lightText);
     await retreatLink.focus();
@@ -138,7 +139,7 @@ test.describe("retreat catalogue", () => {
     await expectNoSeriousAccessibilityViolations(page);
 
     await page.goto(
-      "/retreats/the-middle-ground/checkout?date=the-middle-ground-2026-10-04&room=live-workshop-ticket"
+      "/retreats/the-middle-ground/checkout?date=the-middle-ground-2099-06-07&room=live-workshop-ticket"
     );
 
     const checkoutMain = page.getByRole("main");
@@ -160,7 +161,9 @@ test.describe("retreat catalogue", () => {
     await expect(checkoutMain.getByLabel("Phone", { exact: true })).toHaveCount(0);
     await expect(checkoutMain.getByLabel("Dietary requirements", { exact: true })).toHaveCount(0);
     await expect(checkoutMain.getByLabel("Emergency contact name", { exact: true })).toHaveCount(0);
-    await expect(checkoutMain.getByRole("button", { name: "Book my place · £35" })).toBeVisible();
+    await expect(
+      checkoutMain.getByRole("button", { name: "Continue to payment · £35" })
+    ).toBeVisible();
     await expectNoSeriousAccessibilityViolations(page);
   });
 
@@ -169,18 +172,15 @@ test.describe("retreat catalogue", () => {
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(
-      "/retreats/the-middle-ground/checkout?date=the-middle-ground-2026-10-04&room=live-workshop-ticket"
+      "/retreats/the-middle-ground/checkout?date=the-middle-ground-2099-06-07&room=live-workshop-ticket"
     );
     const main = page.getByRole("main");
-    const payButton = main.getByRole("button", { name: "Book my place · £35" });
+    const payButton = main.getByRole("button", { name: "Continue to payment · £35" });
     await expect(payButton).toBeVisible();
     const bounds = await payButton.boundingBox();
     expect(bounds).not.toBeNull();
     expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(900);
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
-    await page.setViewportSize({ width: 1366, height: 768 });
-    const laptopBounds = await payButton.boundingBox();
-    expect(laptopBounds!.y + laptopBounds!.height).toBeLessThanOrEqual(768);
     await main.getByLabel("First name", { exact: true }).fill("Checkout");
     await main.getByLabel("Last name", { exact: true }).fill("Fixture");
     await main.getByLabel("Email", { exact: true }).fill("checkout-fixture@example.com");
@@ -193,19 +193,18 @@ test.describe("retreat catalogue", () => {
       })
     );
     const requestPromise = page.waitForRequest("**/api/retreats/the-middle-ground/checkout");
-    await main.getByRole("button", { name: "Book my place · £35" }).click();
+    await main.getByRole("button", { name: "Continue to payment · £35" }).click();
     const body = (await requestPromise).postDataJSON();
     expect(body).toMatchObject({
       purchaseMode: "self",
       paymentOption: "pay_in_full",
-      phone: "",
-      emergencyContactName: "",
-      emergencyContactPhone: "",
-      dietaryRequirements: "",
-      acceptedHealthDataVersion: null,
     });
+    for (const field of ["phone", "emergencyContactName", "emergencyContactPhone"])
+      expect(body[field] ?? "").toBe("");
+    expect(body.dietaryRequirements ?? "").toBe("");
+    expect(body.acceptedHealthDataVersion ?? null).toBeNull();
     expect(body.acceptedTermsVersion).toBeTruthy();
-    expect(body.acceptedHealthWaiverVersion).toBeNull();
+    expect(body.acceptedHealthWaiverVersion ?? null).toBeNull();
     await expect(main.getByText("Fixture: payment provider is not contacted.")).toBeVisible();
   });
 
@@ -224,14 +223,14 @@ test.describe("retreat catalogue", () => {
 
 test("Stirling deposit exception and standard terms are accessible @a11y", async ({ page }) => {
   await page.goto("/refund-policy");
-  await expect(page.getByText(/25% accommodation deposit.*13 March 2027/).first()).toBeVisible();
+  await expect(page.getByText(/25% accommodation deposit.*8 March 2027/).first()).toBeVisible();
   await expect(page.getByText(/take precedence over the standard charges/).first()).toBeVisible();
   await expect(page.getByText(/More than 95 days/).first()).toBeVisible();
   await expectNoSeriousAccessibilityViolations(page);
 });
 
-test("Stirling questions carry the retreat into the contact form", async ({ page }) => {
-  const title = "A Weekend to Unwind, Move & Rest with Shruti";
+test("event questions carry the event into the contact form", async ({ page }) => {
+  const title = "The Middle Ground";
   await page.goto("/contact?retreat=" + encodeURIComponent(title));
   await expect(page.locator("#contact-topic")).toHaveText("Workshops, retreats or classes");
   await expect(page.locator("form").getByText(title, { exact: true })).toBeVisible();

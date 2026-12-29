@@ -86,6 +86,7 @@ for (const route of ["/", "/about", "/coaching", "/retreats", "/subscribe"]) {
 test("accommodation follows daily rhythm and room selection remains available", async ({
   page,
 }) => {
+  test.skip(!process.env.CONTENTFUL_DELIVERY_TOKEN, "Its venue comes from Contentful");
   await page.goto("/retreats/local-powis-room-review");
   await expect(page.locator("#rhythm")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Unwind", exact: true })).toBeVisible();
@@ -258,7 +259,7 @@ test("public metadata, sitemap and preview indexing protection", async ({
     );
     if (route === "/coaching")
       await expect(page).toHaveTitle(
-        "Online Personal Training & Movement Coaching | Shruti Turner"
+        "Online Personal Training & Strength Coaching | Shruti Turner"
       );
     if (route === "/retreats") {
       await expect(page.getByRole("link", { name: "View Event", exact: true })).toHaveAttribute(

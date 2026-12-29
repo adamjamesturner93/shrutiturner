@@ -8,11 +8,19 @@ import { sendPostmarkReactEmail } from "@/lib/postmark/client";
 import RetreatRegistrationEmail from "@/emails/retreat-registration";
 
 export async function getAttendeeReadiness(
-  attendee: { userId: string | null; email: string; practicalConfirmedAt: Date | null },
+  attendee: {
+    userId: string | null;
+    email: string;
+    claimToken?: string | null;
+    practicalConfirmedAt: Date | null;
+  },
   residential: boolean
 ) {
   if (!attendee.userId)
-    return { complete: false, missing: [attendee.email ? "account" : "guest_details"] };
+    return {
+      complete: false,
+      missing: [attendee.email || attendee.claimToken ? "account" : "guest_details"],
+    };
   const setup = await getWorkshopSetupState(attendee.userId, {
     requireHealthConfirmation: residential,
   });
@@ -21,7 +29,22 @@ export async function getAttendeeReadiness(
   return { complete: missing.length === 0, missing };
 }
 
-async function findOwnAttendee(userId: string, attendeeId: string) {
+// Only a pair whose buyer chose to share the link themselves can be claimed with its token.
+function sharesInvitationLink(attendee: {
+  isPrimary: boolean;
+  claimedAt: Date | null;
+  booking: { paymentPlanSnapshotJson?: Prisma.JsonValue; retreatDate: { eventKind: string } };
+}) {
+  return (
+    !attendee.isPrimary &&
+    !attendee.claimedAt &&
+    attendee.booking.retreatDate.eventKind === "online_workshop" &&
+    (attendee.booking.paymentPlanSnapshotJson as { invitationDelivery?: string } | null)
+      ?.invitationDelivery === "buyer"
+  );
+}
+
+async function findOwnAttendee(userId: string, attendeeId: string, claim?: string) {
   const user = await db.user.findUnique({
     where: { id: userId },
     select: { email: true, emailVerified: true, deletedAt: true },
@@ -31,21 +54,42 @@ async function findOwnAttendee(userId: string, attendeeId: string) {
     where: {
       id: attendeeId,
       status: { not: "cancelled" },
-      OR: [{ userId }, { userId: null, email: { equals: user.email, mode: "insensitive" } }],
+      OR: [
+        { userId },
+        { userId: null, email: { equals: user.email, mode: "insensitive" } },
+        ...(claim ? [{ userId: null, claimToken: claim }] : []),
+      ],
     },
     include: { booking: { include: { retreatDate: true } } },
   });
+  const claimsSharedLink =
+    attendee &&
+    attendee.userId !== userId &&
+    attendee.email.toLowerCase() !== user.email.toLowerCase();
   if (
     !attendee ||
+    // The buyer already has their own place, so the shared link is only for their guest.
+    (claimsSharedLink &&
+      (!claim ||
+        attendee.claimToken !== claim ||
+        !sharesInvitationLink(attendee) ||
+        [attendee.booking.purchaserUserId, attendee.booking.attendeeUserId].includes(userId) ||
+        [attendee.booking.purchaserEmail, attendee.booking.attendeeEmail].some(
+          (email) => email.toLowerCase() === user.email.toLowerCase()
+        ))) ||
     !isConfirmedRetreatBooking(attendee.booking.bookingStatus) ||
     attendee.booking.retreatDate.status === "cancelled"
   )
     throw new Error("NOT_FOUND");
-  return attendee;
+  return { ...attendee, claimEmail: claimsSharedLink ? user.email.toLowerCase() : null };
 }
 
-export async function getOwnRetreatRegistration(userId: string, attendeeId: string) {
-  const attendee = await findOwnAttendee(userId, attendeeId);
+export async function getOwnRetreatRegistration(
+  userId: string,
+  attendeeId: string,
+  claim?: string
+) {
+  const attendee = await findOwnAttendee(userId, attendeeId, claim);
   const setup = await getWorkshopSetupState(userId, {
     requireHealthConfirmation: attendee.booking.retreatDate.retreatType === "in_person",
   });
@@ -72,9 +116,10 @@ export async function getOwnRetreatRegistration(userId: string, attendeeId: stri
 export async function saveOwnRetreatRegistration(
   userId: string,
   attendeeId: string,
-  input: Record<string, unknown>
+  input: Record<string, unknown>,
+  claim?: string
 ) {
-  const attendee = await findOwnAttendee(userId, attendeeId);
+  const attendee = await findOwnAttendee(userId, attendeeId, claim);
   const residential = attendee.booking.retreatDate.retreatType === "in_person";
   const practical = Object.fromEntries(
     [
@@ -105,7 +150,12 @@ export async function saveOwnRetreatRegistration(
       where: {
         id: attendee.id,
         status: { not: "cancelled" },
-        OR: [{ userId }, { userId: null, email: { equals: attendee.email, mode: "insensitive" } }],
+        OR: [
+          { userId },
+          attendee.claimEmail
+            ? { userId: null, claimToken: attendee.claimToken }
+            : { userId: null, email: { equals: attendee.email, mode: "insensitive" } },
+        ],
         booking: {
           bookingStatus: { in: ["deposit_paid", "balance_due", "paid_in_full"] },
           retreatDate: { status: { not: "cancelled" } },
@@ -116,6 +166,7 @@ export async function saveOwnRetreatRegistration(
         status: "claimed",
         claimedAt: attendee.claimedAt || new Date(),
         claimToken: null,
+        ...(attendee.claimEmail ? { email: attendee.claimEmail } : {}),
         ...(residential ? { ...practical, practicalConfirmedAt: new Date() } : {}),
       },
     });
@@ -129,7 +180,7 @@ export async function saveOwnRetreatRegistration(
         attendee.bookingId,
         {
           userId,
-          email: attendee.email,
+          email: attendee.claimEmail || attendee.email,
         },
         tx
       );
@@ -149,7 +200,7 @@ export async function sendRetreatRegistrationInvitation(
   if (
     !attendee ||
     (options.retreatDateId && attendee.booking.retreatDateId !== options.retreatDateId) ||
-    !attendee.email ||
+    !(attendee.email || (sharesInvitationLink(attendee) && attendee.claimToken)) ||
     attendee.status === "cancelled" ||
     !isConfirmedRetreatBooking(attendee.booking.bookingStatus) ||
     ["cancelled", "completed"].includes(attendee.booking.retreatDate.status) ||
@@ -171,25 +222,24 @@ export async function sendRetreatRegistrationInvitation(
     data: { invitationQueuedAt: new Date() },
   });
   if (!claimed.count) return { skipped: true };
-  const path = `/dashboard/retreats/registration/${attendee.id}`;
+  const shareLink = sharesInvitationLink(attendee) && attendee.claimToken;
+  const path = `/dashboard/retreats/registration/${attendee.id}${shareLink ? `?claim=${attendee.claimToken}` : ""}`;
   const url = buildAbsoluteUrl(`/login?redirect=${encodeURIComponent(path)}`);
-  const forwardToBuyer =
-    !attendee.isPrimary &&
-    !attendee.claimedAt &&
-    attendee.booking.retreatDate.eventKind === "online_workshop" &&
-    (attendee.booking.paymentPlanSnapshotJson as { invitationDelivery?: string } | null)
-      ?.invitationDelivery === "buyer";
+  const title = attendee.booking.retreatDate.retreatTitleSnapshot;
+  const guestName = attendee.firstName || "your guest";
   try {
     await sendPostmarkReactEmail({
-      to: forwardToBuyer ? attendee.booking.purchaserEmail : attendee.email,
-      subject: `${forwardToBuyer ? "Your invitation to forward" : "Complete your registration"}: ${attendee.booking.retreatDate.retreatTitleSnapshot}`,
+      to: shareLink ? attendee.booking.purchaserEmail : attendee.email,
+      subject: `${shareLink ? `A link to share with ${guestName}` : "Complete your registration"}: ${title}`,
       react: RetreatRegistrationEmail({
-        forwardTo: forwardToBuyer ? attendee.email : undefined,
-        name: attendee.firstName || "there",
-        title: attendee.booking.retreatDate.retreatTitleSnapshot,
+        shareWith: shareLink ? guestName : undefined,
+        name: (shareLink ? attendee.booking.purchaserFirstName : attendee.firstName) || "there",
+        title,
         url,
       }),
-      textBody: `${forwardToBuyer ? "Forward this invitation to " + attendee.email + ". " : ""}Complete your own registration for ${attendee.booking.retreatDate.retreatTitleSnapshot}: ${url}`,
+      textBody: shareLink
+        ? `Share this link with ${guestName} so they can complete their own registration for ${title}. It works for one person, so please don't use it yourself: ${url}`
+        : `Complete your own registration for ${title}: ${url}`,
       tag: "retreat-registration",
       templateKey: "retreat-registration",
       metadata: {
@@ -259,7 +309,15 @@ export async function getAdminRegistrationRows(retreatDateId: string) {
     db.retreatAttendee.findMany({
       where: { booking: { retreatDateId } },
       orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }],
-      include: { booking: { select: { retreatDate: { select: { retreatType: true } } } } },
+      include: {
+        booking: {
+          select: {
+            purchaserEmail: true,
+            paymentPlanSnapshotJson: true,
+            retreatDate: { select: { retreatType: true, eventKind: true } },
+          },
+        },
+      },
     }),
     db.emailDelivery.findMany({
       where: {
@@ -291,6 +349,9 @@ export async function getAdminRegistrationRows(retreatDateId: string) {
         bookingId: attendee.bookingId,
         name: `${attendee.firstName} ${attendee.lastName}`.trim(),
         email: attendee.email,
+        invitationEmail: sharesInvitationLink(attendee)
+          ? attendee.booking.purchaserEmail
+          : attendee.email,
         isPrimary: attendee.isPrimary,
         healthProfileHref: attendee.userId ? `/admin/members/${attendee.userId}` : null,
         accountLinked: Boolean(attendee.userId),

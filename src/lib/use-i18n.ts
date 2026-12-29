@@ -57,8 +57,13 @@ export function useI18n() {
     /** "15–20 September 2026" */
     fmtDateRange: (start: Date | string, end: Date | string) => formatDateRange(start, end, prefs),
     /** "GMT" / "EST" etc */
-    tzAbbr: getTimezoneAbbr(prefs),
+    // Read the clock only when asked: doing so on every call stops a page being prerendered.
+    get tzAbbr() {
+      return getTimezoneAbbr(prefs);
+    },
     /** "5 hours ahead of London" or null if same offset */
-    londonOffset: getOffsetFromLondon(prefs),
+    get londonOffset() {
+      return getOffsetFromLondon(prefs);
+    },
   };
 }

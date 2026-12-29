@@ -35,10 +35,11 @@ function readEnvValue(key: "DIRECT_URL" | "DATABASE_URL"): string | undefined {
 }
 
 const connectionString =
-  readEnvValue("DATABASE_URL") ||
-  readEnvValue("DIRECT_URL") ||
+  // An explicit database always wins over .env, so a test seed cannot reach the development database.
   process.env.DATABASE_URL ||
-  process.env.DIRECT_URL;
+  process.env.DIRECT_URL ||
+  readEnvValue("DATABASE_URL") ||
+  readEnvValue("DIRECT_URL");
 if (!connectionString) {
   throw new Error("Missing DATABASE_URL or DIRECT_URL for billing seed script.");
 }

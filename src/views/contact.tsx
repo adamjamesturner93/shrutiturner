@@ -2,7 +2,7 @@
 
 import { EnquiryPhoto } from "@/components/marketing/enquiry-photo";
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ArrowRight, CheckCircle2, Mail } from "lucide-react";
 import { Layout } from "@/components/layout";
 import { TurnstileWidget } from "@/components/turnstile-widget";
@@ -17,6 +17,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { canMeasure, track } from "@/lib/analytics/client";
 import { usePlatformSettings } from "@/context/platform-settings-context";
 
 const TOPIC_OPTIONS = [
@@ -39,16 +40,29 @@ function splitName(name: string) {
   };
 }
 
-export function ContactPage({ retreat }: { retreat?: string }) {
+export function ContactPage({
+  retreat,
+  topic,
+}: {
+  retreat?: string;
+  topic?: (typeof TOPIC_OPTIONS)[number]["value"];
+}) {
   const contactEmail = usePlatformSettings().contactEmail || "shruti@shrutiturner.co.uk";
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [turnstileToken, setTurnstileToken] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const started = useRef(false);
+  const trackStart = () => {
+    if (started.current || !canMeasure()) return;
+    started.current = true;
+    track("contact_start", { form_location: "contact" });
+  };
   const [formData, setFormData] = useState({
     name: "",
     email: "",
-    topic: retreat ? "workshops-retreats-classes" : "",
+    topic: topic ?? (retreat ? "workshops-retreats-classes" : ""),
     message: "",
     contactConsent: false,
   });
@@ -78,15 +92,25 @@ export function ContactPage({ retreat }: { retreat?: string }) {
         }),
       });
 
+      const payload = (await response.json().catch(() => null)) as {
+        ok?: boolean;
+        id?: string;
+        message?: string;
+      } | null;
       if (!response.ok) {
-        const payload = (await response.json().catch(() => null)) as { message?: string } | null;
         throw new Error(payload?.message || "Failed to send your message.");
       }
 
+      // Count it only when the server confirms it saved the message. The ID itself is never sent.
+      if (payload?.ok === true && payload.id)
+        track("contact_submit_success", { form_location: "contact" });
       setSubmitted(true);
       setTurnstileToken("");
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : "Failed to send your message.");
+      // A security check can only be used once, so another try needs a new one.
+      setTurnstileToken("");
+      setAttempt((value) => value + 1);
     } finally {
       setSubmitting(false);
     }
@@ -118,7 +142,7 @@ export function ContactPage({ retreat }: { retreat?: string }) {
 
       <section className="section-wash px-4 py-12 md:py-16">
         <div className="container mx-auto grid max-w-6xl items-start gap-12 lg:grid-cols-[0.8fr_1.2fr]">
-          <EnquiryPhoto />
+          <EnquiryPhoto caption={false} />
           <div className="min-w-0">
             {submitted ? (
               <div
@@ -135,7 +159,7 @@ export function ContactPage({ retreat }: { retreat?: string }) {
               </div>
             ) : (
               <div className="marketing-panel rounded-[2rem] p-6 shadow-[0_24px_60px_rgba(46,31,51,0.08)] md:p-9">
-                <form onSubmit={handleSubmit} className="space-y-6">
+                <form onSubmit={handleSubmit} onInput={trackStart} className="space-y-6">
                   <div className="space-y-2">
                     <Label htmlFor="contact-name">Your name</Label>
                     <Input
@@ -164,7 +188,10 @@ export function ContactPage({ retreat }: { retreat?: string }) {
                     <Select
                       required
                       value={formData.topic}
-                      onValueChange={(topic) => setFormData({ ...formData, topic })}
+                      onValueChange={(topic) => {
+                        trackStart();
+                        setFormData({ ...formData, topic });
+                      }}
                     >
                       <SelectTrigger
                         id="contact-topic"
@@ -196,7 +223,7 @@ export function ContactPage({ retreat }: { retreat?: string }) {
                     />
                   </div>
 
-                  <TurnstileWidget onTokenChange={setTurnstileToken} />
+                  <TurnstileWidget key={attempt} onTokenChange={setTurnstileToken} />
 
                   <label className="text-muted-foreground flex items-start gap-3 text-sm leading-relaxed">
                     <input

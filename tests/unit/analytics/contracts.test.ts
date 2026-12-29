@@ -57,6 +57,7 @@ const paid = {
   slug: "powis-house",
   eventKind: "residential_retreat",
   outstandingPence: 67500,
+  accepted: true,
 };
 describe("verified initial purchase projection", () => {
   it("reports the collected deposit, not the full booking value", () => {
@@ -65,6 +66,8 @@ describe("verified initial purchase projection", () => {
       value: 225,
       currency: "GBP",
       payment_type: "deposit",
+      event_id: "powis-house",
+      event_type: "retreat",
       items: [{ item_id: "powis-house", price: 225, quantity: 1 }],
     });
     expect(result?.transaction_id).toMatch(/^[a-f0-9]{64}$/);
@@ -77,7 +80,7 @@ describe("verified initial purchase projection", () => {
     { amount: null },
     { amount: 0 },
     { amount: -1 },
-    { cancelled: true },
+    { accepted: false },
     { sequence: "2" },
     { kind: "retreat_balance" },
     { expectedSessionId: "other" },
@@ -91,6 +94,8 @@ describe("verified initial purchase projection", () => {
     ).toMatchObject({
       value: 28,
       payment_type: "full",
+      event_id: "powis-house",
+      event_type: "workshop",
       items: [{ item_category: "workshop", price: 28 }],
     });
   });
@@ -162,7 +167,7 @@ it("adds A-05 exactly once when an existing policy already contains A-03", () =>
   expect(withAnalyticsPolicy(updated, "2026-10-18")).toBe(updated);
 });
 
-it("renders the approved legal subsection as a heading and six-row table", async () => {
+it("renders the approved legal subsection as a heading and seven-row table", async () => {
   const { parseLegalDocumentBody } = await import("@/lib/content/structured-text");
   const blocks = parseLegalDocumentBody(ANALYTICS_STORAGE_DISCLOSURE);
   expect(blocks[0]).toEqual({ type: "heading", level: 3, text: "Analytics storage and durations" });
@@ -170,8 +175,8 @@ it("renders the approved legal subsection as a heading and six-row table", async
   expect(table?.type).toBe("table");
   if (table?.type === "table") {
     expect(table.headers).toEqual(["Storage", "Purpose", "Duration"]);
-    expect(table.rows).toHaveLength(6);
-    expect(table.rows[5][2]).toBe(
+    expect(table.rows).toHaveLength(7);
+    expect(table.rows[6][2]).toBe(
       "Up to 180 days from the recorded event, or sooner if analytics consent is withdrawn or browser storage is cleared."
     );
   }

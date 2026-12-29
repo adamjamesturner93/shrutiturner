@@ -13,9 +13,16 @@ const db = {
   retreatDate: { findUnique: vi.fn(), findFirstOrThrow: vi.fn(), findMany: vi.fn() },
   retreatRoomOption: { findUnique: vi.fn() },
   retreatBookingItem: { update: vi.fn() },
-  retreatBookingInstalment: { updateMany: vi.fn(), findMany: vi.fn() },
+  retreatBookingInstalment: {
+    findUnique: vi.fn(),
+    updateMany: vi.fn(),
+    findMany: vi.fn(),
+    update: vi.fn(),
+  },
+  retreatRefund: { findMany: vi.fn() },
   retreatBooking: {
     findUnique: vi.fn(),
+    findUniqueOrThrow: vi.fn(),
     count: vi.fn(),
     aggregate: vi.fn(),
     create: vi.fn(),
@@ -25,6 +32,7 @@ const db = {
   giftPurchase: {
     findFirst: vi.fn(),
     findUnique: vi.fn(),
+    findUniqueOrThrow: vi.fn(),
     updateMany: vi.fn(),
     count: vi.fn(),
     aggregate: vi.fn(),
@@ -33,6 +41,9 @@ const db = {
   },
   guestAcceptanceEvent: { createMany: vi.fn() },
 };
+// The Stirling deposit closes on 8 March 2027, so these tests set the time themselves.
+const clock = { now: new Date() };
+vi.mock("@/lib/programmes/clock", () => ({ programmeNow: () => clock.now }));
 const paymentResolve = vi.fn();
 vi.mock("@/lib/retreats/workshop-payment", () => ({
   getWorkshopPayment: (...args: unknown[]) => paymentResolve(...args),
@@ -51,8 +62,16 @@ vi.mock("@/lib/legal/policy-service", () => ({
     types.map((type) => ({ id: type, version: "1" })),
 }));
 vi.mock("@/lib/postmark/client", () => ({ sendPostmarkReactEmail: vi.fn() }));
-const { createRetreatCheckout, getAdminRetreatSummaries, processRetreatCheckoutCompleted } =
-  await import("@/lib/retreats/service");
+vi.mock("@/lib/billing/dispute-service", () => ({
+  assertNoResourceDisputeHold: vi.fn(),
+  assertNoUserCheckoutDisputeHold: vi.fn(),
+}));
+const {
+  createRetreatBalanceCheckout,
+  createRetreatCheckout,
+  getAdminRetreatSummaries,
+  processRetreatCheckoutCompleted,
+} = await import("@/lib/retreats/service");
 
 const input = {
   retreatSlug: "test-retreat",
@@ -111,6 +130,8 @@ const date = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  clock.now = new Date("2027-01-15T12:00:00Z");
+  db.retreatRefund.findMany.mockResolvedValue([]);
   db.$transaction.mockImplementation((callback: (tx: typeof db) => Promise<unknown>) =>
     callback(db)
   );
@@ -288,6 +309,14 @@ describe("Stripe workshop settlement", () => {
         retreatDate: { ...date, retreatType: "online", stripeWorkshopProductId: "prod" },
       })
       .mockResolvedValue(null);
+    db.retreatBooking.findUniqueOrThrow.mockResolvedValue({
+      id: "booking-1",
+      bookingStatus: "pending",
+      createdAt: new Date(),
+      items: [],
+      retreatDate: date,
+      instalments: [{ id: "instalment", sequence: 1, status: "pending" }],
+    });
     paymentResolve.mockResolvedValue({
       totalPence: total,
       originalTotalPence: 3500,
@@ -329,8 +358,14 @@ describe("Stripe workshop settlement", () => {
       items: [],
       retreatDate: date,
     });
+    db.retreatBooking.findUniqueOrThrow.mockResolvedValue({
+      id: "booking-1",
+      bookingStatus: "paid_in_full",
+      items: [],
+      retreatDate: date,
+      instalments: [{ id: "instalment", sequence: 1, status: "paid" }],
+    });
     paymentResolve.mockResolvedValue({ totalPence: 0, items: [] });
-    db.retreatBookingInstalment.updateMany.mockResolvedValue({ count: 0 });
     expect(await processRetreatCheckoutCompleted(event)).toBe(true);
     expect(db.retreatBooking.update).not.toHaveBeenCalled();
     expect(db.retreatBookingItem.update).not.toHaveBeenCalled();
@@ -359,6 +394,11 @@ describe("discounted workshop gift settlement", () => {
       promotionDiscountPence: 3500 - total,
       promotionCodeSnapshot: "SAVE",
       stripePromotionCodeId: "promo",
+    });
+    db.giftPurchase.findUniqueOrThrow.mockResolvedValue({
+      id: "gift-1",
+      status: "pending_payment",
+      retreatDate: date,
     });
     db.giftPurchase.updateMany.mockResolvedValue({ count: 1 });
     const event = {
@@ -451,18 +491,74 @@ describe("online pair tickets", () => {
           attendees: {
             create: [
               expect.objectContaining({ isPrimary: true }),
-              expect.objectContaining({ email: "sam@example.com", isPrimary: false }),
+              // The buyer shares the link, so any address typed earlier is not kept.
+              expect.objectContaining({
+                email: "",
+                isPrimary: false,
+                claimToken: expect.stringMatching(/^[a-f0-9]{32}$/),
+              }),
             ],
           },
         }),
       })
     );
   });
-  it("rejects incomplete recipient details before payment", async () => {
-    await expect(createRetreatCheckout({ ...details, guestTwoFirstName: " " })).rejects.toThrow(
-      "ATTENDEE_REQUIRED"
+  it("emails the guest directly only when their address is given", async () => {
+    await createRetreatCheckout({ ...details, deliveryTarget: "recipient" });
+    const booking = db.retreatBooking.create.mock.calls[0][0].data;
+    expect(booking.guestTwoEmail).toBe("sam@example.com");
+    expect(booking.paymentPlanSnapshotJson.invitationDelivery).toBe("recipient");
+    expect(booking.attendees.create[1].email).toBe("sam@example.com");
+  });
+  it.each([
+    ["no name", { guestTwoFirstName: " " }],
+    ["no email to send to", { deliveryTarget: "recipient" as const, guestTwoEmail: "" }],
+    ["an unusable email", { deliveryTarget: "recipient" as const, guestTwoEmail: "sam" }],
+  ])("rejects a pair with %s before payment", async (_, change) => {
+    await expect(createRetreatCheckout({ ...details, ...change })).rejects.toThrow(
+      "SECOND_GUEST_REQUIRED"
     );
     expect(stripeCreate).not.toHaveBeenCalled();
+  });
+  it("returns a cancelled payment to the same choices without personal details", async () => {
+    await createRetreatCheckout(details);
+    const url = new URL(stripeCreate.mock.calls[0][0].cancel_url);
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      date: "date-1",
+      room: "private-room",
+      guests: "2",
+      checkout: "cancelled",
+    });
+  });
+  it.each([
+    ["one person", 3500, 1],
+    ["two people", 5000, 2],
+  ])("checks the %s payment against the amount charged once", async (_, price, places) => {
+    paymentResolve.mockRejectedValue(new Error("stop after the check"));
+    db.retreatBooking.findUnique.mockResolvedValue({
+      id: "booking-1",
+      stripeDepositSessionId: "cs",
+      currency: "GBP",
+      originalTotalPence: price,
+      totalPricePence: price,
+      retreatDate: { stripeWorkshopProductId: "prod" },
+      items: [{ id: "ticket", addonId: null, unitPricePence: price, quantity: places }],
+    });
+    await expect(
+      processRetreatCheckoutCompleted({
+        id: "cs",
+        metadata: {
+          kind: "retreat_instalment",
+          bookingId: "booking-1",
+          workshopDiscountVersion: "2",
+        },
+      } as unknown as Stripe.Checkout.Session)
+    ).rejects.toThrow("stop after the check");
+    expect(paymentResolve).toHaveBeenCalledWith(
+      expect.objectContaining({
+        items: [{ id: "ticket", addonId: null, originalPence: price }],
+      })
+    );
   });
   it("requires two remaining places", async () => {
     db.retreatBooking.aggregate.mockResolvedValue({ _sum: { attendeeCount: 9 } });
@@ -492,7 +588,135 @@ describe("Stirling gift cancellation review", () => {
     });
     const gift = db.giftPurchase.create.mock.calls[0][0].data;
     expect(gift).toMatchObject({ totalPaidPence: 91000, nonRefundableAmountPence: 0 });
-    expect(stirlingGiftTerms(gift.code, occurrence)).toMatchObject(publishedStirlingTerms);
+    expect(stirlingGiftTerms(gift.code, occurrence)).toMatchObject({
+      giftTermsVersion: 2,
+      depositRefundThrough: "2027-03-08",
+      notice: publishedStirlingTerms.paidInFullNotice,
+    });
+  });
+  it.each(["deposit", "pay_in_full"] as const)(
+    "gives a new %s booking the published deadline, whatever dates are stored",
+    async (paymentOption) => {
+      const occurrence = {
+        ...date,
+        externalDateId: stirlingDateId,
+        startsAt: new Date("2027-06-11T14:00Z"),
+        endsAt: new Date("2027-06-13T12:00Z"),
+        balanceDueAt: new Date("2027-04-16T14:00Z"),
+        paymentPlanSnapshotJson: {
+          instalments: [{ percent: 50 }, { percent: 50, dueDaysBeforeStart: 30 }],
+        },
+      };
+      db.retreatDate.findFirstOrThrow.mockResolvedValue(occurrence);
+      db.retreatDate.findUnique.mockResolvedValue(occurrence);
+      await createRetreatCheckout({
+        ...input,
+        retreatDateId: stirlingDateId,
+        bedPreference: "twin",
+        paymentOption,
+      });
+      const booking = db.retreatBooking.create.mock.calls[0][0].data;
+      const deadline = new Date("2027-03-08T23:59:59.999Z");
+      expect(booking.balanceDueAt).toEqual(deadline);
+      expect(booking.nonRefundableAmountPence).toBe(0);
+      expect(booking.refundPolicySnapshotJson).toMatchObject({
+        depositRefundThrough: "2027-03-08",
+        basisPoints: 2500,
+        notice: publishedStirlingTerms.notice,
+        paidInFullNotice: publishedStirlingTerms.paidInFullNotice,
+      });
+      expect(booking.instalments.create).toMatchObject(
+        paymentOption === "deposit"
+          ? [
+              { amountPence: 22750, dueAt: null },
+              { amountPence: 68250, dueAt: deadline },
+            ]
+          : [{ amountPence: 91000, dueAt: null }]
+      );
+    }
+  );
+  it("rechecks the deposit deadline as the payment page is made", async () => {
+    const occurrence = {
+      ...date,
+      externalDateId: stirlingDateId,
+      startsAt: new Date("2027-06-11T14:00Z"),
+      endsAt: new Date("2027-06-13T12:00Z"),
+    };
+    db.retreatDate.findFirstOrThrow.mockResolvedValue(occurrence);
+    db.retreatDate.findUnique.mockResolvedValue(occurrence);
+    // The deposit is allowed, then time passes while the booking is saved.
+    const depositSavedAt = async (time: string) => {
+      clock.now = new Date("2027-03-08T23:28:59.999Z");
+      db.retreatBooking.create.mockImplementationOnce(async () => {
+        clock.now = new Date(time);
+        return { id: "booking-1" };
+      });
+      return createRetreatCheckout({
+        ...input,
+        retreatDateId: stirlingDateId,
+        bedPreference: "twin",
+        paymentOption: "deposit",
+      });
+    };
+    const before = Date.now();
+    await depositSavedAt("2027-03-08T23:29:01.499Z");
+    const open = stripeCreate.mock.calls[0][0].expires_at * 1000 - before;
+    expect(open).toBeGreaterThan(30 * 60_000);
+    expect(open).toBeLessThan(30 * 60_000 + 59_500);
+
+    stripeCreate.mockClear();
+    await expect(depositSavedAt("2027-03-08T23:29:55Z")).rejects.toThrow("RETREAT_DEPOSIT_CLOSED");
+    expect(stripeCreate).not.toHaveBeenCalled();
+    expect(db.retreatBooking.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: { id: "booking-1" },
+        data: expect.objectContaining({ bookingStatus: "cancelled" }),
+      })
+    );
+  });
+  describe("once the Stirling deposit deadline has passed", () => {
+    beforeEach(() => {
+      clock.now = new Date("2027-03-09T00:00:00Z");
+      const occurrence = {
+        ...date,
+        externalDateId: stirlingDateId,
+        startsAt: new Date("2027-06-11T14:00Z"),
+        endsAt: new Date("2027-06-13T12:00Z"),
+      };
+      db.retreatDate.findFirstOrThrow.mockResolvedValue(occurrence);
+      db.retreatDate.findUnique.mockResolvedValue(occurrence);
+    });
+    const late = { ...input, retreatDateId: stirlingDateId, bedPreference: "twin" as const };
+
+    it("refuses a deposit without charging or reserving anything", async () => {
+      await expect(createRetreatCheckout({ ...late, paymentOption: "deposit" })).rejects.toThrow(
+        "RETREAT_DEPOSIT_CLOSED"
+      );
+      expect(db.retreatBooking.create).not.toHaveBeenCalled();
+      expect(stripeCreate).not.toHaveBeenCalled();
+    });
+    it("takes the whole price and records that no deposit terms applied", async () => {
+      await createRetreatCheckout(late);
+      const booking = db.retreatBooking.create.mock.calls[0][0].data;
+      expect(booking).toMatchObject({ depositAmountPence: 91000, balanceAmountPence: 0 });
+      expect(booking.refundPolicySnapshotJson).toMatchObject({ fullPaymentOnly: true });
+      expect(booking.instalments.create).toMatchObject([{ amountPence: 91000, dueAt: null }]);
+      expect(stripeCreate.mock.calls[0][0].line_items[0].price_data.unit_amount).toBe(91000);
+    });
+    it("still sells a gift, with the later terms", async () => {
+      await createRetreatCheckout({
+        ...late,
+        purchaseMode: "gift",
+        recipientFirstName: "Test",
+        recipientLastName: "Guest",
+        recipientEmail: "gift@example.com",
+      });
+      const gift = db.giftPurchase.create.mock.calls[0][0].data;
+      expect(gift).toMatchObject({ totalPaidPence: 91000 });
+      expect(stirlingGiftTerms(gift.code, { externalDateId: stirlingDateId })).toMatchObject({
+        giftTermsVersion: 3,
+      });
+    });
   });
   it.each([undefined, 22749, 91001])(
     "rejects an invalid reviewed amount %s even after the deadline",
@@ -529,5 +753,48 @@ describe("Stirling gift cancellation review", () => {
       })
     ).rejects.toThrow("INVALID_REVIEWED_REFUND");
     expect(db.giftPurchase.update).not.toHaveBeenCalled();
+  });
+});
+
+describe("balance payment agreements", () => {
+  const booking = {
+    id: "booking-1",
+    balancePaymentUrlToken: "balance-token",
+    balanceAmountPence: 67500,
+    paymentStatus: "deposit_paid",
+    purchaserEmail: "test@example.com",
+    currency: "GBP",
+    retreatDate: date,
+    acceptedTermsVersion: null as string | null,
+    complianceSnapshotJson: null as object | null,
+    guestAcceptanceEvents: [] as Array<{ type: string; version: string }>,
+    instalments: [
+      { id: "balance", sequence: 2, status: "pending", amountPence: 67500, label: "Balance" },
+    ],
+  };
+  const terms = { type: "terms", version: "1" };
+  const start = (changes: Partial<typeof booking>) => {
+    db.retreatBooking.findUnique.mockResolvedValue({ ...booking, ...changes });
+    return createRetreatBalanceCheckout({ bookingId: "booking-1", token: "balance-token" });
+  };
+
+  it.each([
+    { acceptedTermsVersion: "1" },
+    { guestAcceptanceEvents: [terms] },
+    { complianceSnapshotJson: { acceptanceStates: [terms] } },
+  ])("needs only the terms accepted at booking: %o", async (changes) => {
+    await expect(start(changes)).resolves.toEqual({
+      checkoutUrl: "https://checkout.stripe.test/1",
+    });
+    expect(stripeCreate.mock.calls[0][0].line_items[0].price_data.unit_amount).toBe(67500);
+  });
+
+  it.each([
+    {},
+    { guestAcceptanceEvents: [{ type: "health_waiver", version: "1" }] },
+    { complianceSnapshotJson: { acceptanceStates: [{ type: "terms", version: "" }] } },
+  ])("still refuses a booking with no record of the terms: %o", async (changes) => {
+    await expect(start(changes)).rejects.toThrow("ORIGINAL_ACCEPTANCE_EVIDENCE_MISSING");
+    expect(stripeCreate).not.toHaveBeenCalled();
   });
 });

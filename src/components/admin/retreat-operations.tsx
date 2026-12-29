@@ -647,7 +647,7 @@ export function RetreatAttendeeWorkspace({
         {!guest.invitations.length ? <p>No registration invitation recorded.</p> : null}
       </details>
       {guest.id &&
-      guest.email &&
+      (guest.invitationEmail ?? guest.email) &&
       !guest.complete &&
       isConfirmedRetreatBooking(booking.bookingStatus) &&
       !["completed", "cancelled"].includes(retreat.status) ? (
@@ -930,8 +930,9 @@ export function RetreatAttendeeWorkspace({
           <DialogHeader>
             <DialogTitle>Send registration invitation?</DialogTitle>
             <DialogDescription>
-              This email will go to {invite?.name} at {invite?.email}. It links to their own
-              registration for {retreat.title}.
+              {invite?.invitationEmail && invite.invitationEmail !== invite.email
+                ? `This email will go to the person who booked, at ${invite.invitationEmail}, with a link to share with ${invite.name}.`
+                : `This email will go to ${invite?.name} at ${invite?.email}. It links to their own registration for ${retreat.title}.`}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

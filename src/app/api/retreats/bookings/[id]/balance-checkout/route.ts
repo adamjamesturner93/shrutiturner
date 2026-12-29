@@ -31,6 +31,12 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         { status: 400 }
       );
     }
+    if (error instanceof Error && error.message === "BALANCE_PAYMENT_PROCESSING") {
+      return NextResponse.json(
+        { message: "We’ve received a payment and are confirming it. Please don’t pay again." },
+        { status: 409 }
+      );
+    }
     if (error instanceof Error && error.message === "DISPUTE_HOLD") {
       return NextResponse.json(
         {

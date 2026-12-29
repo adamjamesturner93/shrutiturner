@@ -25,12 +25,14 @@ import { getRetreatCardImageSrc, getRetreatImageStyle } from "@/lib/retreats/ima
 import { getEffectiveRetreatRatePricePence } from "@/lib/retreats/pricing";
 import {
   getRetreatCardDateLabels,
-  getRetreatPriceSummary,
   getRetreatRoomRatePlans,
+  getRetreatStartingPrice,
 } from "@/lib/retreats/presentation";
 import type { FaqItemContent, RetreatCombinedContent } from "@/lib/content/types";
 
 interface RetreatsPageProps {
+  /** When prices were worked out, so the server and the browser show the same ones. */
+  now: number;
   testimonials?: TestimonialContent[];
   retreats?: RetreatCombinedContent[];
   faqs?: FaqItemContent[];
@@ -82,7 +84,7 @@ const DEFAULT_RETREAT_FAQS: FaqItemContent[] = [
     slug: "faq-retreats-cancellation",
     question: "What happens if I need to cancel?",
     answer:
-      "Cancellation terms vary by experience and are shown before checkout. You can also review the refund policy before booking or contact us if your circumstances change.",
+      "Cancellation terms vary by experience and are shown before checkout. You can also review the refund policy before booking or contact me if your circumstances change.",
     sortOrder: 60,
   },
 ];
@@ -113,7 +115,7 @@ const RETREAT_PRINCIPLES = [
   },
 ] as const;
 
-export function RetreatsPage({ retreats, faqs, testimonials = [] }: RetreatsPageProps) {
+export function RetreatsPage({ retreats, now, faqs, testimonials = [] }: RetreatsPageProps) {
   const [activePrinciple, setActivePrinciple] = useState(0);
   const retreatData = retreats ?? [];
   const retreatFaqs = faqs && faqs.length > 0 ? faqs : DEFAULT_RETREAT_FAQS;
@@ -247,10 +249,11 @@ export function RetreatsPage({ retreats, faqs, testimonials = [] }: RetreatsPage
             }
           >
             {group.cards.map(({ retreat, date }) => {
-              const priceSummary = getRetreatPriceSummary({
-                dates: [date],
-                normalPrice: retreat.normalPrice,
-              });
+              const startingPrice = getRetreatStartingPrice(
+                date,
+                retreat.normalPrice * 100,
+                new Date(now)
+              );
               const dateLabels = getRetreatCardDateLabels(
                 date.startDate,
                 date.endDate,
@@ -333,7 +336,7 @@ export function RetreatsPage({ retreats, faqs, testimonials = [] }: RetreatsPage
                         </dt>
                         <dd>
                           {isOnline ? (
-                            "Join from home"
+                            "Online, from home"
                           ) : (
                             <>
                               {date.venueName ||
@@ -367,19 +370,28 @@ export function RetreatsPage({ retreats, faqs, testimonials = [] }: RetreatsPage
                         ticket &&
                         Math.min(date.availableSpaces, ticket.availableSpots) >= 2 ? (
                           <p className="text-xl font-semibold">
-                            {formatMoney(getEffectiveRetreatRatePricePence(one), retreat.currency)}{" "}
+                            {formatMoney(
+                              getEffectiveRetreatRatePricePence(one, new Date(now)),
+                              retreat.currency
+                            )}{" "}
                             for one |{" "}
-                            {formatMoney(getEffectiveRetreatRatePricePence(two), retreat.currency)}{" "}
+                            {formatMoney(
+                              getEffectiveRetreatRatePricePence(two, new Date(now)),
+                              retreat.currency
+                            )}{" "}
                             for two
                           </p>
                         ) : (
                           <p className="flex items-baseline gap-2">
-                            {priceSummary.isFromPrice ? (
+                            {startingPrice.isFromPrice ? (
                               <span className="text-muted-foreground text-sm">From</span>
                             ) : null}
                             <span className="text-2xl font-semibold">
-                              {formatMoney(priceSummary.lowestPricePence, retreat.currency)}
+                              {formatMoney(startingPrice.lowestPricePence, retreat.currency)}
                             </span>
+                            {startingPrice.perPerson ? (
+                              <span className="text-muted-foreground text-sm">per person</span>
+                            ) : null}
                           </p>
                         )}
                       </div>

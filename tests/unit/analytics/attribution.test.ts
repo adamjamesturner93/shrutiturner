@@ -10,6 +10,9 @@ describe("strict marketing attribution", () => {
   it.each([
     ["instagram", "social", "powis-house-2027"],
     ["newsletter", "email", "pause-and-restore-2026"],
+    ["youtube", "social", "coaching"],
+    ["threads", "organic_social", "nature-of-connection-2027"],
+    ["poster", "qr", "powis-house-2027"],
   ])("recognises %s campaigns with native GA fields", (source, medium, campaign) => {
     expect(
       campaignFromSearch(
@@ -25,6 +28,11 @@ describe("strict marketing attribution", () => {
     "?utm_source=instagram&utm_medium=social&utm_campaign=%253Cscript%253E",
     "?utm_source=instagram&utm_source=newsletter&utm_medium=email",
     "?utm_source=instagram",
+    "?utm_source=poster&utm_medium=qr&utm_medium=qr",
+    "?utm_source=poster&utm_medium=qr&utm_campaign=coaching&utm_campaign=powis-house-2027",
+    "?utm_source=poster&utm_medium=qr-code",
+    "?utm_source=poster-gp-surgery&utm_medium=qr",
+    "?utm_source=threads&utm_medium=social&utm_campaign=nature-of-connection-2028",
     "?utm_source=instagram&utm_medium=paid_sensitive_audience",
     "?utm_source=instagram&utm_medium=social&utm_campaign=powis-house%0A",
   ])("drops unknown, sensitive and ambiguous campaign values: %s", (query) => {

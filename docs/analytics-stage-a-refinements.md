@@ -17,11 +17,11 @@ Capture happens only after production-host, eligible-route and affirmative-conse
 
 Only these exact values (case-normalised) are accepted:
 
-| Field          | Allowed values                                                                                             |
-| -------------- | ---------------------------------------------------------------------------------------------------------- |
-| `utm_source`   | `instagram`, `newsletter`, `facebook`, `linkedin`, `google`, `bing`                                        |
-| `utm_medium`   | `social`, `organic_social`, `email`, `organic`, `referral`                                                 |
-| `utm_campaign` | `coaching`, `newsletter`, `pause-and-restore`, `pause-and-restore-2026`, `powis-house`, `powis-house-2027` |
+| Field          | Allowed values                                                                                                                          |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `utm_source`   | `instagram`, `newsletter`, `facebook`, `linkedin`, `google`, `bing`, `youtube`, `threads`, `poster`                                     |
+| `utm_medium`   | `social`, `organic_social`, `email`, `organic`, `referral`, `qr`                                                                        |
+| `utm_campaign` | `coaching`, `newsletter`, `pause-and-restore`, `pause-and-restore-2026`, `powis-house`, `powis-house-2027`, `nature-of-connection-2027` |
 
 Source and medium must both be valid. Campaign name is optional; when supplied it must be valid. Duplicate keys, oversized inputs and unrecognised values discard the campaign. Other parameters, including advertising click IDs, free text, `utm_term`, `utm_content`, email and payment references, are never copied. Arbitrary slug-shaped text is deliberately not accepted. Future campaign labels need an explicit non-sensitive allowlist entry in `attribution.ts`, not a looser text filter.
 
@@ -66,8 +66,37 @@ The complete trigger/parameter/component inventory remains in [the handover](ana
 | `page_view`                | Diagnostic                                                                           |
 | `coaching_cta_click`       | Diagnostic                                                                           |
 | `room_selected`            | Diagnostic                                                                           |
+| `workshop_ticket_selected` | Diagnostic; one or two tickets actively chosen                                       |
+| `newsletter_submit`        | Diagnostic; signup form accepted, email address not yet confirmed                    |
+| `contact_start`            | Diagnostic                                                                           |
+| `contact_submit_success`   | Diagnostic; message accepted by the server                                           |
 | `begin_checkout`           | Diagnostic                                                                           |
 | `guide_delivery_initiated` | Diagnostic; accepted guide-email dispatch only                                       |
+
+### What triggers each step
+
+| Journey    | Event                      | Sent when                                                                                                                  |
+| ---------- | -------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Coaching   | `coaching_cta_click`       | A link to the enquiry form is clicked                                                                                      |
+|            | `coaching_enquiry_start`   | First typing in the form, once per visit to it                                                                             |
+|            | `generate_lead`            | The server confirms the enquiry, once per enquiry                                                                          |
+| Newsletter | `newsletter_submit`        | The server says the signup is waiting for its email to be confirmed, and nothing else                                      |
+|            | `sign_up`                  | The visitor returns from the confirmation email in a browser that has accepted analytics                                   |
+|            | `guide_delivery_initiated` | The same visit, when the guide email was accepted for sending                                                              |
+| Stirling   | `room_selected`            | An available room is chosen                                                                                                |
+| Workshop   | `workshop_ticket_selected` | One or two tickets are chosen. The preselected single ticket sends nothing if left alone                                   |
+| Both       | `begin_checkout`           | The payment session is created, once per session                                                                           |
+|            | `purchase`                 | The confirmation page verifies payment, once per payment, with `event_id`, `event_type` and `payment_type` deposit or full |
+| Contact    | `contact_start`            | First typing or topic choice, once per visit to the form                                                                   |
+|            | `contact_submit_success`   | The server confirms it saved the message. The topic and message reference are never sent                                   |
+
+Make `workshop_ticket_selected` an optional step in any GA4 funnel. Someone who keeps the preselected £35 ticket goes straight to `begin_checkout` without sending it, and a required step would leave them out.
+
+An event that happens before Google's tag has loaded is kept when the visitor moves on, including to the payment page. It is sent from the next page that can be measured and still names the page it happened on. Page views and scrolling are not carried over. Withdrawing consent deletes anything waiting, and nothing is kept for longer than 30 minutes. Payment never waits for the tag.
+
+Guide delivery, email link clicks and downloads stay separate. Newsletter opens and clicks are in Admin > Newsletter, from Postmark. Actual guide downloads are not measured.
+
+`pnpm run test:e2e:production` checks these steps, including failed tries and withdrawal, on a production build with every outside service replaced.
 
 No old guide event should be configured as a key event. Deposits/full payments, hashed transaction IDs, deduplication and exclusion of subsequent balances are unchanged.
 
@@ -90,14 +119,15 @@ No authenticated GA Admin access or signed-contract evidence was available in th
 
 ### Storage inventory
 
-| Name                                                  | Purpose                                                       | Creation / duration                                                                                                                                |
-| ----------------------------------------------------- | ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `st_analytics` cookie; `st-analytics-v1` localStorage | Remember analytics choice; server can honour it               | On explicit accept/reject/save; 180 days (expired localStorage value is ignored)                                                                   |
-| `_ga`, `_ga_PT4XP6G7CF`                               | Google's browser/session measurement identifiers              | Only after consent; configured 180 days with expiry refresh disabled; actual real-tag names/expiry need production inspection                      |
-| `st_analytics_receipt`                                | Carry verified newsletter/guide outcome to consenting browser | After verification with analytics consent; up to 10 minutes, cleared on consumption                                                                |
-| `st-analytics-attribution-v1` sessionStorage          | Carry fixed campaign/referral categories between pages        | Consent-only; 30-minute stored validity refreshed on eligible navigation, within tab session; cleared on withdrawal                                |
-| `st-analytics-plan` sessionStorage                    | Carry selected plan category to enquiry                       | Consent-only; valid for 30 minutes within tab session; cleared on withdrawal                                                                       |
-| `st-ga-sent:*` localStorage                           | Prevent repeat conversion counting                            | Consent-only; valid for 180 days from recorded event; cleanup removes expired/invalid records and withdrawal removes all markers; no guest details |
+| Name                                                  | Purpose                                                        | Creation / duration                                                                                                                                |
+| ----------------------------------------------------- | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `st_analytics` cookie; `st-analytics-v1` localStorage | Remember analytics choice; server can honour it                | On explicit accept/reject/save; 180 days (expired localStorage value is ignored)                                                                   |
+| `_ga`, `_ga_PT4XP6G7CF`                               | Google's browser/session measurement identifiers               | Only after consent; configured 180 days with expiry refresh disabled; actual real-tag names/expiry need production inspection                      |
+| `st_analytics_receipt`                                | Carry verified newsletter/guide outcome to consenting browser  | After verification with analytics consent; up to 10 minutes, cleared on consumption                                                                |
+| `st-analytics-attribution-v1` sessionStorage          | Carry fixed campaign/referral categories between pages         | Consent-only; 30-minute stored validity refreshed on eligible navigation, within tab session; cleared on withdrawal                                |
+| `st-analytics-plan` sessionStorage                    | Carry selected plan category to enquiry                        | Consent-only; valid for 30 minutes within tab session; cleared on withdrawal                                                                       |
+| `st-analytics-pending` sessionStorage                 | Keep events the tag was not ready to send before a page change | Consent-only; up to 20 events for 30 minutes within tab session; removed when sent and on withdrawal                                               |
+| `st-ga-sent:*` localStorage                           | Prevent repeat conversion counting                             | Consent-only; valid for 180 days from recorded event; cleanup removes expired/invalid records and withdrawal removes all markers; no guest details |
 
 This inventory covers Stage A. Existing Auth.js, Stripe, Turnstile, Vercel and other service technologies are preserved; it is not a claim to be a full live-site third-party cookie audit.
 

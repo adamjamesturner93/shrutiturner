@@ -23,6 +23,7 @@ export function CoachingEnquirePage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [turnstileToken, setTurnstileToken] = useState("");
+  const [attempt, setAttempt] = useState(0);
   const [consent, setConsent] = useState(false);
   const [website, setWebsite] = useState("");
   const [formData, setFormData] = useState({
@@ -37,7 +38,7 @@ export function CoachingEnquirePage() {
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!consent || !turnstileToken) return;
+    if (submitting || !consent || !turnstileToken) return;
     setSubmitting(true);
     setError("");
     try {
@@ -64,6 +65,9 @@ export function CoachingEnquirePage() {
       setSubmitted(true);
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : "Failed to send your enquiry.");
+      // A security check can only be used once, so another try needs a new one.
+      setTurnstileToken("");
+      setAttempt((value) => value + 1);
     } finally {
       setSubmitting(false);
     }
@@ -84,7 +88,10 @@ export function CoachingEnquirePage() {
               You might have a very specific goal in mind. You might simply know that you'd like to
               feel stronger, fitter or more comfortable in your body.
             </p>
-            <p>Either is a perfectly good place to start.</p>
+            <p>
+              Either is a perfectly good place to start. Your initial 30-minute consultation is
+              complimentary, with no obligation to continue.
+            </p>
             <p>Tell me a little about yourself below. A few sentences are absolutely fine.</p>
             {!submitted && (
               <p className="font-medium">
@@ -253,7 +260,7 @@ export function CoachingEnquirePage() {
                   />
                 </div>
 
-                <TurnstileWidget onTokenChange={setTurnstileToken} />
+                <TurnstileWidget key={attempt} onTokenChange={setTurnstileToken} />
 
                 <label className="text-muted-foreground flex items-start gap-3 text-sm leading-relaxed">
                   <input

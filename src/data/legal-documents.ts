@@ -1,4 +1,4 @@
-import { publishedStirlingTerms } from "@/lib/retreats/stirling";
+import { stirlingPolicy } from "@/lib/retreats/stirling";
 
 export type LegalDocumentSlug =
   | "terms"
@@ -321,8 +321,8 @@ By accepting this waiver during onboarding or booking, you confirm that you unde
     id: "legal-refund-policy",
     slug: "refund-policy",
     title: "Refund & Cancellation Policy",
-    version: "2026-12-24",
-    effectiveDate: "2026-12-24",
+    version: "2026-12-29",
+    effectiveDate: "2026-12-29",
     seoTitle: "Refund & Cancellation Policy | Shruti Turner",
     seoDescription: "Cancellation, rescheduling and refund terms for Shruti Turner services.",
     body: `1. General approach
@@ -349,7 +349,11 @@ Travel and other arrangements booked independently are separate from your bookin
 
 The cancellation arrangements shown for your retreat when you book take precedence over the standard charges below wherever they differ.
 
-Stirling, 11–13 June 2027: ${publishedStirlingTerms.notice} The standard charges below do not apply automatically to this retreat. Your booking page and confirmation show the balance deadline.
+### Stirling, 11–13 June 2027
+
+${stirlingPolicy}
+
+### Standard retreat charges
 
 Unless different terms are clearly shown for a particular retreat, the following standard cancellation charges apply if you cancel:
 

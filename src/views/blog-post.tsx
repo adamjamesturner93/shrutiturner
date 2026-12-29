@@ -16,7 +16,7 @@ import { BlogShare } from "../components/blog-share";
 import { ImageWithFallback } from "../components/figma/ImageWithFallback";
 import {
   formatAuthorList,
-  getBlogPostContextualCta,
+  getArticleInvitation,
   getPostAuthors,
   getRelatedPosts,
   type BlogPostContextualCta,
@@ -27,9 +27,11 @@ import { parseBlogArticle, type StructuredTextBlock } from "@/lib/content/struct
 interface BlogPostPageProps {
   post: BlogPostContent;
   posts: BlogPostContent[];
+  /** The Stirling event page, only while it is open for booking. */
+  stirlingPath?: string | null;
 }
 
-export function BlogPostPage({ post, posts }: BlogPostPageProps) {
+export function BlogPostPage({ post, posts, stirlingPath }: BlogPostPageProps) {
   const { fmtDate } = useI18n();
 
   const relatedPosts = getRelatedPosts(post, posts);
@@ -40,15 +42,8 @@ export function BlogPostPage({ post, posts }: BlogPostPageProps) {
       : authors[0]?.slug === "shruti-turner"
         ? "Hello, I'm Shruti."
         : "About the Author";
-  const contextualCta = getBlogPostContextualCta(post);
+  const invitation = getArticleInvitation(post, stirlingPath);
   const { body, references } = parseBlogArticle(post.content, post.title);
-  const articleSchemaAuthors = authors.map((author) => ({
-    "@type": "Person",
-    name: author.name,
-    url: author.websiteUrl || "https://shrutiturner.co.uk/about",
-    jobTitle: author.role || "Contributor",
-  }));
-
   return (
     <Layout>
       <AnalyticsPage path={`/blog/${post.id}`} />
@@ -167,7 +162,7 @@ export function BlogPostPage({ post, posts }: BlogPostPageProps) {
               {body.map((block, index) => (
                 <ArticleBlock key={index} block={block} />
               ))}
-              <ContextualPostCta cta={contextualCta} />
+              {invitation && <ContextualPostCta cta={invitation} />}
               {references.length > 0 && (
                 <section className="space-y-4 text-base leading-relaxed wrap-anywhere whitespace-pre-line">
                   {references.map((block, index) => (
@@ -203,7 +198,7 @@ export function BlogPostPage({ post, posts }: BlogPostPageProps) {
 
       {relatedPosts.length > 0 && (
         <MarketingSection compact contentClassName="max-w-6xl">
-          <h3 className="mb-8 text-3xl">Related Articles</h3>
+          <h2 className="mb-8 text-3xl">You might also enjoy</h2>
           <div className="grid gap-8 md:grid-cols-3">
             {relatedPosts.map((relatedPost) => (
               <article
@@ -226,14 +221,14 @@ export function BlogPostPage({ post, posts }: BlogPostPageProps) {
                     ))}
                   </div>
 
-                  <h4 className="text-xl leading-tight">
+                  <h3 className="text-xl leading-tight">
                     <Link
                       href={`/blog/${relatedPost.id}`}
                       className="hover:text-primary transition-colors"
                     >
                       {relatedPost.title}
                     </Link>
-                  </h4>
+                  </h3>
 
                   <p className="text-muted-foreground line-clamp-3 text-sm leading-relaxed">
                     {relatedPost.excerpt}
@@ -250,54 +245,6 @@ export function BlogPostPage({ post, posts }: BlogPostPageProps) {
           </div>
         </MarketingSection>
       )}
-
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify({
-            "@context": "https://schema.org",
-            "@type": "Article",
-            headline: post.title,
-            description: post.excerpt,
-            image: post.coverImage,
-            author:
-              articleSchemaAuthors.length === 1 ? articleSchemaAuthors[0] : articleSchemaAuthors,
-            datePublished: post.date,
-            publisher: {
-              "@type": "Organization",
-              name: "Shruti Turner",
-              url: "https://shrutiturner.co.uk",
-            },
-            mainEntityOfPage: {
-              "@type": "WebPage",
-              "@id": `https://shrutiturner.co.uk/blog/${post.id}`,
-            },
-            breadcrumb: {
-              "@type": "BreadcrumbList",
-              itemListElement: [
-                {
-                  "@type": "ListItem",
-                  position: 1,
-                  name: "Home",
-                  item: "https://shrutiturner.co.uk",
-                },
-                {
-                  "@type": "ListItem",
-                  position: 2,
-                  name: "Blog",
-                  item: "https://shrutiturner.co.uk/blog",
-                },
-                {
-                  "@type": "ListItem",
-                  position: 3,
-                  name: post.title,
-                  item: `https://shrutiturner.co.uk/blog/${post.id}`,
-                },
-              ],
-            },
-          }),
-        }}
-      />
     </Layout>
   );
 }

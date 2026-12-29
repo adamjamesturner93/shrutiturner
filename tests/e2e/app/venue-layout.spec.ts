@@ -8,6 +8,25 @@ test("venue summary is compact and its editor works by keyboard", async ({ page 
   test.setTimeout(120_000);
   const email = `e2e-venue-layout-${randomUUID()}@example.com`;
   const admin = await db.user.create({ data: { email, role: "admin", emailVerified: new Date() } });
+  const venue = await db.retreatVenueProfile.upsert({
+    where: { contentfulVenueId: "test-venue" },
+    create: {
+      venueSlug: "powis-house-test",
+      name: "Powis House test venue",
+      contentfulVenueId: "test-venue",
+    },
+    update: {},
+  });
+  const rooms = await db.retreatVenueRoomGroup.create({
+    data: {
+      venueProfileId: venue.id,
+      name: "Twin room",
+      quantity: 2,
+      capacityPerRoom: 2,
+      bedSetup: "fixed_twin",
+      privateGuestCountsJson: [1, 2],
+    },
+  });
   try {
     await page.setViewportSize({ width: 1440, height: 900 });
     await signInAdminFixture(page, email, "/admin/retreats/venues");
@@ -35,6 +54,7 @@ test("venue summary is compact and its editor works by keyboard", async ({ page 
     await page.keyboard.press("Enter");
     await expect(page.getByLabel("Group name").first()).toBeHidden();
   } finally {
+    await db.retreatVenueRoomGroup.delete({ where: { id: rooms.id } });
     await db.authChallenge.deleteMany({ where: { email } });
     await db.user.delete({ where: { id: admin.id } });
   }

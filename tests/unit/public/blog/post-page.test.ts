@@ -19,6 +19,9 @@ vi.mock("@/views/blog-post", () => ({
   BlogPostPage: ({ post }: { post: { title: string } }) => post.title,
 }));
 
+const { getOpenStirlingPath } = vi.hoisted(() => ({ getOpenStirlingPath: vi.fn() }));
+vi.mock("@/lib/retreats/open-stirling", () => ({ getOpenStirlingPath }));
+
 const page = await import("@/app/(public)/blog/[slug]/page");
 
 describe("/blog/[slug] page", () => {
@@ -84,7 +87,10 @@ describe("/blog/[slug] page", () => {
     const result = await content.type(content.props);
 
     expect(notFoundMock).not.toHaveBeenCalled();
-    expect(result).toMatchObject({
+    const [schema, view] = result.props.children;
+    expect(schema.props.data).toMatchObject({ "@type": "Article", headline: "Known post" });
+    expect(getOpenStirlingPath).not.toHaveBeenCalled();
+    expect(view).toMatchObject({
       props: {
         post: expect.objectContaining({
           id: "strength-training-chronic-illness",
@@ -92,5 +98,22 @@ describe("/blog/[slug] page", () => {
         }),
       },
     });
+  });
+
+  it("looks up the Stirling page only for articles that invite readers to an event", async () => {
+    getOpenStirlingPath.mockResolvedValue("/retreats/stirling");
+    getBlogPostBySlugMock.mockResolvedValue({
+      id: "retreat-post",
+      title: "Retreat post",
+      excerpt: "",
+      content: "",
+      authors: [],
+      tags: [],
+      contextualCta: "workshop",
+    });
+    const content = page.default({ params: Promise.resolve({ slug: "retreat-post" }) }).props
+      .children;
+    const result = await content.type(content.props);
+    expect(result.props.children[1].props.stirlingPath).toBe("/retreats/stirling");
   });
 });

@@ -97,8 +97,8 @@ test("homepage footer signup submits with the footer source", async ({ page }) =
   await footer.getByPlaceholder("Your first name").fill("Jordan");
   await footer.getByPlaceholder("your.email@example.com").fill("jordan@example.com");
   await footer.getByRole("checkbox").check();
-  await expect(footer.getByRole("button", { name: "Subscribe" })).toBeEnabled();
-  await footer.getByRole("button", { name: "Subscribe" }).click();
+  await expect(footer.getByRole("button", { name: "Join my newsletter" })).toBeEnabled();
+  await footer.getByRole("button", { name: "Join my newsletter" }).click();
 
   await expect(
     footer.getByText(

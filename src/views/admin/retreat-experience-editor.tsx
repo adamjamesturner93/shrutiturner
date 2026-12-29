@@ -32,7 +32,7 @@ const eventPageFields = {
   bookingInvitation: "Booking invitation",
   giftLabel: "Gift button label",
   faqMarkdown: "Additional workshop questions and answers (Markdown)",
-  joiningDetails: "Joining from different households (also shown at checkout)",
+  joiningDetails: "Joining from different households",
 } as const;
 type ExperienceContent = {
   eventPage?: import("@/lib/retreats/experience-schema").EventPageContent;

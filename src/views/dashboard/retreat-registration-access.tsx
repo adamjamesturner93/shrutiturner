@@ -5,14 +5,20 @@ import Link from "next/link";
 import { signOut } from "next-auth/react";
 import { Button } from "@/components/ui/button";
 
-export function RetreatRegistrationAccess({ attendeeId }: { attendeeId: string }) {
+export function RetreatRegistrationAccess({
+  attendeeId,
+  claim,
+}: {
+  attendeeId: string;
+  claim?: string;
+}) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   async function switchAccount() {
     setPending(true);
     setError("");
     try {
-      const destination = `/dashboard/retreats/registration/${encodeURIComponent(attendeeId)}`;
+      const destination = `/dashboard/retreats/registration/${encodeURIComponent(attendeeId)}${claim ? `?claim=${claim}` : ""}`;
       await signOut({ redirectTo: `/login?redirect=${encodeURIComponent(destination)}` });
     } catch {
       setError("We couldn’t sign you out. Please try again.");
@@ -26,15 +32,16 @@ export function RetreatRegistrationAccess({ attendeeId }: { attendeeId: string }
     >
       <p className="text-brand-accent text-sm font-medium">Your registration</p>
       <h1 id="registration-access-title" className="text-3xl">
-        Sign in with your invitation email
+        {claim ? "Sign in with your own account" : "Sign in with your invitation email"}
       </h1>
       <p>
-        This registration isn’t available to your current account. Use the email address that
-        received the invitation to complete your own details.
+        {claim
+          ? "This link is for the second guest on a booking. It works once, and can’t be used by the person who booked."
+          : "This registration isn’t available to your current account. Use the email address that received the invitation to complete your own details."}
       </p>
       <p className="text-muted-foreground">
-        Already using that address? Sign in again with an email code to verify it. We’ll bring you
-        back to this registration.
+        {claim ? "Is this your place?" : "Already using that address?"} Sign in again with an email
+        code to verify {claim ? "your address" : "it"}. We’ll bring you back to this registration.
       </p>
       <p className="text-muted-foreground">
         If you bought a place for someone else, they’ll need to complete their own registration.

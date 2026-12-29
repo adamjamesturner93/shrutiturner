@@ -1,2 +1,12 @@
 @import "./tailwind.css";
 @import "./theme.css";
+
+/* Room for the phone action link, so it never covers the footer or the focused control. */
+@media (width < 64rem) {
+  html:has([data-mobile-action]) {
+    scroll-padding-bottom: 6rem;
+  }
+  body:has([data-mobile-action]) footer {
+    padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+  }
+}

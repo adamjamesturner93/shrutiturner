@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
+import { testDatabaseUrl } from "../../scripts/test-db.mjs";
 
 function loadEnvFile(path: string) {
   if (!existsSync(path)) return;
@@ -24,10 +25,7 @@ function loadEnvFile(path: string) {
 
 loadEnvFile(".env");
 
-const connectionString = process.env.DATABASE_URL || process.env.DIRECT_URL;
-if (!connectionString) {
-  throw new Error("Missing DATABASE_URL or DIRECT_URL for test Prisma client.");
-}
+const connectionString = testDatabaseUrl();
 
 const globalForTests = globalThis as unknown as {
   testPrisma: PrismaClient | undefined;

@@ -1,7 +1,15 @@
 import { beforeEach, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ find: vi.fn(), update: vi.fn(), create: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  find: vi.fn(),
+  update: vi.fn(),
+  save: vi.fn(),
+  create: vi.fn(),
+}));
 vi.mock("@/lib/db", () => ({
-  db: { retreatDate: { findUniqueOrThrow: mocks.find, update: mocks.update } },
+  db: {
+    retreatDate: { findUniqueOrThrow: mocks.find, update: mocks.update },
+    $executeRaw: mocks.save,
+  },
 }));
 vi.mock("@/lib/billing/stripe-client", () => ({
   getStripeClient: () => ({ products: { create: mocks.create } }),
@@ -23,10 +31,9 @@ it("creates and saves a product for an existing workshop", async () => {
     expect.objectContaining({ metadata: { workshopDateId: "date" } }),
     { idempotencyKey: "workshop-product:date" }
   );
-  expect(mocks.update).toHaveBeenCalledWith({
-    where: { id: "date" },
-    data: { stripeWorkshopProductId: "prod" },
-  });
+  expect(mocks.save.mock.calls[0].slice(1)).toEqual(["prod", "date"]);
+  // An ordinary update would move updatedAt, and checkout would then refuse the first booking.
+  expect(mocks.update).not.toHaveBeenCalled();
 });
 it("reuses an existing product", async () => {
   mocks.find.mockResolvedValue({

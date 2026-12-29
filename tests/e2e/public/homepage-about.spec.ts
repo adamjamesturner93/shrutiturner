@@ -15,10 +15,12 @@ test("homepage follows the streamlined structure and opens the accessible Venn d
   await expect(
     page.getByRole("banner").getByRole("img", { name: "Shruti Turner" }).locator("..")
   ).toHaveClass(/h-14 sm:h-16/);
-  await expect(page).toHaveTitle("Personal Training, Strength Coaching & Yoga | Shruti Turner");
+  await expect(page).toHaveTitle(
+    "Online Personal Training, Strength Coaching & Yoga | Shruti Turner"
+  );
   await expect(page.locator('meta[name="description"]')).toHaveAttribute(
     "content",
-    "Personalised coaching, strength training and yoga with Shruti Turner. Build fitness, understand your body and discover what you're capable of."
+    "Whether you'd like to get stronger, get back to exercise or enjoy a walking holiday, explore online coaching, yoga workshops and retreats with Shruti Turner."
   );
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
     "href",
@@ -26,7 +28,7 @@ test("homepage follows the streamlined structure and opens the accessible Venn d
   );
   await expect(page.locator('meta[property="og:title"]')).toHaveAttribute(
     "content",
-    "Personal Training, Strength Coaching & Yoga | Shruti Turner"
+    "Online Personal Training, Strength Coaching & Yoga | Shruti Turner"
   );
   await expect(page.locator('meta[property="og:url"]')).toHaveAttribute(
     "content",
@@ -215,13 +217,13 @@ test("homepage follows the streamlined structure and opens the accessible Venn d
   ).toHaveAttribute("href", "/coaching");
   await expect(
     page.getByText(
-      "Personal movement and fitness coaching bringing together rehabilitation, fitness and wellbeing. Built around your body, your goals and your real life."
+      "Personal coaching, strength training and yoga to help you understand your body, improve your fitness and enjoy doing more of the things you love."
     )
   ).toBeVisible();
   await expect(
-    page.getByText("I want newsletter and update emails.", { exact: true })
+    page.getByText(/^I'd like to receive the newsletter and occasional updates/)
   ).toBeVisible();
-  await expect(page.getByText(/unsubscribe anytime/i)).toHaveCount(1);
+  await expect(page.getByText(/unsubscribe at any time/i)).toHaveCount(1);
 
   await expect(page.locator("table")).toHaveCount(0);
   await expect(page.getByText("Stay In The Loop", { exact: true })).toHaveCount(0);
@@ -229,9 +231,12 @@ test("homepage follows the streamlined structure and opens the accessible Venn d
   await expect(mainNavigation.getByRole("link", { name: "About", exact: true })).toBeVisible();
   await expect(mainNavigation.getByRole("link", { name: "Coaching", exact: true })).toBeVisible();
   await expect(
-    page.getByRole("link", { name: "Tell me about your goals", exact: true }).first()
+    page
+      .getByRole("banner")
+      .getByRole("link", { name: /^Enquire/ })
+      .filter({ visible: true })
   ).toHaveAttribute("href", "/coaching/enquire");
-  await expect(mainNavigation.getByRole("link", { name: "Contact", exact: true })).toHaveCount(0);
+  await expect(mainNavigation.getByRole("link", { name: "Contact", exact: true })).toBeVisible();
   const retreatMenu = mainNavigation.locator("summary").filter({ hasText: "Retreats & Workshops" });
   await retreatMenu.click();
   await expect(
@@ -276,12 +281,10 @@ test("about page presents the concise story and collapsible qualifications", asy
   await page.goto("/about");
 
   const main = page.getByRole("main");
-  await expect(page).toHaveTitle(
-    "About Shruti Turner | Strength Coach, Yoga Teacher & Rehabilitation PhD"
-  );
+  await expect(page).toHaveTitle("About Shruti Turner | Strength Coach & Yoga Teacher");
   await expect(page.locator('meta[name="description"]')).toHaveAttribute(
     "content",
-    "Meet Shruti, a strength and conditioning coach and yoga teacher combining rehabilitation research, coaching and lived experience."
+    "Find out how my PhD in Rehabilitation, teaching yoga and living with inflammatory arthritis have shaped the way I coach."
   );
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
     "href",
@@ -289,7 +292,7 @@ test("about page presents the concise story and collapsible qualifications", asy
   );
   await expect(page.locator('meta[property="og:title"]')).toHaveAttribute(
     "content",
-    "Meet Shruti Turner | Research, Coaching & Lived Experience"
+    "About Shruti Turner | Strength Coach & Yoga Teacher"
   );
   await expect(page.locator('meta[property="og:url"]')).toHaveAttribute(
     "content",
@@ -314,6 +317,9 @@ test("about page presents the concise story and collapsible qualifications", asy
   await expect(
     main.getByRole("img", { name: "Shruti Turner smiling while hiking in Patagonia" })
   ).toBeVisible();
+  await expect(
+    main.getByRole("img", { name: "Shruti on the O Trek in Torres del Paine, Patagonia" })
+  ).toHaveAttribute("src", /shruti\.jpeg/);
   await expect(
     main.getByRole("heading", {
       name: "A little about me.",

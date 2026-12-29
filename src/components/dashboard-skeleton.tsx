@@ -98,7 +98,7 @@ export function DashboardShellSkeleton({
         </div>
       </div>
 
-      <main className="min-h-screen flex-1 pt-14 lg:ml-72 lg:pt-0">
+      <main className="min-h-screen min-w-0 flex-1 pt-14 lg:ml-72 lg:pt-0">
         <div className={contentClassName}>{children}</div>
       </main>
     </div>
@@ -135,7 +135,7 @@ export function AdminShellSkeleton({ children }: { children: ReactNode }) {
         </div>
       </div>
 
-      <main className="min-h-screen flex-1 pt-14 lg:ml-72 lg:pt-0">
+      <main className="min-h-screen min-w-0 flex-1 pt-14 lg:ml-72 lg:pt-0">
         <div className="mx-auto max-w-[92rem] p-6 md:p-8 lg:p-10">{children}</div>
       </main>
     </div>

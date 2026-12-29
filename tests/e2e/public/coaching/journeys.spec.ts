@@ -84,7 +84,7 @@ test("coaching page presents three coaching options after the human process", as
     .getByRole("heading", { name: "Responsive Coaching" })
     .locator("xpath=ancestor::article");
   expect(await oneToOneCard.locator("ul li span").allTextContents()).toEqual([
-    "Reactive programme adjustments as your needs change.",
+    "I’ll adjust your programme as things change, so you don’t have to wait for your next review.",
     "Ongoing direct messaging through Everfit, typically answered within 24 hours.",
     "Nutrition guidance.",
     "More collaborative planning and adaptation.",
@@ -96,15 +96,13 @@ test("coaching page presents three coaching options after the human process", as
     })
   ).toBeVisible();
   for (const foundation of [
-    "A personalised training programme.",
-    "A 30-minute coaching call each month.",
     "Exercise demonstrations, guidance and alternatives.",
-    "Feedback and check-ins through Everfit.",
     "Programme reviews and progressions.",
     "Opportunities to ask questions and understand your training.",
   ]) {
     await expect(main.getByText(foundation, { exact: true }).last()).toBeVisible();
   }
+  await expect(main.getByText("Consultation before payment")).toHaveCount(0);
   await expect(main.getByRole("link", { name: "Enquire" }).first()).toHaveAttribute(
     "href",
     "/coaching/enquire"
@@ -223,3 +221,43 @@ test("legacy coaching application redirects to the live enquiry form", async ({ 
     .analyze();
   expect(accessibilityResults.violations).toEqual([]);
 });
+
+for (const viewport of [
+  { width: 1280, height: 900 },
+  { width: 390, height: 844 },
+])
+  test(`coaching enquiry needs consent and can be retried after a failure (${viewport.width}px)`, async ({
+    page,
+  }) => {
+    const sent: Array<{ consent: boolean; support: string }> = [];
+    await page.setViewportSize(viewport);
+    await page.addInitScript(() => sessionStorage.setItem("newsletter_shown", "true"));
+    await page.route("**/api/coaching/enquiries", async (route) => {
+      sent.push(route.request().postDataJSON());
+      const failed = sent.length === 1;
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      await route.fulfill({
+        status: failed ? 500 : 200,
+        contentType: "application/json",
+        body: failed ? '{"message":"Please try again."}' : '{"ok":true,"id":"enquiry-1"}',
+      });
+    });
+    await page.goto("/coaching/enquire");
+    const form = page.locator("#enquiry-form");
+    const send = form.getByRole("button", { name: "Send my enquiry" });
+    await form.getByLabel("Name *").fill("Taylor Jordan");
+    await form.getByLabel("Email address *").fill("taylor@example.com");
+    await form.getByLabel(/What would you like to achieve/).fill("Climb the stairs easily");
+    await expect(send).toBeDisabled();
+    await expect(() => form.getByRole("checkbox").check({ timeout: 2_000 })).toPass();
+    await send.dblclick();
+    await expect(form.getByRole("alert")).toHaveText("Please try again.");
+    expect(sent).toHaveLength(1);
+    await expect(form.getByLabel(/What would you like to achieve/)).toHaveValue(
+      "Climb the stairs easily"
+    );
+    await send.click();
+    await expect(form.getByRole("status")).toContainText("Thank you for getting in touch.");
+    expect(sent).toHaveLength(2);
+    expect(sent[1]).toMatchObject({ consent: true, support: "Climb the stairs easily" });
+  });

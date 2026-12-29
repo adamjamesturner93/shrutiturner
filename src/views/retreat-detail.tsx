@@ -2,8 +2,12 @@
 import { RetreatTicketChoices } from "@/components/retreat-ticket-choices";
 import { pairSavings } from "@/lib/retreats/pair-savings";
 import { track } from "@/lib/analytics/client";
+import { trackSelectedTicket } from "@/lib/analytics/conversions";
 import { stirlingDateId } from "@/lib/retreats/stirling";
-import { groupRoomChoices, isPrivateRoom } from "@/lib/retreats/room-choice";
+import { isPrivateRoom } from "@/lib/retreats/room-choice";
+import { evenBullets, sentenceCase, withRealNewlines } from "@/lib/retreats/tidy-copy";
+import { MobileStickyLink } from "@/components/mobile-sticky-link";
+import { StirlingBooking } from "@/components/stirling-booking";
 import { AnalyticsPage } from "@/components/analytics/page";
 
 import { RetreatRoomChoices } from "@/components/retreat-room-choices";
@@ -38,9 +42,12 @@ import {
 import {
   formatRetreatDate,
   formatRetreatDateTimeRange,
+  getBookableRates,
+  getSelectableRates,
   getRetreatPriceSummary,
   getRetreatRoomOptionPriceSummary,
   getRetreatRoomRatePlans as getRoomRatePlans,
+  getRetreatStartingPrice,
 } from "@/lib/retreats/presentation";
 import type { RetreatCombinedContent, RetreatRoomOptionContent } from "@/lib/content/types";
 import { useI18n } from "@/lib/use-i18n";
@@ -133,7 +140,13 @@ export function RetreatDetailPage({
   otherRetreatsAtVenue = [],
   initialDateId,
 }: RetreatDetailPageProps) {
-  const retreat = retreatProp ?? null;
+  const retreat = useMemo(
+    () =>
+      retreatProp?.dates.some((date) => date.id === stirlingDateId)
+        ? withRealNewlines(retreatProp)
+        : (retreatProp ?? null),
+    [retreatProp]
+  );
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -173,15 +186,7 @@ export function RetreatDetailPage({
   const selectedRoom =
     selectedDate?.roomOptions.find((roomOption) => roomOption.id === selectedRoomId) || null;
   const selectedRoomRatePlans = useMemo(
-    () =>
-      selectedRoom
-        ? getRoomRatePlans(selectedRoom).filter(
-            (rate) =>
-              selectedDate?.eventKind !== "online_workshop" ||
-              rate.guestCount === 1 ||
-              Math.min(selectedRoom.availableSpots, selectedDate.availableSpaces) >= 2
-          )
-        : [],
+    () => (selectedRoom ? getSelectableRates(selectedDate, selectedRoom) : []),
     [selectedRoom, selectedDate]
   );
 
@@ -207,7 +212,9 @@ export function RetreatDetailPage({
     if (!retreat) return 0;
     const deposits = (selectedDate ? [selectedDate] : []).flatMap((date) =>
       date.roomOptions.flatMap((roomOption) =>
-        getRoomRatePlans(roomOption).map((ratePlan) => getRatePlanDeposit(roomOption, ratePlan))
+        getBookableRates(date, roomOption).map((ratePlan) =>
+          getRatePlanDeposit(roomOption, ratePlan)
+        )
       )
     );
     return deposits.length > 0 ? Math.min(...deposits) : 0;
@@ -217,7 +224,9 @@ export function RetreatDetailPage({
     if (!retreat) return null;
     const activeRates = (selectedDate ? [selectedDate] : []).flatMap((date) =>
       date.roomOptions.flatMap((roomOption) =>
-        getRoomRatePlans(roomOption).filter((ratePlan) => getEarlyBirdSavingPence(ratePlan) > 0)
+        getBookableRates(date, roomOption).filter(
+          (ratePlan) => getEarlyBirdSavingPence(ratePlan) > 0
+        )
       )
     );
     if (activeRates.length === 0) return null;
@@ -262,7 +271,11 @@ export function RetreatDetailPage({
   const experienceLabel = selectedEventKind.includes("workshop") ? "workshop" : "retreat";
   const optionLabel = requiresAccommodation ? "room" : "ticket";
   const selectedRoomAvailable = Boolean(
-    selectedRoom && !selectedRoom.isWaitlistOnly && selectedRoom.availableSpots > 0
+    selectedDate &&
+    selectedRoom &&
+    getBookableRates(selectedDate, selectedRoom).some(
+      (rate) => rate.guestCount === selectedGuestCount
+    )
   );
   const hasMultipleDates = retreat.dates.length > 1;
   const hasMultipleOptions = (selectedDate?.roomOptions.length || 0) > 1;
@@ -270,6 +283,8 @@ export function RetreatDetailPage({
   const selectedTimezone = selectedDate?.timezone || "Europe/London";
   const selectedVenue = selectedDate?.venue || retreat.venue;
   const stirling = selectedDate?.id === stirlingDateId;
+  const connection = retreat.slug === "the-nature-of-connection";
+  const bullets = (items: string[]) => (stirling ? evenBullets(items) : items);
   const eventPage = retreat.eventPage;
   const workshop = selectedDate && isLiveOnlineExperience && Boolean(eventPage);
   const single = selectedRoomRatePlans.find((rate) => rate.guestCount === 1);
@@ -319,35 +334,19 @@ export function RetreatDetailPage({
                     }{" "}
                     · {selectedGuestCount} {selectedGuestCount === 1 ? "guest" : "guests"}
                   </p>
-                  {paymentCopy ? (
-                    <dl className="space-y-1">
-                      {[
-                        ["Total cost", formatMoney(total, retreat.currency)],
-                        ["Due today", formatMoney(deposit, retreat.currency)],
-                        ["Remaining balance", formatMoney(total - deposit, retreat.currency)],
-                        ["Balance due", paymentCopy.balanceDeadline],
-                      ].map(([label, value]) => (
-                        <div className="flex flex-wrap justify-between gap-x-3" key={label}>
-                          <dt>{label}</dt>
-                          <dd>{value}</dd>
-                        </div>
-                      ))}
-                    </dl>
-                  ) : (
-                    <>
-                      <p>
-                        {formatMoney(total, retreat.currency)} total ·{" "}
-                        {formatMoney(deposit, retreat.currency)} due today
-                      </p>
-                      <p className="text-muted-foreground">
-                        {formatMoney(Math.max(0, total - deposit), retreat.currency)} remaining
-                        balance
-                        {selectedDate?.balanceDueAt
-                          ? ` · due ${formatRetreatDate(selectedDate.balanceDueAt, selectedTimezone)}`
-                          : ""}
-                      </p>
-                    </>
-                  )}
+                  <>
+                    <p>
+                      {formatMoney(total, retreat.currency)} total ·{" "}
+                      {formatMoney(deposit, retreat.currency)} due today
+                    </p>
+                    <p className="text-muted-foreground">
+                      {formatMoney(Math.max(0, total - deposit), retreat.currency)} remaining
+                      balance
+                      {selectedDate?.balanceDueAt
+                        ? ` · due ${formatRetreatDate(selectedDate.balanceDueAt, selectedTimezone)}`
+                        : ""}
+                    </p>
+                  </>
                 </div>
               );
             })()
@@ -376,6 +375,9 @@ export function RetreatDetailPage({
     </div>
   );
   const heroImageSrc = getRetreatCardImageSrc(retreat);
+  const heroPrice = stirling
+    ? getRetreatStartingPrice(selectedDate, retreat.normalPrice * 100)
+    : priceSummary;
   const hasEarlyBirdPricing = Boolean(
     selectedDate?.roomOptions.some((roomOption) =>
       getRoomRatePlans(roomOption).some((ratePlan) =>
@@ -489,14 +491,109 @@ export function RetreatDetailPage({
       </div>
     ) : null;
 
+  const dateChoices = (
+    <>
+      <h3 className="text-lg">{hasMultipleDates ? "Choose your date" : "Date"}</h3>
+      {invalidInitialDate && !selectedDate ? (
+        <div
+          role="alert"
+          className="border-destructive/30 bg-destructive/5 text-foreground mt-4 flex gap-3 rounded-[1rem] border p-4 text-sm"
+        >
+          <AlertCircle aria-hidden="true" className="text-destructive mt-0.5 h-5 w-5 shrink-0" />
+          <p>
+            That date is no longer available. Choose one of the current dates below before booking.
+          </p>
+        </div>
+      ) : null}
+      <div className="mt-4 grid gap-3">
+        {hasMultipleDates || !selectedDate ? (
+          retreat.dates.map((date) => {
+            const isSelected = date.id === selectedDate?.id;
+            return (
+              <button
+                key={date.id}
+                type="button"
+                aria-pressed={isSelected}
+                onClick={() => {
+                  setSelectedDateId(date.id);
+                  const params = new URLSearchParams(searchParams.toString());
+                  params.set("date", date.id);
+                  router.replace(`${pathname}?${params.toString()}`, { scroll: false });
+                  const nextRoomId = getDefaultRoomOptionId(date);
+                  const nextRoom =
+                    date.roomOptions.find((roomOption) => roomOption.id === nextRoomId) ||
+                    date.roomOptions[0] ||
+                    null;
+                  setSelectedRoomId(
+                    (date.eventKind || selectedEventKind) === "residential_retreat"
+                      ? ""
+                      : nextRoomId
+                  );
+                  setBedPreference("double");
+                  setSelectedGuestCount(getDefaultGuestCount(nextRoom));
+                }}
+                className={`rounded-[1rem] border p-4 text-left transition-colors ${
+                  isSelected ? "border-brand-accent bg-brand-accent/5" : "hover:bg-secondary/20"
+                }`}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p>{formatRetreatDateTimeRange(date.startDate, date.endDate, date.timezone)}</p>
+                    <p className="text-muted-foreground mt-1 text-sm">
+                      Limited to {date.totalSpaces} places
+                    </p>
+                    {isLiveOnlineExperience ? (
+                      <p className="text-muted-foreground mt-1 text-sm">
+                        Times shown in {date.timezone || "Europe/London"}
+                      </p>
+                    ) : null}
+                  </div>
+                  <Calendar className="text-brand-accent h-4 w-4" />
+                </div>
+              </button>
+            );
+          })
+        ) : selectedDate ? (
+          <div className="border-brand-dark/10 rounded-[1rem] border p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p>
+                  {formatRetreatDateTimeRange(
+                    selectedDate.startDate,
+                    selectedDate.endDate,
+                    selectedDate.timezone
+                  )}
+                </p>
+                <p className="text-muted-foreground mt-1 text-sm">
+                  Limited to {selectedDate.totalSpaces} places
+                </p>
+                {isLiveOnlineExperience ? (
+                  <p className="text-muted-foreground mt-1 text-sm">
+                    Times shown in {selectedTimezone}
+                  </p>
+                ) : null}
+              </div>
+              <Calendar className="text-brand-accent h-4 w-4" />
+            </div>
+          </div>
+        ) : null}
+      </div>
+    </>
+  );
+  const chooseRoom = (room: RetreatRoomOptionContent | null) => {
+    setSelectedRoomId(room?.id || "");
+    if (room && room.availableSpots > 0 && !room.isWaitlistOnly)
+      track("room_selected", {
+        event_id: retreat.slug,
+        event_type: "retreat",
+        room_category: isPrivateRoom(room) ? "private" : "shared",
+        occupancy: selectedGuestCount === 2 ? 2 : 1,
+      });
+  };
+
   return (
     <Layout>
       <AnalyticsPage path={`/retreats/${retreat.slug}`} />
-      <SEO
-        title={`${retreat.title} - Shruti Turner`}
-        description={retreat.shortDescription}
-        canonicalUrl={`https://shrutiturner.co.uk/retreats/${retreat.slug}`}
-      />
 
       <section className="bg-brand-dark relative isolate overflow-hidden px-4 py-10 text-white md:py-14">
         <ImageWithFallback
@@ -545,8 +642,9 @@ export function RetreatDetailPage({
               <span className="border-brand-white/12 text-brand-white/84 rounded-full border bg-black/35 px-4 py-2 text-sm">
                 {ticketPrices ?? (
                   <>
-                    {priceSummary.isFromPrice ? "From " : ""}
-                    {formatMoney(priceSummary.lowestPricePence, retreat.currency)}
+                    {heroPrice.isFromPrice ? "From " : ""}
+                    {formatMoney(heroPrice.lowestPricePence, retreat.currency)}
+                    {stirling ? " per person" : ""}
                   </>
                 )}
               </span>
@@ -600,7 +698,7 @@ export function RetreatDetailPage({
             {ticketPrices && eventPage?.pairInvitation && (
               <p className="mt-5">{eventPage.pairInvitation}</p>
             )}
-            {isOnlineExperience && selectedRoomRatePlans.length === 2 && (
+            {!connection && isOnlineExperience && selectedRoomRatePlans.length === 2 && (
               <p className="mt-5 text-lg font-medium">
                 {pairSavings(
                   getEffectiveRetreatRatePricePence(selectedRoomRatePlans[0]),
@@ -614,7 +712,7 @@ export function RetreatDetailPage({
                 size="lg"
                 className="bg-brand-accent-light text-brand-dark hover:bg-brand-accent-light/90"
               >
-                <a href="#booking">
+                <a href="#booking" data-hero-cta>
                   {stirling
                     ? "Choose your room"
                     : hasMultipleDates
@@ -694,7 +792,7 @@ export function RetreatDetailPage({
                   </p>
                 )}
                 <ul className="mt-6 space-y-4">
-                  {retreat.suitableFor.map((item) => (
+                  {bullets(retreat.suitableFor).map((item) => (
                     <li key={item} className="flex items-start gap-3">
                       <Check className="text-brand-accent mt-0.5 h-5 w-5 flex-shrink-0" />
                       <span className="text-muted-foreground leading-relaxed">{item}</span>
@@ -719,7 +817,7 @@ export function RetreatDetailPage({
                   {eventPage?.includedHeading || "What's included"}
                 </h2>
                 <ul className="mt-7 grid gap-x-7 gap-y-5 md:grid-cols-2">
-                  {retreat.included.map((item) => (
+                  {bullets(retreat.included).map((item) => (
                     <li key={item} className="flex items-start gap-3">
                       <span className="mt-0.5 rounded-full bg-white/15 p-1">
                         <Check aria-hidden="true" className="h-4 w-4" />
@@ -733,7 +831,7 @@ export function RetreatDetailPage({
                 <div className="border-t border-white/20 bg-white/5 p-7 md:px-9">
                   <h3 className="mb-4 text-xl">Not included</h3>
                   <ul className="grid gap-3 md:grid-cols-2">
-                    {retreat.notIncluded.map((item) => (
+                    {bullets(retreat.notIncluded).map((item) => (
                       <li key={item} className="flex items-start gap-3">
                         <X aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0" />
                         <span>{item}</span>
@@ -871,7 +969,7 @@ export function RetreatDetailPage({
                 </div>
                 {stirling && selectedVenue?.accessibilityNotes && (
                   <div className="mt-8 border-t pt-8">
-                    <h3 className="text-2xl">Accessibility</h3>
+                    <h3 className="text-2xl">Accessibility and getting around</h3>
                     <MarkdownContent className="text-muted-foreground mt-3 leading-relaxed">
                       {selectedVenue.accessibilityNotes}
                     </MarkdownContent>
@@ -899,7 +997,9 @@ export function RetreatDetailPage({
                     key={addon.id}
                     className="marketing-panel space-y-3 rounded-[1.85rem] p-7 md:p-8"
                   >
-                    <h2 className="text-2xl">{addon.name}</h2>
+                    <h2 className="text-2xl">
+                      {sentenceCase(addon.name, ["Shruti", retreat.location, selectedLocation])}
+                    </h2>
                     <p>{addon.description}</p>
                     <p className="font-medium">
                       {formatMoney(addon.pricePence, addon.currency)} ·{" "}
@@ -919,7 +1019,7 @@ export function RetreatDetailPage({
               <div className="border-brand-dark/10 bg-background rounded-[1.85rem] border p-7 shadow-[0_18px_40px_rgba(46,31,51,0.05)]">
                 <h2 className="text-3xl md:text-4xl">What to bring</h2>
                 <ul className="mt-5 grid gap-3 sm:grid-cols-2">
-                  {retreat.whatToBring.map((item) => (
+                  {bullets(retreat.whatToBring).map((item) => (
                     <li key={item} className="text-muted-foreground flex items-start gap-3">
                       <Check className="text-brand-accent mt-0.5 h-5 w-5 flex-shrink-0" />
                       <span>{item}</span>
@@ -950,7 +1050,11 @@ export function RetreatDetailPage({
                 {selectedDate.isRecorded === false && (
                   <div>
                     <h3 className="text-xl">Will the workshop be recorded?</h3>
-                    <p>No.</p>
+                    <p>
+                      {connection
+                        ? "No, I won’t be recording the workshop. I’d like everyone to feel comfortable joining in, whether you fancy sharing your thoughts or you’d prefer to listen."
+                        : "No, this workshop won’t be recorded."}
+                    </p>
                   </div>
                 )}
                 <div>
@@ -1010,8 +1114,8 @@ export function RetreatDetailPage({
                   book.
                 </p>
                 <p>
-                  Your remaining balance is due by {paymentCopy.balanceDeadline}. If you’ve already
-                  paid some or all of the balance, I’ll review that payment separately.
+                  If you’ve already paid some or all of the balance, I’ll review that payment
+                  separately.
                 </p>
                 <p>
                   Independently booked travel and accommodation costs aren’t reimbursed unless the
@@ -1063,314 +1167,210 @@ export function RetreatDetailPage({
               tabIndex={-1}
               className="bg-background scroll-mt-40 rounded-[1.9rem] border p-6 shadow-lg lg:sticky lg:top-40 lg:max-h-[calc(100dvh-11rem)] lg:overflow-y-auto lg:overscroll-contain"
             >
-              <div className="min-w-0">
-                <div className="bg-brand-dark -mx-6 -mt-6 mb-5 rounded-t-[1.9rem] p-6 text-white">
-                  {workshop && eventPage?.bookingInvitation ? (
-                    <>
-                      <h2 className="text-2xl">
-                        Join me on{" "}
-                        {new Intl.DateTimeFormat("en-GB", {
-                          day: "numeric",
-                          month: "long",
-                          timeZone: selectedTimezone,
-                        }).format(new Date(selectedDate.startDate))}
-                        .
-                      </h2>
-                      <p className="mt-3">{eventPage.bookingInvitation}</p>{" "}
-                    </>
-                  ) : (
-                    <p className="text-sm tracking-[0.16em] uppercase">Book your place</p>
-                  )}
-                  <p className="mt-2 text-3xl">
-                    {ticketPrices ?? (
-                      <>From {formatMoney(priceSummary.lowestPricePence, retreat.currency)}</>
-                    )}
-                  </p>
-                </div>
-                {paymentCopy ? (
-                  <div className="space-y-2 text-sm leading-relaxed">
-                    <p className="font-medium">{paymentCopy.choice}</p>
-                    <p>{paymentCopy.deadlines}</p>
-                    <a
-                      className="text-brand-accent inline-block py-1 underline underline-offset-4"
-                      href="#cancellation"
-                    >
-                      View cancellation arrangements
-                    </a>
-                  </div>
-                ) : depositFromPence > 0 && !isFullPaymentOnly ? (
-                  <p className="text-muted-foreground mt-2 text-sm">
-                    Deposit from {formatMoney(depositFromPence, retreat.currency)}, balance{" "}
-                    {selectedDate?.balanceDueAt
-                      ? `due ${formatRetreatDate(selectedDate.balanceDueAt, selectedTimezone)}`
-                      : "later"}
-                  </p>
-                ) : isFullPaymentOnly ? (
-                  <p className="text-muted-foreground mt-2 text-sm">Full payment at checkout</p>
-                ) : null}
-                {!paymentCopy && selectedDate?.refundNotes && (
-                  <p className="mt-2 text-sm">{selectedDate.refundNotes}</p>
-                )}
-                {stirling && (
-                  <div className="mt-5 space-y-3 border-t pt-4 text-sm">
-                    {groupRoomChoices(selectedDate.roomOptions).map((group) => (
-                      <div key={group.id}>
-                        <p className="font-medium">{group.label}</p>
-                        <p className="text-muted-foreground">
-                          {group.available ? (
-                            <>
-                              From {formatMoney(group.pricePence, retreat.currency)}{" "}
-                              {group.privateRoom ? "per room" : "per bed"}
-                            </>
-                          ) : (
-                            "Sold out"
-                          )}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                )}
-                {hasEarlyBirdPricing ? (
-                  <p className="text-muted-foreground mt-3 text-sm">
-                    Early bird pricing until {fmtDate(retreat.earlyBirdDeadline)}. Standard prices
-                    from{" "}
-                    {formatMoney(earlyBirdSummary?.standardPriceFromPence || 0, retreat.currency)};
-                    save up to{" "}
-                    {formatMoney(earlyBirdSummary?.maximumSavingPence || 0, retreat.currency)}.
-                  </p>
-                ) : null}
-
-                <div className="mt-8">
-                  <h3 className="text-lg">{hasMultipleDates ? "Choose your date" : "Date"}</h3>
-                  {invalidInitialDate && !selectedDate ? (
-                    <div
-                      role="alert"
-                      className="border-destructive/30 bg-destructive/5 text-foreground mt-4 flex gap-3 rounded-[1rem] border p-4 text-sm"
-                    >
-                      <AlertCircle
-                        aria-hidden="true"
-                        className="text-destructive mt-0.5 h-5 w-5 shrink-0"
-                      />
-                      <p>
-                        That date is no longer available. Choose one of the current dates below
-                        before booking.
-                      </p>
-                    </div>
-                  ) : null}
-                  <div className="mt-4 grid gap-3">
-                    {hasMultipleDates || !selectedDate ? (
-                      retreat.dates.map((date) => {
-                        const isSelected = date.id === selectedDate?.id;
-                        return (
-                          <button
-                            key={date.id}
-                            type="button"
-                            aria-pressed={isSelected}
-                            onClick={() => {
-                              setSelectedDateId(date.id);
-                              const params = new URLSearchParams(searchParams.toString());
-                              params.set("date", date.id);
-                              router.replace(`${pathname}?${params.toString()}`, { scroll: false });
-                              const nextRoomId = getDefaultRoomOptionId(date);
-                              const nextRoom =
-                                date.roomOptions.find(
-                                  (roomOption) => roomOption.id === nextRoomId
-                                ) ||
-                                date.roomOptions[0] ||
-                                null;
-                              setSelectedRoomId(
-                                (date.eventKind || selectedEventKind) === "residential_retreat"
-                                  ? ""
-                                  : nextRoomId
-                              );
-                              setBedPreference("double");
-                              setSelectedGuestCount(getDefaultGuestCount(nextRoom));
-                            }}
-                            className={`rounded-[1rem] border p-4 text-left transition-colors ${
-                              isSelected
-                                ? "border-brand-accent bg-brand-accent/5"
-                                : "hover:bg-secondary/20"
-                            }`}
-                          >
-                            <div className="flex items-start justify-between gap-3">
-                              <div>
-                                <p>
-                                  {formatRetreatDateTimeRange(
-                                    date.startDate,
-                                    date.endDate,
-                                    date.timezone
-                                  )}
-                                </p>
-                                <p className="text-muted-foreground mt-1 text-sm">
-                                  Limited to {date.totalSpaces} places
-                                </p>
-                                {isLiveOnlineExperience ? (
-                                  <p className="text-muted-foreground mt-1 text-sm">
-                                    Times shown in {date.timezone || "Europe/London"}
-                                  </p>
-                                ) : null}
-                              </div>
-                              <Calendar className="text-brand-accent h-4 w-4" />
-                            </div>
-                          </button>
-                        );
-                      })
-                    ) : selectedDate ? (
-                      <div className="border-brand-dark/10 rounded-[1rem] border p-4">
-                        <div className="flex items-start justify-between gap-3">
-                          <div>
-                            <p>
-                              {formatRetreatDateTimeRange(
-                                selectedDate.startDate,
-                                selectedDate.endDate,
-                                selectedDate.timezone
-                              )}
-                            </p>
-                            <p className="text-muted-foreground mt-1 text-sm">
-                              Limited to {selectedDate.totalSpaces} places
-                            </p>
-                            {isLiveOnlineExperience ? (
-                              <p className="text-muted-foreground mt-1 text-sm">
-                                Times shown in {selectedTimezone}
-                              </p>
-                            ) : null}
-                          </div>
-                          <Calendar className="text-brand-accent h-4 w-4" />
-                        </div>
-                      </div>
-                    ) : null}
-                  </div>
-                </div>
-
-                {selectedDate && !requiresAccommodation && !hasMultipleOptions ? (
-                  <section className="mt-5" aria-label="Your ticket">
-                    <h3 className="mb-3 text-xl">Your ticket</h3>
-                    {isOnlineExperience &&
-                    selectedRoom &&
-                    getRoomRatePlans(selectedRoom).some((r) => r.guestCount === 2) ? (
-                      <RetreatTicketChoices
-                        rates={selectedRoomRatePlans}
-                        currency={retreat.currency}
-                        selected={selectedGuestCount}
-                        places={Math.min(
-                          selectedRoom.availableSpots,
-                          selectedDate?.availableSpaces ?? 0
-                        )}
-                        onSelect={setSelectedGuestCount}
-                      />
+              {stirling ? (
+                <StirlingBooking
+                  date={selectedDate}
+                  dateChoices={hasMultipleDates ? dateChoices : undefined}
+                  slug={retreat.slug}
+                  normalPrice={retreat.normalPrice}
+                  money={(pence) => formatMoney(pence, retreat.currency)}
+                  currency={retreat.currency}
+                  room={selectedRoom}
+                  guestCount={selectedGuestCount}
+                  bedPreference={bedPreference}
+                  totalPence={selectedRate ? getEffectiveRetreatRatePricePence(selectedRate) : null}
+                  dueTodayPence={selectedDueToday}
+                  checkoutHref={checkoutHref}
+                  giftHref={giftHref}
+                  giftLabel={eventPage?.giftLabel || "Buy as a gift"}
+                  contactHref={contactHref}
+                  onGuestCountChange={setSelectedGuestCount}
+                  onBedPreferenceChange={setBedPreference}
+                  onRoomChange={chooseRoom}
+                />
+              ) : (
+                <div className="min-w-0">
+                  <div className="bg-brand-dark -mx-6 -mt-6 mb-5 rounded-t-[1.9rem] p-6 text-white">
+                    {workshop && eventPage?.bookingInvitation ? (
+                      <>
+                        <h2 className="text-2xl">
+                          Join me on{" "}
+                          {new Intl.DateTimeFormat("en-GB", {
+                            day: "numeric",
+                            month: "long",
+                            timeZone: selectedTimezone,
+                          }).format(new Date(selectedDate.startDate))}
+                          .
+                        </h2>
+                        <p className="mt-3">{eventPage.bookingInvitation}</p>{" "}
+                      </>
                     ) : (
-                      selectedDate.roomOptions.map(renderRoomOption)
+                      <p className="text-sm tracking-[0.16em] uppercase">Book your place</p>
                     )}
-                  </section>
-                ) : selectedDate ? (
-                  <details className="mt-5 rounded-2xl border p-4">
-                    <summary className="cursor-pointer font-medium">
-                      {hasMultipleOptions ? `Choose your ${optionLabel}` : `Your ${optionLabel}`}
-                      <span className="text-muted-foreground mt-1 block text-sm font-normal">
-                        {selectedRoom
-                          ? requiresAccommodation
-                            ? selectedRoomSummary(selectedRoom, selectedGuestCount, bedPreference)
-                                .label
-                            : selectedRoom.label
-                          : "Select your place"}
-                      </span>
-                    </summary>
-                    <div className="mt-4 grid gap-3">
-                      {requiresAccommodation ? (
-                        <RetreatRoomChoices
-                          key={selectedDate.id}
-                          options={selectedDate.roomOptions}
-                          selectedId={selectedRoomId}
+                    <p className="mt-2 text-3xl">
+                      {ticketPrices ?? (
+                        <>
+                          {priceSummary.isFromPrice && "From "}
+                          {formatMoney(priceSummary.lowestPricePence, retreat.currency)}
+                        </>
+                      )}
+                    </p>
+                  </div>
+                  {depositFromPence > 0 && !isFullPaymentOnly ? (
+                    <p className="text-muted-foreground mt-2 text-sm">
+                      Deposit from {formatMoney(depositFromPence, retreat.currency)}, balance{" "}
+                      {selectedDate?.balanceDueAt
+                        ? `due ${formatRetreatDate(selectedDate.balanceDueAt, selectedTimezone)}`
+                        : "later"}
+                    </p>
+                  ) : isFullPaymentOnly ? (
+                    <p className="text-muted-foreground mt-2 text-sm">Full payment at checkout</p>
+                  ) : null}
+                  {selectedDate?.refundNotes && (
+                    <p className="mt-2 text-sm">{selectedDate.refundNotes}</p>
+                  )}
+                  {hasEarlyBirdPricing ? (
+                    <p className="text-muted-foreground mt-3 text-sm">
+                      Early bird pricing until {fmtDate(retreat.earlyBirdDeadline)}. Standard prices
+                      from{" "}
+                      {formatMoney(earlyBirdSummary?.standardPriceFromPence || 0, retreat.currency)}
+                      ; save up to{" "}
+                      {formatMoney(earlyBirdSummary?.maximumSavingPence || 0, retreat.currency)}.
+                    </p>
+                  ) : null}
+
+                  <div className="mt-8">{dateChoices}</div>
+
+                  {selectedDate && !requiresAccommodation && !hasMultipleOptions ? (
+                    <section className="mt-5" aria-label="Your ticket">
+                      <h3 className="mb-3 text-xl">Your ticket</h3>
+                      {isOnlineExperience &&
+                      selectedRoom &&
+                      getRoomRatePlans(selectedRoom).some((r) => r.guestCount === 2) ? (
+                        <RetreatTicketChoices
+                          rates={selectedRoomRatePlans}
                           currency={retreat.currency}
-                          guestCount={selectedGuestCount}
-                          onGuestCountChange={setSelectedGuestCount}
-                          bedPreference={bedPreference}
-                          onBedPreferenceChange={setBedPreference}
-                          onSelect={(room) => {
-                            setSelectedRoomId(room?.id || "");
-                            if (room && room.availableSpots > 0 && !room.isWaitlistOnly)
-                              track("room_selected", {
-                                event_id: retreat.slug,
-                                event_type: "retreat",
-                                room_category: isPrivateRoom(room) ? "private" : "shared",
-                                occupancy: selectedGuestCount === 2 ? 2 : 1,
-                              });
+                          selected={selectedGuestCount}
+                          places={Math.min(
+                            selectedRoom.availableSpots,
+                            selectedDate?.availableSpaces ?? 0
+                          )}
+                          onSelect={(count) => {
+                            trackSelectedTicket(retreat.slug, selectedDate?.eventKind, count);
+                            setSelectedGuestCount(count);
                           }}
                         />
                       ) : (
                         selectedDate.roomOptions.map(renderRoomOption)
                       )}
-                    </div>
-                    {!requiresAccommodation && selectedRoom && selectedRoomRatePlans.length > 1 ? (
-                      <div className="mt-5">
-                        <p className="text-muted-foreground text-sm">
-                          How many people are you booking for?
-                        </p>
-                        <div className="mt-3 grid gap-2">
-                          {selectedRoomRatePlans.map((ratePlan) => (
-                            <button
-                              key={ratePlan.guestCount}
-                              type="button"
-                              aria-pressed={selectedGuestCount === ratePlan.guestCount}
-                              onClick={() => setSelectedGuestCount(ratePlan.guestCount)}
-                              className={`rounded-[0.9rem] border px-4 py-3 text-left text-sm transition-colors ${
-                                selectedGuestCount === ratePlan.guestCount
-                                  ? "border-brand-accent bg-brand-accent/5"
-                                  : "hover:bg-secondary/20"
-                              }`}
-                            >
-                              <span className="font-medium">
-                                {getGuestCountLabel(ratePlan.guestCount)}
-                              </span>
-                              <span className="text-muted-foreground ml-2">
-                                {formatMoney(
-                                  getEffectiveRetreatRatePricePence(ratePlan),
-                                  retreat.currency
-                                )}{" "}
-                                total
-                              </span>
-                              {isRetreatEarlyBirdActive({
-                                earlyBirdPricePence: ratePlan.earlyBirdPricePence,
-                                earlyBirdEndsAt: ratePlan.earlyBirdEndsAt,
-                                totalPricePence: ratePlan.totalPricePence,
-                              }) ? (
-                                <span className="text-muted-foreground mt-1 block text-xs">
-                                  Save{" "}
-                                  {formatMoney(getEarlyBirdSavingPence(ratePlan), retreat.currency)}
-                                  {" · "}standard{" "}
-                                  {formatMoney(ratePlan.totalPricePence, retreat.currency)} ·
-                                  available until {getRatePlanEarlyBirdEndLabel(ratePlan)}.
-                                </span>
-                              ) : null}
-                            </button>
-                          ))}
-                        </div>
+                    </section>
+                  ) : selectedDate ? (
+                    <details className="mt-5 rounded-2xl border p-4">
+                      <summary className="cursor-pointer font-medium">
+                        {hasMultipleOptions ? `Choose your ${optionLabel}` : `Your ${optionLabel}`}
+                        <span className="text-muted-foreground mt-1 block text-sm font-normal">
+                          {selectedRoom
+                            ? requiresAccommodation
+                              ? selectedRoomSummary(selectedRoom, selectedGuestCount, bedPreference)
+                                  .label
+                              : selectedRoom.label
+                            : "Select your place"}
+                        </span>
+                      </summary>
+                      <div className="mt-4 grid gap-3">
+                        {requiresAccommodation ? (
+                          <RetreatRoomChoices
+                            key={selectedDate.id}
+                            options={selectedDate.roomOptions}
+                            places={selectedDate.availableSpaces}
+                            selectedId={selectedRoomId}
+                            currency={retreat.currency}
+                            guestCount={selectedGuestCount}
+                            onGuestCountChange={setSelectedGuestCount}
+                            bedPreference={bedPreference}
+                            onBedPreferenceChange={setBedPreference}
+                            onSelect={chooseRoom}
+                          />
+                        ) : (
+                          selectedDate.roomOptions.map(renderRoomOption)
+                        )}
                       </div>
-                    ) : null}
-                  </details>
-                ) : null}
-
-                {!requiresAccommodation &&
-                requiresBedPreference(selectedRoom, selectedGuestCount) ? (
-                  <RetreatBedPreference value={bedPreference} onChange={setBedPreference} />
-                ) : null}
-
-                <div className="bg-brand-warm/30 mt-5 rounded-2xl border p-4">
-                  <h3 className="text-xl">Your booking</h3>
-                  {!selectedRoom ? (
-                    <p className="text-muted-foreground mt-3 text-sm">
-                      Choose your place above to see your total and deposit.
-                    </p>
+                      {!requiresAccommodation &&
+                      selectedRoom &&
+                      selectedRoomRatePlans.length > 1 ? (
+                        <div className="mt-5">
+                          <p className="text-muted-foreground text-sm">
+                            How many people are you booking for?
+                          </p>
+                          <div className="mt-3 grid gap-2">
+                            {selectedRoomRatePlans.map((ratePlan) => (
+                              <button
+                                key={ratePlan.guestCount}
+                                type="button"
+                                aria-pressed={selectedGuestCount === ratePlan.guestCount}
+                                onClick={() => setSelectedGuestCount(ratePlan.guestCount)}
+                                className={`rounded-[0.9rem] border px-4 py-3 text-left text-sm transition-colors ${
+                                  selectedGuestCount === ratePlan.guestCount
+                                    ? "border-brand-accent bg-brand-accent/5"
+                                    : "hover:bg-secondary/20"
+                                }`}
+                              >
+                                <span className="font-medium">
+                                  {getGuestCountLabel(ratePlan.guestCount)}
+                                </span>
+                                <span className="text-muted-foreground ml-2">
+                                  {formatMoney(
+                                    getEffectiveRetreatRatePricePence(ratePlan),
+                                    retreat.currency
+                                  )}{" "}
+                                  total
+                                </span>
+                                {isRetreatEarlyBirdActive({
+                                  earlyBirdPricePence: ratePlan.earlyBirdPricePence,
+                                  earlyBirdEndsAt: ratePlan.earlyBirdEndsAt,
+                                  totalPricePence: ratePlan.totalPricePence,
+                                }) ? (
+                                  <span className="text-muted-foreground mt-1 block text-xs">
+                                    Save{" "}
+                                    {formatMoney(
+                                      getEarlyBirdSavingPence(ratePlan),
+                                      retreat.currency
+                                    )}
+                                    {" · "}standard{" "}
+                                    {formatMoney(ratePlan.totalPricePence, retreat.currency)} ·
+                                    available until {getRatePlanEarlyBirdEndLabel(ratePlan)}.
+                                  </span>
+                                ) : null}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      ) : null}
+                    </details>
                   ) : null}
-                  {renderBookingActions("mt-4")}
-                </div>
 
-                <div className="mt-8 border-t pt-6">
-                  <Button asChild variant="outline" className="w-full">
-                    <Link href={contactHref}>Ask a question about this {experienceLabel}</Link>
-                  </Button>
+                  {!requiresAccommodation &&
+                  requiresBedPreference(selectedRoom, selectedGuestCount) ? (
+                    <RetreatBedPreference value={bedPreference} onChange={setBedPreference} />
+                  ) : null}
+
+                  <div className="bg-brand-warm/30 mt-5 rounded-2xl border p-4">
+                    <h3 className="text-xl">Your booking</h3>
+                    {!selectedRoom ? (
+                      <p className="text-muted-foreground mt-3 text-sm">
+                        Choose your place above to see your total and deposit.
+                      </p>
+                    ) : null}
+                    {renderBookingActions("mt-4")}
+                  </div>
+
+                  <div className="mt-8 border-t pt-6">
+                    <Button asChild variant="outline" className="w-full">
+                      <Link href={contactHref}>Ask a question about this {experienceLabel}</Link>
+                    </Button>
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
           </aside>
         </div>
@@ -1389,28 +1389,40 @@ export function RetreatDetailPage({
           </div>
         </section>
       ) : null}
-      <div className="h-24 lg:hidden" aria-hidden="true" />
-      <div
-        hidden={bookingVisible}
-        className={`${bookingVisible ? "hidden" : "flex"} bg-background/95 fixed inset-x-0 bottom-0 z-40 items-center justify-between gap-3 border-t px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur lg:hidden`}
-      >
-        <div className="min-w-0 text-sm">
-          <p className="font-semibold">
-            {selectedRoom &&
-            selectedRoomSummary(selectedRoom, selectedGuestCount, bedPreference).pricePence != null
-              ? `${formatMoney(selectedRoomSummary(selectedRoom, selectedGuestCount, bedPreference).pricePence!, retreat.currency)} total`
-              : `From ${formatMoney(priceSummary.lowestPricePence, retreat.currency)}`}
-          </p>
-          <p className="text-muted-foreground">
-            {selectedDueToday != null
-              ? `${formatMoney(selectedDueToday, retreat.currency)} due today`
-              : "Find your place"}
-          </p>
-        </div>
-        <Button asChild>
-          <a href="#booking">{selectedRoomAvailable ? "Review booking" : "Choose your place"}</a>
-        </Button>
-      </div>
+      {stirling || connection ? (
+        <MobileStickyLink
+          href="#booking"
+          label={stirling ? "View rooms & prices" : "Book your place"}
+        />
+      ) : (
+        <>
+          <div className="h-24 lg:hidden" aria-hidden="true" />
+          <div
+            hidden={bookingVisible}
+            className={`${bookingVisible ? "hidden" : "flex"} bg-background/95 fixed inset-x-0 bottom-0 z-40 items-center justify-between gap-3 border-t px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur lg:hidden`}
+          >
+            <div className="min-w-0 text-sm">
+              <p className="font-semibold">
+                {selectedRoom &&
+                selectedRoomSummary(selectedRoom, selectedGuestCount, bedPreference).pricePence !=
+                  null
+                  ? `${formatMoney(selectedRoomSummary(selectedRoom, selectedGuestCount, bedPreference).pricePence!, retreat.currency)} total`
+                  : `${priceSummary.isFromPrice ? "From " : ""}${formatMoney(priceSummary.lowestPricePence, retreat.currency)}`}
+              </p>
+              <p className="text-muted-foreground">
+                {selectedDueToday != null
+                  ? `${formatMoney(selectedDueToday, retreat.currency)} due today`
+                  : "Find your place"}
+              </p>
+            </div>
+            <Button asChild>
+              <a href="#booking">
+                {selectedRoomAvailable ? "Review booking" : "Choose your place"}
+              </a>
+            </Button>
+          </div>
+        </>
+      )}
     </Layout>
   );
 }

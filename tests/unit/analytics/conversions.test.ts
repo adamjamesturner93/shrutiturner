@@ -1,7 +1,11 @@
 import { beforeEach, expect, it, vi } from "vitest";
 const send = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/analytics/client", () => ({ track: send, recalledPlan: () => "weekly" }));
-import { trackConfirmedEnquiry, trackStartedCheckout } from "@/lib/analytics/conversions";
+import {
+  trackConfirmedEnquiry,
+  trackSelectedTicket,
+  trackStartedCheckout,
+} from "@/lib/analytics/conversions";
 beforeEach(() => send.mockClear());
 it("does not count an opened, failed or honeypot enquiry as a lead", () => {
   for (const response of [null, {}, { ok: false }, { ok: true }])
@@ -44,4 +48,14 @@ it("does not invent unknown checkout values", () => {
     },
     undefined
   );
+});
+
+it("reports only the ticket type, and only for workshops", () => {
+  trackSelectedTicket("the-nature-of-connection", "online_workshop", 2);
+  trackSelectedTicket("powis-house", "residential_retreat", 1);
+  expect(send).toHaveBeenCalledExactlyOnceWith("workshop_ticket_selected", {
+    event_id: "the-nature-of-connection",
+    event_type: "workshop",
+    ticket_type: "pair",
+  });
 });

@@ -1,11 +1,13 @@
 import { buildAbsoluteUrl } from "@/lib/app-url";
+import { getPostAuthors } from "@/lib/blog/view-model";
 import type {
+  BlogPostContent,
   ClassDefinitionContent,
   FaqItemContent,
   RetreatCombinedContent,
 } from "@/lib/content/types";
 import type { JsonLdData } from "@/components/json-ld";
-import { getRetreatPriceSummary } from "@/lib/retreats/presentation";
+import { getRetreatStartingPrice } from "@/lib/retreats/presentation";
 
 const ORGANIZATION_NAME = "Shruti Turner";
 
@@ -146,6 +148,33 @@ export function createBlogSchema(input: {
   };
 }
 
+export function createArticleSchema(post: BlogPostContent): JsonLdData {
+  const url = buildAbsoluteUrl(`/blog/${post.id}`);
+  const authors = getPostAuthors(post).map((author) => ({
+    "@type": "Person",
+    name: author.name,
+    url:
+      author.slug === "shruti-turner" ? buildAbsoluteUrl("/about") : author.websiteUrl || undefined,
+    jobTitle: author.role || undefined,
+  }));
+  return {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    headline: post.title,
+    description: post.excerpt,
+    image: post.coverImage,
+    author: authors.length === 1 ? authors[0] : authors,
+    datePublished: post.date,
+    dateModified: post.updatedAt,
+    publisher: {
+      "@type": "Organization",
+      name: ORGANIZATION_NAME,
+      url: buildAbsoluteUrl("/"),
+    },
+    mainEntityOfPage: { "@type": "WebPage", "@id": url },
+  };
+}
+
 function createRetreatDateEventSchema(
   retreat: RetreatCombinedContent,
   retreatDate: RetreatCombinedContent["dates"][number]
@@ -162,12 +191,9 @@ function createRetreatDateEventSchema(
     retreatDate.bookingOpen !== false &&
     retreatDate.availableSpaces > 0 &&
     availableRooms.length > 0;
-  const pricedRooms = canBook ? availableRooms : retreatDate.roomOptions;
-  const lowestPrice = pricedRooms.length
-    ? getRetreatPriceSummary({
-        dates: [{ ...retreatDate, roomOptions: pricedRooms }],
-        normalPrice: retreat.normalPrice,
-      }).lowestPricePence / 100
+  // The same "from" price that visitors see on the page.
+  const lowestPrice = retreatDate.roomOptions.length
+    ? getRetreatStartingPrice(retreatDate, retreat.normalPrice * 100).lowestPricePence / 100
     : null;
   const venue = retreatDate.venue || retreat.venue;
   const url = buildAbsoluteUrl(

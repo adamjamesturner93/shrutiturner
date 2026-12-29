@@ -12,6 +12,7 @@ import type { BedPreference } from "@/lib/retreats/bed-preference";
 
 export function RetreatRoomChoices({
   options,
+  places = Infinity,
   selectedId,
   currency,
   guestCount = 1,
@@ -21,6 +22,8 @@ export function RetreatRoomChoices({
   onSelect,
 }: {
   options: RetreatRoomOptionContent[];
+  /** Places left at the event, which can be fewer than the rooms allow. */
+  places?: number;
   selectedId: string;
   currency: string;
   guestCount?: number;
@@ -45,6 +48,12 @@ export function RetreatRoomChoices({
       currency,
       maximumFractionDigits: pence % 100 ? 2 : 0,
     }).format(pence / 100);
+  const priceOf = (group: (typeof groups)[number]) =>
+    group.id === selectedGroup?.id && selectedSummary?.pricePence != null
+      ? money(selectedSummary.pricePence)
+      : `${group.fromPrice ? "From " : ""}${money(group.pricePence)}`;
+  const unitOf = (group: (typeof groups)[number]) =>
+    group.privateRoom ? `total for ${guestCount}` : "per person";
   function choose(group: (typeof groups)[number]) {
     setChosenGroup(group.id);
     setExploring(false);
@@ -69,8 +78,9 @@ export function RetreatRoomChoices({
               <button
                 type="button"
                 key={count}
+                disabled={count > 1 && count > places}
                 aria-pressed={guestCount === count}
-                className={`rounded-lg border px-5 py-3 ${guestCount === count ? "border-brand-accent bg-brand-accent/5" : "border-brand-dark/20"}`}
+                className={`rounded-lg border px-5 py-3 ${guestCount === count ? "border-brand-accent bg-brand-accent/5" : "border-brand-dark/20"} disabled:opacity-60`}
                 onClick={() => {
                   setExploring(true);
                   setChosenGroup("");
@@ -82,6 +92,7 @@ export function RetreatRoomChoices({
               </button>
             ))}
           </div>
+          {places === 1 ? <p className="mt-2 text-sm">There’s one place left.</p> : null}
         </fieldset>
       ) : null}
       <fieldset>
@@ -111,33 +122,21 @@ export function RetreatRoomChoices({
                   disabled={!group.available}
                   aria-pressed={selectedGroup?.id === group.id}
                   onClick={() => choose(group)}
-                  aria-label={`${group.label} · ${money(group.id === selectedGroup?.id && selectedSummary?.pricePence != null ? selectedSummary.pricePence : group.pricePence)}${!group.available ? " · Sold out" : ""}`}
                   className="hover:bg-brand-accent/5 focus-visible:outline-brand-accent grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 rounded-xl px-4 py-3 text-left focus-visible:outline-2"
                 >
                   <span className="min-w-0">
                     <span className="block font-semibold">
                       {group.privateRoom ? "Private room" : "Shared room"}
                     </span>
+                    <span className="sr-only"> · </span>
                     <span className="text-muted-foreground mt-1 block text-xs">
                       {group.label.split(" · ")[1]}
                     </span>
+                    <span className="sr-only"> · </span>
                   </span>
                   <span className="text-right">
-                    <span className="block font-semibold">
-                      {group.id === selectedGroup?.id && selectedSummary?.pricePence != null
-                        ? ""
-                        : group.fromPrice
-                          ? "From "
-                          : ""}
-                      {money(
-                        group.id === selectedGroup?.id && selectedSummary?.pricePence != null
-                          ? selectedSummary.pricePence
-                          : group.pricePence
-                      )}
-                    </span>
-                    <span className="text-muted-foreground block text-xs">
-                      {group.privateRoom ? `total for ${guestCount}` : "per person"}
-                    </span>
+                    <span className="block font-semibold">{priceOf(group)}</span>
+                    <span className="text-muted-foreground block text-xs">{unitOf(group)}</span>
                   </span>
                   {!group.available ? (
                     <span className="mt-2 block font-semibold">Sold out</span>

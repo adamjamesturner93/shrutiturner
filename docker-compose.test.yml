@@ -1,0 +1,21 @@
+# The throwaway database automated tests use. `node scripts/test-db.mjs reset` rebuilds it; it keeps
+# nothing after it stops, and it is separate from the development database in docker-compose.yml.
+name: shrutiturner-test
+services:
+  postgres-test:
+    image: postgres:16-alpine
+    container_name: shrutiturner-postgres-test
+    environment:
+      POSTGRES_DB: shrutiturner_test
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    command: postgres -c fsync=off -c full_page_writes=off
+    ports:
+      - "127.0.0.1:5436:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d shrutiturner_test"]
+      interval: 1s
+      timeout: 5s
+      retries: 30

@@ -1,5 +1,9 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+// Set before the app reads its settings, so the fake provider is used on every computer.
+vi.hoisted(() => {
+  process.env.POSTMARK_API_TOKEN = "postmark-token";
+});
 const sendEmailMock = vi.fn();
 const verifyTurnstileTokenMock = vi.fn();
 const getNewsletterSignupContentMock = vi.fn();
@@ -79,7 +83,6 @@ describe("newsletter public journeys integration", () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     resetNewsletterSignupRateLimitStore();
-    process.env.POSTMARK_API_TOKEN = "postmark-token";
     process.env.NEXT_PUBLIC_SITE_URL = "https://shrutiturner.co.uk";
 
     verifyTurnstileTokenMock.mockResolvedValue(true);

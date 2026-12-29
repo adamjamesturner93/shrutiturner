@@ -11,7 +11,7 @@ for (const route of ["/coaching/enquire", "/contact"]) {
   }, info) => {
     await page.goto(route);
     const photo = page.getByRole("img", { name: "Shruti outdoors beside the water" });
-    if (info.project.name === "desktop") await expect(photo).toBeVisible();
+    if ((page.viewportSize()?.width ?? 0) >= 1024) await expect(photo).toBeVisible();
     else await expect(photo).toBeHidden();
     await expect(page.locator("form").first()).toBeVisible();
     expect(
@@ -29,18 +29,16 @@ for (const route of ["/coaching/enquire", "/contact"]) {
   });
 }
 
-test("online workshop displays production content and a ticket without room terminology", async ({
+test("online workshop displays its published content and a ticket without room terminology", async ({
   page,
 }) => {
-  await page.goto("/retreats/pause-and-restore");
-  await expect(
-    page.getByText("Before December asks more of you, take a morning for yourself.")
-  ).toBeVisible();
+  await page.goto("/retreats/the-middle-ground");
+  await expect(page.getByText("You don't need to start again every September.")).toBeVisible();
   const booking = page.locator("#booking");
   await expect(booking.getByRole("heading", { name: "Your ticket" })).toBeVisible();
   await expect(booking).toContainText("£35");
   await expect(booking).not.toContainText(/shared room|bathroom|stay in this room/i);
-  await expect(page.locator("#included")).toContainText("Gentle, adaptable movement");
+  await expect(page.locator("#included")).toContainText("Gentle movement");
   expect(
     (
       await new AxeBuilder({ page })
@@ -51,15 +49,15 @@ test("online workshop displays production content and a ticket without room term
   ).toEqual([]);
 });
 
-test("coaching cards keep a stable height when expanded", async ({ page }, info) => {
-  test.skip(info.project.name !== "desktop", "Expansion is a desktop interaction");
+test("coaching cards keep a stable height when expanded", async ({ page }) => {
+  test.skip((page.viewportSize()?.width ?? 0) < 1024, "Expansion is a desktop interaction");
   await page.goto("/coaching");
-  const first = page.getByRole("button", { name: /Training that can adapt/ });
+  const first = page.getByRole("button", { name: /Enjoying the adventure/ });
   await first.scrollIntoViewIfNeeded();
   const card = first.locator("xpath=ancestor::article");
   const before = await card.boundingBox();
-  await page.getByRole("button", { name: /A coach, not just a programme/ }).hover();
-  await expect(page.getByRole("button", { name: /A coach, not just a programme/ })).toHaveAttribute(
+  await page.getByRole("button", { name: /Getting stronger/ }).hover();
+  await expect(page.getByRole("button", { name: /Getting stronger/ })).toHaveAttribute(
     "aria-pressed",
     "true"
   );

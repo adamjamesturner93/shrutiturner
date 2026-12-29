@@ -43,6 +43,22 @@ function retreatPricing(
 }
 
 describe("retreat price presentation", () => {
+  it("ignores closed and full dates while another can be booked", () => {
+    const at = (pence: number, change: object) => ({
+      ...retreatPricing([roomOption({ ratePlans: [{ guestCount: 1, totalPricePence: pence }] })])
+        .dates[0],
+      ...change,
+    });
+    const closed = at(29900, { bookingOpen: false });
+    const full = at(19900, { availableSpaces: 0 });
+    const lowest = (dates: RetreatCombinedContent["dates"]) =>
+      getRetreatPriceSummary({ dates, normalPrice: 35 });
+    expect(lowest([closed, full, at(55000, {})])).toEqual({
+      lowestPricePence: 55000,
+      isFromPrice: false,
+    });
+    expect(lowest([closed]).lowestPricePence).toBe(29900);
+  });
   it("uses an exact price for a single ticket at one rate", () => {
     expect(getRetreatPriceSummary(retreatPricing([roomOption()]))).toEqual({
       lowestPricePence: 3500,

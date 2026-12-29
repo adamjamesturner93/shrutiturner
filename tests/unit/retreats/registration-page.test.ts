@@ -46,7 +46,7 @@ it("streams an attendee-shaped fallback while request data waits, then renders a
     rendered += new TextDecoder().decode(chunk.value);
   }
   expect(rendered).toContain("Private attendee setup");
-  expect(registration).toHaveBeenCalledWith("participant", "attendee");
+  expect(registration).toHaveBeenCalledWith("participant", "attendee", undefined);
   expect(health).toHaveBeenCalledWith("participant");
 });
 
@@ -64,4 +64,24 @@ it("shows account recovery without reading health data when registration access 
   expect(html).toContain("Sign out and continue to registration");
   expect(html).not.toContain("Private attendee setup");
   expect(health).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["a shared link", "a".repeat(32), "a".repeat(32)],
+  ["a malformed link", "not-a-token", undefined],
+])("passes on only a well-formed claim from %s", async (_, claim, expected) => {
+  vi.clearAllMocks();
+  connection.mockResolvedValue(undefined);
+  auth.mockResolvedValue({ user: { id: "purchaser" } });
+  registration.mockRejectedValue(new Error("NOT_FOUND"));
+  const stream = await renderToReadableStream(
+    createElement(Page, {
+      params: Promise.resolve({ attendeeId: "guest-place" }),
+      searchParams: Promise.resolve({ claim }),
+    })
+  );
+  await stream.allReady;
+  const html = await new Response(stream).text();
+  expect(registration).toHaveBeenCalledWith("purchaser", "guest-place", expected);
+  expect(html.includes("Sign in with your own account")).toBe(Boolean(expected));
 });

@@ -6,6 +6,10 @@ import { db } from "../../helpers/db";
 import { seedProgrammeFixtures } from "../../../prisma/fixtures/programmes";
 import { signInAdminFixture } from "../helpers/admin-login";
 const c = "rys-active-week1";
+// Programme sales pages redirect to /coaching (see next.config.mjs). Set to false when they return.
+const salesPaused = true;
+const skipWhileSalesPaused = () =>
+  test.skip(salesPaused, "Public programme pages are switched off");
 let users: Record<string, string>;
 const clock = (iso: string) => writeFileSync("/tmp/rys-e2e-clock", iso);
 async function login(page: Page, name: string) {
@@ -71,6 +75,7 @@ async function purchase(page: Page, email: string, signedIn = false) {
   await expect(page.getByRole("heading", { name: /You're in/ })).toBeVisible();
 }
 test("E2E-02 new-account purchase and onboarding", async ({ page }) => {
+  skipWhileSalesPaused();
   const email = "new.purchase@example.test";
   await db.smallGroupProgrammeEnrollment.deleteMany({ where: { attendeeEmail: email } });
   await db.user.deleteMany({ where: { email } });
@@ -87,6 +92,7 @@ test("E2E-02 new-account purchase and onboarding", async ({ page }) => {
   ).toBe(1);
 });
 test("E2E-03 existing account reused", async ({ page }) => {
+  skipWhileSalesPaused();
   await login(page, "alex.account");
   await db.smallGroupProgrammeEnrollment.deleteMany({
     where: { userId: users["alex.account"], programmeId: "rys-on-sale" },
@@ -105,9 +111,9 @@ test("E2E-04 all-entitlements navigation", async ({ page }) => {
   await login(page, "avery.everything");
   await page.goto("/dashboard");
   const nav = page.getByRole("navigation", { name: "Studio", exact: true });
-  for (const name of ["Dashboard", "Coaching", "Programmes", "Events", "Account"])
+  for (const name of ["Dashboard", "Coaching", "Events", "Account"])
     await expect(nav.getByRole("link", { name, exact: true })).toBeVisible();
-  for (const name of ["Small Groups", "Retreats", "Workshops"])
+  for (const name of ["Programmes", "Small Groups", "Retreats", "Workshops"])
     await expect(nav.getByRole("link", { name, exact: true })).toHaveCount(0);
 });
 test("E2E-05 incomplete health permits only education", async ({ page }) => {
@@ -377,7 +383,7 @@ test("E2E-23 mobile entitlement navigation", async ({ page }) => {
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("link", { name: "Account", exact: true })).toBeVisible();
     if (name === "avery.everything") {
-      for (const label of ["Coaching", "Programmes", "Events"])
+      for (const label of ["Coaching", "Events"])
         await expect(dialog.getByRole("link", { name: label, exact: true })).toBeVisible();
     } else
       for (const label of ["Coaching", "Programmes", "Events"])
@@ -458,6 +464,7 @@ test("Core participant pages meet axe WCAG checks", async ({ page }) => {
 });
 
 test("UX-01 programme-led discovery, date choices and private fixtures", async ({ page }) => {
+  skipWhileSalesPaused();
   clock("2027-01-17T12:00:00Z");
   await db.smallGroupProgramme.updateMany({
     where: { templateSlug: "rys-fixture" },
@@ -597,10 +604,7 @@ test("UX-03 public bridge and distinct discovery on desktop and mobile", async (
     "/"
   );
   const explore = page.getByRole("region", { name: "See what's coming up" });
-  await expect(explore.getByRole("link", { name: "Programmes", exact: true })).toHaveAttribute(
-    "href",
-    "/programmes"
-  );
+  await expect(explore.getByRole("link", { name: "Programmes", exact: true })).toHaveCount(0);
   await expect(explore.getByRole("link", { name: "Retreats & Workshops" })).toHaveAttribute(
     "href",
     "/retreats"
@@ -674,6 +678,7 @@ test("UX-05 community keeps a draft when saving fails", async ({ page }) => {
 test("UX-06 signed-in programme checkout reuses purchaser details and keeps gifts separate", async ({
   page,
 }) => {
+  skipWhileSalesPaused();
   clock("2027-01-17T12:00:00Z");
   await db.smallGroupProgramme.update({
     where: { id: "rys-on-sale" },

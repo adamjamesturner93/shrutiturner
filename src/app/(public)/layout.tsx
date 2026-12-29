@@ -13,9 +13,11 @@ export const metadata: Metadata = {
 };
 
 export default function PublicLayout({ children }: { children: React.ReactNode }) {
+  // Once the site is live there is nothing to guard, and the fallback would send each page twice.
+  if (!isHoldingStage()) return children;
   return (
     <Suspense fallback={children}>
-      <PublicHoldingGuard holdingMode={isHoldingStage()}>{children}</PublicHoldingGuard>
+      <PublicHoldingGuard holdingMode>{children}</PublicHoldingGuard>
     </Suspense>
   );
 }

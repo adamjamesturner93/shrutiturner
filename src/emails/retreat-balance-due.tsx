@@ -26,8 +26,8 @@ export default function RetreatBalanceDueEmail({
       </Heading>
       <Text style={bodyTextStyle}>Hi {firstName},</Text>
       <Text style={bodyTextStyle}>
-        Your place on {retreatName} is secured. The remaining balance can be paid any time before{" "}
-        {dueDate}.
+        Your place on {retreatName} is secured. The remaining balance can be paid any time up to and
+        including {dueDate}.
       </Text>
       <Section
         style={{

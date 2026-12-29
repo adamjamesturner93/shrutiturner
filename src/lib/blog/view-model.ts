@@ -1,4 +1,5 @@
 import type { AuthorProfileContent, BlogPostContent } from "@/lib/content/types";
+import { resolveBlogPillar } from "@/lib/blog/listing";
 
 export type BlogPostContextualCta = {
   title: string;
@@ -36,13 +37,33 @@ export function formatAuthorList(post: BlogPostContent) {
   return `${authors.slice(0, -1).join(", ")} and ${authors[authors.length - 1]}`;
 }
 
+/** Articles the editor linked to from this one, then published articles sharing its tags or topic. */
 export function getRelatedPosts(post: BlogPostContent, posts: BlogPostContent[]) {
-  return posts
-    .filter(
-      (candidate) =>
-        candidate.id !== post.id && candidate.tags.some((tag) => post.tags.includes(tag))
-    )
-    .slice(0, 3);
+  const others = new Map(
+    posts
+      .filter((candidate) => candidate.id && candidate.title && candidate.id !== post.id)
+      .map((candidate) => [candidate.id, candidate])
+  );
+  const linked = [
+    ...post.content.matchAll(
+      /\]\((?:https:\/\/(?:www\.)?shrutiturner\.co\.uk)?\/blog\/([a-z0-9-]+)/gi
+    ),
+  ].flatMap(([, id]) => others.get(id) ?? []);
+  const tags = new Set(post.tags.map((tag) => tag.toLowerCase()));
+  const pillar = resolveBlogPillar(post);
+  const similar = [...others.values()]
+    .map((candidate) => ({
+      candidate,
+      score:
+        2 *
+          new Set(candidate.tags.map((tag) => tag.toLowerCase()).filter((tag) => tags.has(tag)))
+            .size +
+        Number(resolveBlogPillar(candidate) === pillar),
+    }))
+    .filter(({ score }) => score > 0)
+    .sort((a, b) => b.score - a.score)
+    .map(({ candidate }) => candidate);
+  return [...new Set([...linked, ...similar])].slice(0, 3);
 }
 
 const articleCtas = {
@@ -153,8 +174,27 @@ const postCtas: Record<string, BlogPostContextualCta> = {
   },
 };
 
-export function getBlogPostContextualCta(post: BlogPostContent): BlogPostContextualCta {
+export function getBlogPostContextualCta(
+  post: BlogPostContent,
+  stirlingPath?: string | null
+): BlogPostContextualCta {
+  const cta = chooseCta(post);
+  // Retreat articles lead to the Stirling weekend while it can be booked, then to every event.
+  return cta.href === "/retreats" && stirlingPath
+    ? { ...cta, label: "Explore the Stirling retreat", href: stirlingPath }
+    : cta;
+}
+
+function chooseCta(post: BlogPostContent): BlogPostContextualCta {
   if (post.contextualCta) return articleCtas[post.contextualCta];
   if (Object.hasOwn(postCtas, post.id)) return postCtas[post.id];
   return post.category === "wellbeing" ? articleCtas.newsletter : articleCtas.coaching;
+}
+
+/** The one invitation to show. None is added to an article that already contains one. */
+export function getArticleInvitation(post: BlogPostContent, stirlingPath?: string | null) {
+  const written =
+    /\]\((?:https:\/\/(?:www\.)?shrutiturner\.co\.uk)?\/(?:coaching|subscribe|retreats)(?=[/?#)\s])/i;
+  if (written.test(post.content)) return null;
+  return getBlogPostContextualCta(post, stirlingPath);
 }

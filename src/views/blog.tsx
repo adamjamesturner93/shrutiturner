@@ -4,7 +4,7 @@ import { Layout } from "../components/layout";
 import type { BlogPostContent } from "@/lib/content/types";
 import { useI18n } from "../lib/use-i18n";
 import Link from "next/link";
-import { useEffect, useState, useMemo } from "react";
+import { Suspense, useEffect, useState, useMemo } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ChevronDown, Search } from "lucide-react";
 import { Button } from "../components/ui/button";
@@ -40,14 +40,31 @@ interface BlogPageProps {
 
 const BLOG_PAGE_SIZE = 6;
 
+/** Shows every article until the filters in the address are known, so the list can be prerendered. */
 export function BlogPage({ posts }: BlogPageProps) {
+  return (
+    <Suspense fallback={<BlogListing posts={posts} searchParams={NO_FILTERS} />}>
+      <FilteredBlogListing posts={posts} />
+    </Suspense>
+  );
+}
+
+const NO_FILTERS = new URLSearchParams();
+
+function FilteredBlogListing({ posts }: BlogPageProps) {
+  return <BlogListing posts={posts} searchParams={useSearchParams()} />;
+}
+
+function BlogListing({
+  posts,
+  searchParams,
+}: BlogPageProps & { searchParams: Pick<URLSearchParams, "get" | "toString"> }) {
   const blogData = useMemo(() => posts ?? [], [posts]);
   const [sortBy, setSortBy] = useState<string>("newest");
   const [searchInput, setSearchInput] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [moreFiltersOpen, setMoreFiltersOpen] = useState(false);
-  const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
 

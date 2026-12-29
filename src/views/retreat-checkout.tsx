@@ -1,7 +1,7 @@
 "use client";
 import { RetreatTicketChoices } from "@/components/retreat-ticket-choices";
 import { track } from "@/lib/analytics/client";
-import { trackStartedCheckout } from "@/lib/analytics/conversions";
+import { trackSelectedTicket, trackStartedCheckout } from "@/lib/analytics/conversions";
 import { isPrivateRoom } from "@/lib/retreats/room-choice";
 import { AnalyticsPage } from "@/components/analytics/page";
 import { selectedRoomSummary } from "@/lib/retreats/room-choice";
@@ -48,8 +48,14 @@ import {
   getEffectiveRetreatRatePricePence,
   getRoomPriceDeposit,
   isRetreatEarlyBirdActive,
+  type RetreatRatePlanInput,
 } from "@/lib/retreats/pricing";
-import { formatRetreatDate, formatRetreatDateTimeRange } from "@/lib/retreats/presentation";
+import {
+  formatRetreatDate,
+  formatRetreatDateTimeRange,
+  getBookableRates,
+  getSelectableRates,
+} from "@/lib/retreats/presentation";
 import type { RetreatCombinedContent, RetreatRoomOptionContent } from "@/lib/content/types";
 import { useI18n } from "@/lib/use-i18n";
 import { LegalAcceptanceChecklist } from "@/components/legal-acceptance-checklist";
@@ -98,7 +104,7 @@ function getGuestCountLabel(guestCount: number, mode: "self" | "gift") {
   return `${guestCount} ${guestCount === 1 ? "guest" : "guests"}`;
 }
 
-function getEarlyBirdSavingPence(ratePlan: ReturnType<typeof getRoomRatePlans>[number]) {
+function getEarlyBirdSavingPence(ratePlan: RetreatRatePlanInput) {
   if (
     !isRetreatEarlyBirdActive({
       earlyBirdPricePence: ratePlan.earlyBirdPricePence,
@@ -151,13 +157,14 @@ export function RetreatCheckoutPage({
   const queryDateId = searchParams.get("date");
   const queryRoomId = searchParams.get("room");
   const queryGuestCount = Number(searchParams.get("guests") || "");
+  const queryPayment = searchParams.get("pay") === "full" ? "pay_in_full" : "deposit";
   const checkoutState = searchParams.get("checkout");
   const isGiftDefault = searchParams.get("gift") === "1";
 
   const [purchaseMode, setPurchaseMode] = useState<"self" | "gift">(
     isGiftDefault ? "gift" : "self"
   );
-  const [paymentOption, setPaymentOption] = useState<"deposit" | "pay_in_full">("deposit");
+  const [paymentOption, setPaymentOption] = useState<"deposit" | "pay_in_full">(queryPayment);
   const invalidQueryDate = Boolean(
     queryDateId && !retreat?.dates.some((date) => date.id === queryDateId)
   );
@@ -178,6 +185,7 @@ export function RetreatCheckoutPage({
     queryGuestCount,
     searchParams.get("beds"),
     isGiftDefault,
+    queryPayment,
   ]);
   const [lastQuerySelectionKey, setLastQuerySelectionKey] = useState(querySelectionKey);
   if (lastQuerySelectionKey !== querySelectionKey) {
@@ -189,7 +197,7 @@ export function RetreatCheckoutPage({
     );
     setBedPreference(searchParams.get("beds") === "twin" ? "twin" : "double");
     setPurchaseMode(isGiftDefault ? "gift" : "self");
-    setPaymentOption("deposit");
+    setPaymentOption(queryPayment);
     setRoomChoicesExpanded(false);
   }
   const [addonQuantities, setAddonQuantities] = useState<Record<string, number>>({});
@@ -217,6 +225,7 @@ export function RetreatCheckoutPage({
     recipientEmail: "",
     recipientMessage: "",
     deliveryTarget: "recipient" as "recipient" | "buyer",
+    invitationDelivery: "recipient" as "recipient" | "buyer",
   });
 
   useEffect(() => {
@@ -298,12 +307,11 @@ export function RetreatCheckoutPage({
   const selectedRoomRatePlans = useMemo(
     () =>
       selectedRoom
-        ? getRoomRatePlans(selectedRoom).filter(
+        ? getSelectableRates(selectedDate, selectedRoom).filter(
             (rate) =>
               selectedDate?.eventKind !== "online_workshop" ||
               rate.guestCount === 1 ||
-              (purchaseMode === "self" &&
-                Math.min(selectedRoom.availableSpots, selectedDate.availableSpaces) >= 2)
+              purchaseMode === "self"
           )
         : [],
     [selectedRoom, selectedDate, purchaseMode]
@@ -348,6 +356,22 @@ export function RetreatCheckoutPage({
   const requiresAccommodation = selectedEventKind === "residential_retreat";
   const requiresPracticalRegistration =
     requiresAccommodation || selectedEventKind === "day_retreat";
+  // The buyer of a pair can pass on the link themselves, so we don't ask for their guest's email.
+  const sharesInvitation =
+    isOnlineExperience && selectedGuestCount > 1 && formData.invitationDelivery === "buyer";
+  const checkoutPath = `/retreats/${retreat.slug}/checkout${
+    selectedDate
+      ? `?${new URLSearchParams({
+          date: selectedDate.id,
+          ...(selectedRoom ? { room: selectedRoom.id, guests: String(selectedGuestCount) } : {}),
+          ...(selectedRoom && requiresBedPreference(selectedRoom, selectedGuestCount)
+            ? { beds: bedPreference }
+            : {}),
+          ...(paymentOption === "pay_in_full" ? { pay: "full" } : {}),
+          ...(purchaseMode === "gift" ? { gift: "1" } : {}),
+        })}`
+      : ""
+  }`;
   const showRoomChoices =
     !selectedRoom ||
     (selectedDate?.roomOptions.length || 0) > 1 ||
@@ -362,6 +386,14 @@ export function RetreatCheckoutPage({
   const depositAmountPence = selectedRoom
     ? getDepositAmountForPricePence(selectedRoom, effectiveTotalPricePence)
     : 0;
+  // Closed or full dates, and more guests than there are places, can't go to payment.
+  const bookableSelection = Boolean(
+    selectedDate &&
+    selectedRoom &&
+    getBookableRates(selectedDate, selectedRoom).some(
+      (rate) => rate.guestCount === selectedGuestCount
+    )
+  );
   const paymentCopy = purchaseMode === "self" ? selectedDate?.paymentCopy : undefined;
   const balanceDueLabel =
     paymentCopy?.balanceDeadline ??
@@ -416,7 +448,7 @@ export function RetreatCheckoutPage({
       return;
     }
 
-    if (selectedRoom.isWaitlistOnly || selectedRoom.availableSpots <= 0) {
+    if (!bookableSelection) {
       setError(`That ${optionLabel} is no longer available.`);
       setIsSubmitting(false);
       return;
@@ -448,11 +480,13 @@ export function RetreatCheckoutPage({
           (isOnlineExperience || hasAnySecondGuestDetails) &&
           (!formData.guestTwoFirstName.trim() ||
             !formData.guestTwoLastName.trim() ||
-            !formData.guestTwoEmail.trim())
+            (!sharesInvitation && !formData.guestTwoEmail.trim()))
         ) {
           setError(
             isOnlineExperience
-              ? "Enter the gift recipient’s first name, last name and email."
+              ? sharesInvitation
+                ? "Enter your second guest’s first and last name."
+                : "Enter your second guest’s first name, last name and email."
               : "Complete the second guest's name and email, or leave this section blank and add their details later."
           );
           setIsSubmitting(false);
@@ -503,13 +537,14 @@ export function RetreatCheckoutPage({
           attendeeEmail,
           guestTwoFirstName: formData.guestTwoFirstName,
           guestTwoLastName: formData.guestTwoLastName,
-          guestTwoEmail: formData.guestTwoEmail,
+          guestTwoEmail: sharesInvitation ? "" : formData.guestTwoEmail,
           acceptedTermsVersion: termsState?.currentVersion || termsVersion,
           recipientFirstName: formData.recipientFirstName,
           recipientLastName: formData.recipientLastName,
           recipientEmail: formData.recipientEmail,
           recipientMessage: formData.recipientMessage,
-          deliveryTarget: formData.deliveryTarget,
+          deliveryTarget:
+            purchaseMode === "gift" ? formData.deliveryTarget : formData.invitationDelivery,
         }),
       });
 
@@ -635,6 +670,8 @@ export function RetreatCheckoutPage({
                   src={getRetreatCardImageSrc(retreat)}
                   alt={retreat.imageAlt || retreat.title}
                   className="mt-4 aspect-[16/7] w-full rounded-xl object-cover"
+                  preload
+                  fetchPriority="high"
                   sizes="(max-width: 1024px) 100vw, 440px"
                   style={{
                     objectPosition: getRetreatCardImagePosition(
@@ -735,7 +772,9 @@ export function RetreatCheckoutPage({
                           </p>
                           {selectedDate?.paymentCopy && (
                             <>
-                              <p className="mt-3 text-sm">{selectedDate.paymentCopy.notice}</p>
+                              <p className="mt-3 text-sm">
+                                {selectedDate.paymentCopy.paidInFullNotice}
+                              </p>
                               <Link
                                 className="text-brand-accent underline"
                                 href={`/retreats/${retreat.slug}?date=${encodeURIComponent(selectedDate.id)}#cancellation`}
@@ -750,7 +789,7 @@ export function RetreatCheckoutPage({
                         </>
                       ) : (
                         <>
-                          {!paymentCopy && selectedDate?.refundNotes && (
+                          {(!paymentCopy || requiresFullPayment) && selectedDate?.refundNotes && (
                             <p className="mb-3 text-sm">{selectedDate.refundNotes}</p>
                           )}
                           <div className="flex items-center justify-between gap-4">
@@ -855,7 +894,8 @@ export function RetreatCheckoutPage({
             ) : null}
             {checkoutState === "cancelled" ? (
               <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-                Checkout was cancelled. Your selections are still here if you want to try again.
+                Checkout was cancelled and you haven’t been charged. Check your selections and enter
+                your details again when you’re ready.
               </div>
             ) : null}
             {error ? (
@@ -875,13 +915,7 @@ export function RetreatCheckoutPage({
                 </p>
                 <Button asChild variant="outline" size="sm" className="mt-3">
                   <Link
-                    href={`/login?intent=online-workshop&redirect=${encodeURIComponent(
-                      `/retreats/${retreat.slug}/checkout${
-                        selectedDate
-                          ? `?date=${selectedDate.id}${purchaseMode === "gift" ? "&gift=1" : ""}`
-                          : ""
-                      }`
-                    )}`}
+                    href={`/login?intent=online-workshop&redirect=${encodeURIComponent(checkoutPath)}`}
                   >
                     Sign in first
                   </Link>
@@ -992,7 +1026,7 @@ export function RetreatCheckoutPage({
                       No account needed to pay. Already booked with us?{" "}
                       <Link
                         className="underline"
-                        href={`/login?redirect=${encodeURIComponent(`/retreats/${retreat.slug}/checkout?date=${selectedDate.id}`)}`}
+                        href={`/login?redirect=${encodeURIComponent(checkoutPath)}`}
                       >
                         Sign in to fill your details
                       </Link>
@@ -1083,6 +1117,7 @@ export function RetreatCheckoutPage({
                       {requiresAccommodation && (roomChoicesExpanded || !selectedRoom) ? (
                         <RetreatRoomChoices
                           options={selectedDate.roomOptions}
+                          places={selectedDate.availableSpaces}
                           selectedId={selectedRoomId}
                           currency={retreat.currency}
                           guestCount={selectedGuestCount}
@@ -1265,7 +1300,10 @@ export function RetreatCheckoutPage({
                         selectedRoom.availableSpots,
                         selectedDate?.availableSpaces ?? 0
                       )}
-                      onSelect={setSelectedGuestCount}
+                      onSelect={(count) => {
+                        trackSelectedTicket(retreat.slug, selectedDate?.eventKind, count);
+                        setSelectedGuestCount(count);
+                      }}
                     />
                   ) : (
                     <div className="mt-6">
@@ -1455,29 +1493,55 @@ export function RetreatCheckoutPage({
                     <div className="rounded-[1.5rem] border p-6">
                       <h2 className="text-2xl">
                         {isOnlineExperience
-                          ? "Gift recipient details"
+                          ? "Your second guest"
                           : "Second guest details (optional for now)"}
                       </h2>
-                      {isOnlineExperience && retreat.eventPage?.joiningDetails && (
-                        <p className="my-3 text-sm">{retreat.eventPage.joiningDetails}</p>
-                      )}
                       {isOnlineExperience ? (
-                        <label>
-                          Send the invitation to
-                          <select
-                            className="block rounded border p-2"
-                            value={formData.deliveryTarget}
-                            onChange={(e) =>
-                              setFormData({
-                                ...formData,
-                                deliveryTarget: e.target.value === "buyer" ? "buyer" : "recipient",
-                              })
-                            }
-                          >
-                            <option value="recipient">Email the gift directly to them.</option>
-                            <option value="buyer">Send me the gift link to share myself.</option>
-                          </select>
-                        </label>
+                        <>
+                          <p className="text-muted-foreground mt-3 text-sm leading-relaxed">
+                            Each of you will need to complete your own registration details before
+                            the workshop. You can join from the same device or from different
+                            locations.
+                          </p>
+                          <fieldset className="mt-4 rounded-xl border p-4 text-sm">
+                            <legend className="px-1">
+                              How would you like to share their invitation?
+                            </legend>
+                            {(
+                              [
+                                ["recipient", "Email an invitation directly to my guest."],
+                                ["buyer", "Send me a link to share with them."],
+                              ] as const
+                            ).map(([value, label]) => (
+                              <label
+                                key={value}
+                                className="flex min-h-11 cursor-pointer items-center gap-3"
+                              >
+                                <input
+                                  type="radio"
+                                  name="invitation-delivery"
+                                  value={value}
+                                  checked={formData.invitationDelivery === value}
+                                  onChange={() =>
+                                    setFormData((current) => ({
+                                      ...current,
+                                      invitationDelivery: value,
+                                    }))
+                                  }
+                                />
+                                <span>
+                                  <span className="block">{label}</span>
+                                  {value === "buyer" ? (
+                                    <span className="text-muted-foreground block">
+                                      I’ll email you a link to pass on to your guest. It can only be
+                                      used once, so please share it directly with them.
+                                    </span>
+                                  ) : null}
+                                </span>
+                              </label>
+                            ))}
+                          </fieldset>
+                        </>
                       ) : (
                         <p className="text-muted-foreground mt-3 text-sm leading-relaxed">
                           You can add these details now or provide them later from your retreat
@@ -1515,25 +1579,29 @@ export function RetreatCheckoutPage({
                           />
                         </div>
                       </div>
-                      <div className="mt-4 space-y-2">
-                        <Label htmlFor="guestTwoEmail">Email</Label>
-                        <Input
-                          required={isOnlineExperience}
-                          id="guestTwoEmail"
-                          type="email"
-                          value={formData.guestTwoEmail}
-                          onChange={(event) =>
-                            setFormData((current) => ({
-                              ...current,
-                              guestTwoEmail: event.target.value,
-                            }))
-                          }
-                        />
-                      </div>
-                      <p className="text-muted-foreground mt-4 text-sm">
-                        Use your guest’s own email address. They’ll receive an invitation to
-                        complete their private registration details after payment.
-                      </p>
+                      {sharesInvitation ? null : (
+                        <>
+                          <div className="mt-4 space-y-2">
+                            <Label htmlFor="guestTwoEmail">Email</Label>
+                            <Input
+                              required={isOnlineExperience}
+                              id="guestTwoEmail"
+                              type="email"
+                              value={formData.guestTwoEmail}
+                              onChange={(event) =>
+                                setFormData((current) => ({
+                                  ...current,
+                                  guestTwoEmail: event.target.value,
+                                }))
+                              }
+                            />
+                          </div>
+                          <p className="text-muted-foreground mt-4 text-sm">
+                            Use your guest’s own email address. They’ll receive an invitation to
+                            complete their private registration details after payment.
+                          </p>
+                        </>
+                      )}
                     </div>
                   ) : null}
                 </>
@@ -1624,7 +1692,11 @@ export function RetreatCheckoutPage({
                 <div className="marketing-panel rounded-[1.5rem] p-4 sm:p-5">
                   <h2 className="text-2xl">Choose how to pay</h2>
                   {selectedDate?.refundNotes && (
-                    <p className="mt-2 text-sm">{selectedDate.refundNotes}</p>
+                    <p className="mt-2 text-sm">
+                      {paymentCopy && paymentOption === "pay_in_full"
+                        ? paymentCopy.paidInFullNotice
+                        : selectedDate.refundNotes}
+                    </p>
                   )}
                   {requiresFullPayment ? (
                     <div className="border-brand-accent bg-brand-accent/5 mt-6 rounded-[1.25rem] border p-5">
@@ -1682,7 +1754,7 @@ export function RetreatCheckoutPage({
                         </p>
                         <p className="text-muted-foreground mt-2 text-sm leading-relaxed">
                           {paymentCopy
-                            ? "Everything paid for in one go, with nothing left to organise later."
+                            ? paymentCopy.payInFullOption
                             : "Secure your place with everything paid and no remaining balance to think about."}
                         </p>
                       </button>
@@ -1851,7 +1923,7 @@ export function RetreatCheckoutPage({
                   </div>
                   <div className="bg-secondary/20 text-muted-foreground mt-4 rounded-xl border p-4 text-sm">
                     {selectedDate?.paymentCopy && (
-                      <p className="mb-3">{selectedDate.paymentCopy.notice}</p>
+                      <p className="mb-3">{selectedDate.paymentCopy.paidInFullNotice}</p>
                     )}
                     {termsState && !termsState.isCurrent ? (
                       termsChecklist
@@ -1897,13 +1969,7 @@ export function RetreatCheckoutPage({
                 type="submit"
                 size="lg"
                 className="w-full"
-                disabled={
-                  isSubmitting ||
-                  !termsSatisfied ||
-                  !selectedRoom ||
-                  selectedRoom.isWaitlistOnly ||
-                  selectedRoom.availableSpots <= 0
-                }
+                disabled={isSubmitting || !termsSatisfied || !selectedRoom || !bookableSelection}
               >
                 {isSubmitting
                   ? "Redirecting..."

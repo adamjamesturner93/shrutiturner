@@ -4,6 +4,7 @@ import {
   calculateDepositFromRule,
   resolveRetreatDepositRule,
 } from "../src/lib/retreats/pricing.ts";
+import { stirlingTerms } from "../src/lib/retreats/stirling.ts";
 
 // Read-only: compare legacy room display snapshots with the authoritative event rule.
 // Supply the intended DATABASE_URL explicitly; no environment is loaded implicitly.
@@ -28,6 +29,23 @@ try {
       });
       continue;
     }
+    // New Stirling bookings use the published date in code; stored dates should agree with it.
+    const terms = stirlingTerms(date);
+    const ukDay = (value: Date | null) =>
+      value ? value.toLocaleDateString("sv-SE", { timeZone: "Europe/London" }) : null;
+    if (terms)
+      for (const [field, stored] of [
+        ["RetreatDate.balanceDueAt", date.balanceDueAt],
+        ["RetreatDepositRule.balanceDueAt", date.depositRules[0].balanceDueAt],
+      ] as const)
+        if (ukDay(stored) !== terms.depositRefundThrough)
+          findings.push({
+            event: date.retreatTitleSnapshot,
+            dateId: date.id,
+            issue: `${field} conflicts with the published deadline`,
+            stored: stored?.toISOString() ?? null,
+            expected: terms.balanceDueAt.toISOString(),
+          });
     for (const room of date.roomOptions) {
       const rule = resolveRetreatDepositRule(date.depositRules[0], {
         normalPricePence: room.pricePence,

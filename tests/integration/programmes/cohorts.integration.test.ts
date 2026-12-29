@@ -26,6 +26,11 @@ vi.mock("@/lib/postmark/client", () => ({
   getPostmarkMessageStream: () => "test",
   getNotificationInbox: () => "coach@example.test",
 }));
+// These tests cover our own records, so Contentful has nothing published.
+vi.mock("@/lib/content/contentful-client", async (original) => ({
+  ...(await original<typeof import("@/lib/content/contentful-client")>()),
+  getEntries: async () => ({ items: [], total: 0, skip: 0, limit: 100 }),
+}));
 import { db } from "@/lib/db";
 import { seedProgrammeFixtures } from "../../../prisma/fixtures/programmes";
 import { getClientHub } from "@/lib/programmes/hub-service";

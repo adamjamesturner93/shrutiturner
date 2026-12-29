@@ -110,6 +110,43 @@ describe("Contentful public content mapping", () => {
     mocks.getEntries.mockResolvedValue(blogPostResponse);
   });
 
+  it("dates posts by first publication, not the latest edit", async () => {
+    const [entry] = blogPostResponse.items;
+    const edited = "2026-12-28T16:07:03.686Z";
+    const first = "2026-02-03T08:00:00.000Z";
+    mocks.getEntries.mockResolvedValue({
+      ...blogPostResponse,
+      items: [
+        {
+          ...entry,
+          sys: { id: "entry_blog", createdAt: first, publishedAt: edited, updatedAt: edited },
+        },
+      ],
+    });
+
+    expect((await getBlogPosts())[0]).toMatchObject({ date: first, updatedAt: edited });
+    expect(mocks.getEntries).toHaveBeenLastCalledWith(
+      "blogPost",
+      expect.objectContaining({ order: "-sys.createdAt" })
+    );
+
+    mocks.getEntries.mockResolvedValue({
+      ...blogPostResponse,
+      items: [
+        {
+          ...entry,
+          sys: {
+            id: "entry_blog",
+            createdAt: "2026-01-01T08:00:00.000Z",
+            firstPublishedAt: first,
+            publishedAt: edited,
+          },
+        },
+      ],
+    });
+    expect((await getBlogPostPreviewBySlug("contentful-post"))?.date).toBe(first);
+  });
+
   it("maps Contentful blog rich text, linked authors and optimised asset images", async () => {
     const posts = await getBlogPosts();
 

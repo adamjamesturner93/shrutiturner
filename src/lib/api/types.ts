@@ -519,6 +519,8 @@ export type AdminRetreatAttendeeDto = {
   bookingId: string;
   name: string;
   email: string;
+  /** Where a registration invitation goes: the buyer, when they share the link themselves. */
+  invitationEmail?: string;
   isPrimary: boolean;
   accountLinked: boolean;
   status: string;
