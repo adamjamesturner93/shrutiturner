@@ -68,7 +68,7 @@ describe("postmark delivery dispatcher", () => {
     transactionMock.mockResolvedValue(undefined);
   });
 
-  it.each([
+  it.each<[string, { trackLinks?: "None" }]>([
     ["turns off click tracking when asked", { trackLinks: "None" as const }],
     ["otherwise leaves click tracking to the Postmark server", {}],
   ])("%s", async (_name, option) => {

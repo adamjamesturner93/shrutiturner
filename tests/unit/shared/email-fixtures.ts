@@ -66,12 +66,6 @@ export const emailFixtures = [
     }),
   },
   { name: "auth-code", element: createElement(AuthCodeEmail, {}) },
-  {
-    name: "auth-code-app",
-    element: createElement(AuthCodeEmail, {
-      appLoginUrl: "https://shrutiturner.co.uk/app/login#code=123456",
-    }),
-  },
   { name: "birthday", element: createElement(BirthdayEmail, {}) },
   {
     name: "blog-comment-notification",
@@ -399,6 +393,12 @@ export const emailFixtures = [
 ];
 
 export const emailVariants = [
+  {
+    name: "auth-code-app",
+    element: createElement(AuthCodeEmail, {
+      appLoginUrl: "https://shrutiturner.co.uk/app/login#code=123456",
+    }),
+  },
   {
     name: "programme-update-setup",
     element: createElement(ProgrammeUpdateEmail, {
