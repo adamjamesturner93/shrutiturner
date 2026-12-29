@@ -1,4 +1,5 @@
 import { connection } from "next/server";
+import { requireAdmin } from "@/lib/auth";
 import { Suspense } from "react";
 import { AdminRetreats } from "@/views/admin/retreats";
 import { getAdminRetreatSummaries } from "@/lib/retreats/service";
@@ -14,6 +15,7 @@ export default function Page() {
 
 async function AdminRetreatsContent() {
   await connection();
+  await requireAdmin();
   const initialData = await getAdminRetreatSummaries();
   return <AdminRetreats initialData={initialData} />;
 }
