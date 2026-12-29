@@ -25,11 +25,6 @@ import type {
   AuthorProfileContent,
 } from "./types";
 
-type ScheduleDay = {
-  day: string;
-  classes: ClassDefinitionContent[];
-};
-
 function createMissingContentError(contentType: string, detail: string) {
   return new Error(`CONTENTFUL_CONTENT_MISSING: ${contentType} ${detail}`);
 }
@@ -1021,9 +1016,6 @@ export async function getSmallGroupTemplateBySlug(
   return programmes.find((programme) => programme.slug === slug) || null;
 }
 
-export const getSmallGroupProgrammes = getSmallGroupTemplates;
-export const getSmallGroupProgrammeBySlug = getSmallGroupTemplateBySlug;
-
 export async function getInstructorProfiles(): Promise<InstructorProfileContent[]> {
   const res = await getEntries<Record<string, unknown>>("instructorProfile", { limit: 300 });
   return requireContentfulItems("instructorProfile", res).map((item) => ({
@@ -1052,27 +1044,11 @@ export async function getInstructorProfilesByIds(
   return all.filter((p) => wanted.has(p.id));
 }
 
-export async function getClassDefinitionsByCategory(
-  category: "yoga" | "strength" | "small-group"
-): Promise<ClassDefinitionContent[]> {
-  const defs = await getClassDefinitions();
-  return defs.filter((d) => {
-    const inferredCategory =
-      d.classCategory ||
-      (d.type === "Yoga" ? "yoga" : d.type === "HIIT" ? "small-group" : "strength");
-    return inferredCategory === category;
-  });
-}
-
 export async function getClassDefinitionBySlug(
   slug: string
 ): Promise<ClassDefinitionContent | null> {
   const defs = await getClassDefinitions();
   return defs.find((d) => d.slug === slug) || null;
-}
-
-export async function getScheduleByDayContent(): Promise<ScheduleDay[]> {
-  return [];
 }
 
 export async function getRetreatTemplates(): Promise<RetreatTemplateContent[]> {
@@ -1243,11 +1219,4 @@ export async function getRetreatsCombined(): Promise<RetreatCombinedContent[]> {
 export async function getFeaturedTestimonials(): Promise<TestimonialContent[]> {
   const { getApprovedTestimonials, newestFeatured } = await import("./testimonials");
   return newestFeatured(await getApprovedTestimonials("home"));
-}
-
-export async function getRetreatBySlugCombined(
-  slug: string
-): Promise<RetreatCombinedContent | null> {
-  const retreats = await getRetreatsCombined();
-  return retreats.find((r) => r.slug === slug) || null;
 }

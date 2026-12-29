@@ -54,21 +54,6 @@ export function createWebPageSchema(input: {
   };
 }
 
-export function createPersonSchema(): JsonLdData {
-  return {
-    "@context": "https://schema.org",
-    "@type": "Person",
-    name: "Shruti Turner",
-    url: buildAbsoluteUrl("/about"),
-    jobTitle: "Personal Trainer and Movement Coach",
-    worksFor: {
-      "@type": "Organization",
-      name: ORGANIZATION_NAME,
-    },
-    sameAs: ["https://instagram.com/shrutiturner"],
-  };
-}
-
 export function createServiceSchema(input: {
   name: string;
   path: string;
@@ -96,20 +81,6 @@ export function createServiceSchema(input: {
         url: buildAbsoluteUrl(input.path),
       },
     },
-  };
-}
-
-export function createClassesItemListSchema(classes: ClassDefinitionContent[]): JsonLdData {
-  return {
-    "@context": "https://schema.org",
-    "@type": "ItemList",
-    name: "Move Well Classes",
-    itemListElement: classes.map((classDefinition, index) => ({
-      "@type": "ListItem",
-      position: index + 1,
-      url: buildAbsoluteUrl(`/classes/${classDefinition.slug}`),
-      name: classDefinition.name,
-    })),
   };
 }
 

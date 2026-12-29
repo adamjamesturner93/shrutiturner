@@ -62,13 +62,3 @@ export async function removeFromWaitlist(
 
   return entry;
 }
-
-export async function getFirstWaiting(
-  sessionId: string,
-  tx: Prisma.TransactionClient | typeof db = db
-) {
-  return tx.classWaitlistEntry.findFirst({
-    where: { sessionId, status: ClassWaitlistStatus.waiting },
-    orderBy: { position: "asc" },
-  });
-}

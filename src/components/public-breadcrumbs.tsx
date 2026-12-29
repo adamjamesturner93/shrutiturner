@@ -40,7 +40,7 @@ export function PublicBreadcrumbs({
                   {isLast ? (
                     <BreadcrumbPage
                       className={cn(
-                        "block max-w-[13rem] truncate sm:max-w-xs md:max-w-md",
+                        "block max-w-52 truncate sm:max-w-xs md:max-w-md",
                         inverted ? "text-brand-white" : "text-foreground"
                       )}
                       title={item.name}

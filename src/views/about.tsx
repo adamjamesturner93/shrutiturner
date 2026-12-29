@@ -113,8 +113,8 @@ export function AboutPage() {
         ]}
         aside={
           <div className="relative mx-auto max-w-xl">
-            <div className="border-brand-white/10 bg-brand-white/8 overflow-hidden rounded-[2rem] border p-3 shadow-[0_30px_80px_rgba(0,0,0,0.28)]">
-              <div className="aspect-[4/3] overflow-hidden rounded-[1.45rem] lg:aspect-[4/5]">
+            <div className="border-brand-white/10 bg-brand-white/8 overflow-hidden rounded-4xl border p-3 shadow-[0_30px_80px_rgba(0,0,0,0.28)]">
+              <div className="aspect-4/3 overflow-hidden rounded-[1.45rem] lg:aspect-4/5">
                 <ImageWithFallback
                   src="/images/shruti.jpeg"
                   alt="Shruti Turner smiling while hiking in Patagonia"

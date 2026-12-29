@@ -1,14 +1,11 @@
-import { render } from "@react-email/render";
 import OnboardingEmail from "../emails/onboarding";
 import ClassBookingEmail from "../emails/class-booking";
 import ClassWaitlistEmail from "../emails/class-waitlist";
 import ClassReminderEmail from "../emails/class-reminder";
-import PurchaseConfirmationEmail from "../emails/purchase-confirmation";
 import InstructorNotificationEmail from "../emails/instructor-notification";
 import ClassCancellationEmail from "../emails/class-cancellation";
 import ClassUnbookingEmail from "../emails/class-unbooking";
 import SubscriptionNoticeEmail from "../emails/subscription-notice";
-import NewsletterEmail from "../emails/newsletter";
 import { getBaseSiteUrlFromEnv } from "@/lib/env";
 import { db } from "@/lib/db";
 import { sendPostmarkReactEmail } from "@/lib/postmark/client";
@@ -419,55 +416,6 @@ export async function sendClassReminder(
   }
 }
 
-export async function sendPurchaseConfirmation(
-  email: string,
-  firstName: string,
-  purchaseDescription: string,
-  amount: string,
-  invoiceId: string,
-  /** User's saved i18n preferences */
-  userPrefs: I18nPreferences = DEFAULT_PREFS
-) {
-  try {
-    const react = PurchaseConfirmationEmail({
-      firstName,
-      purchaseDescription,
-      amount,
-      invoiceId,
-      date: formatDate(new Date(), userPrefs),
-      accountUrl: `${APP_URL}/dashboard`,
-    });
-
-    await sendPostmarkReactEmail({
-      to: email,
-      subject: "Purchase confirmed",
-      category: "transactional",
-      react,
-      textBody: [
-        `Hi ${firstName},`,
-        "",
-        `Thanks for your purchase: ${purchaseDescription}.`,
-        `Amount: ${amount}`,
-        `Invoice: ${invoiceId}`,
-        `View your account: ${APP_URL}/dashboard`,
-      ].join("\n"),
-      tag: "purchase-confirmation",
-      templateKey: "purchase-confirmation",
-      metadata: {
-        purchaseDescription,
-        invoiceId,
-        emailType: "purchase-confirmation",
-      },
-      dispatchMode: "immediate_best_effort",
-    });
-
-    return { success: true };
-  } catch (error) {
-    console.error("Failed to send purchase confirmation", error);
-    return { success: false, error };
-  }
-}
-
 export async function sendSubscriptionNoticeEmail(params: {
   email: string;
   firstName: string;
@@ -710,27 +658,6 @@ export async function sendClassUnbooking(
     return { success: true };
   } catch (error) {
     console.error("Failed to send class unbooking confirmation", error);
-    return { success: false, error };
-  }
-}
-
-export async function sendNewsletter(
-  email: string,
-  subject: string,
-  markdownContent: string // Content from Contentful
-) {
-  try {
-    await render(
-      NewsletterEmail({
-        firstName: "there",
-        subject,
-        bodyContent: markdownContent,
-      })
-    );
-    console.log(`[Mock Email Service] Sending Newsletter to ${email}`);
-    return { success: true };
-  } catch (error) {
-    console.error("Failed to send newsletter", error);
     return { success: false, error };
   }
 }

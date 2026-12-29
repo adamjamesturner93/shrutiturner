@@ -39,7 +39,7 @@ export function BlogPostPageLoading() {
               <Skeleton className="h-12 w-4/5 bg-white/15" />
               <Skeleton className="h-5 w-48 bg-white/12" />
             </div>
-            <Skeleton className="aspect-[4/3] rounded-[2rem] bg-white/10" />
+            <Skeleton className="aspect-4/3 rounded-4xl bg-white/10" />
           </div>
         </section>
         <section className="px-4 py-14 md:py-20">
@@ -60,13 +60,13 @@ export function UtilityFormPageLoading({ label }: { label: string }) {
       <LoadingRegion label={label}>
         <section className="section-wash min-h-[70vh] px-4 py-12">
           <div className="container mx-auto grid max-w-5xl gap-8 lg:grid-cols-2">
-            <div className="marketing-grid space-y-5 rounded-[2rem] p-8">
+            <div className="marketing-grid space-y-5 rounded-4xl p-8">
               <Skeleton className="h-4 w-32 bg-white/12" />
               <Skeleton className="h-12 w-4/5 bg-white/15" />
               <Skeleton className="h-5 w-full bg-white/12" />
               <Skeleton className="h-5 w-3/4 bg-white/12" />
             </div>
-            <div className="bg-background space-y-5 rounded-[2rem] border p-8">
+            <div className="bg-background space-y-5 rounded-4xl border p-8">
               <Skeleton className="h-8 w-48" />
               <Skeleton className="h-12 w-full" />
               <Skeleton className="h-12 w-full" />
@@ -142,7 +142,7 @@ export function CoachingPageLoading() {
         </section>
         <section className="mx-auto grid max-w-7xl gap-6 px-4 py-16 md:grid-cols-3">
           {[0, 1, 2].map((card) => (
-            <Skeleton key={card} className="h-72 rounded-[2rem]" />
+            <Skeleton key={card} className="h-72 rounded-4xl" />
           ))}
         </section>
       </LoadingRegion>
@@ -165,7 +165,7 @@ export function RetreatsPageLoading() {
           <Skeleton className="h-10 w-56" />
           <div className="grid gap-7 md:grid-cols-2">
             {[0, 1].map((card) => (
-              <div key={card} className="overflow-hidden rounded-[1.5rem] border">
+              <div key={card} className="overflow-hidden rounded-3xl border">
                 <Skeleton className="aspect-video w-full rounded-none" />
                 <div className="space-y-5 p-6">
                   <Skeleton className="h-8 w-4/5" />
@@ -189,7 +189,7 @@ export function RetreatDetailPageLoading() {
         <section className="bg-brand-dark px-4 py-8">
           <div className="mx-auto max-w-7xl">
             <Skeleton className="h-4 w-2/3 max-w-sm bg-white/15" />
-            <div className="mx-auto flex min-h-[30rem] max-w-4xl flex-col items-center justify-center gap-6 py-12 md:min-h-[34rem]">
+            <div className="mx-auto flex min-h-120 max-w-4xl flex-col items-center justify-center gap-6 py-12 md:min-h-136">
               <Skeleton className="h-5 w-32 bg-white/15" />
               <Skeleton className="h-24 w-full bg-white/15" />
               <Skeleton className="h-14 w-4/5 bg-white/10" />
@@ -204,10 +204,10 @@ export function RetreatDetailPageLoading() {
         <section className="section-wash px-4 py-12">
           <div className="mx-auto grid max-w-7xl gap-10 lg:grid-cols-[minmax(0,1fr)_25rem]">
             <div className="space-y-8">
-              <Skeleton className="h-40 rounded-[2rem]" />
-              <Skeleton className="h-64 rounded-[2rem]" />
+              <Skeleton className="h-40 rounded-4xl" />
+              <Skeleton className="h-64 rounded-4xl" />
             </div>
-            <Skeleton className="h-[32rem] rounded-[2rem]" />
+            <Skeleton className="h-128 rounded-4xl" />
           </div>
         </section>
       </LoadingRegion>

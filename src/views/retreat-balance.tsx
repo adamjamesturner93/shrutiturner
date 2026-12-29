@@ -59,7 +59,7 @@ export function RetreatBalancePage({
         <SEO title="Retreat Balance Payment" noIndex />
         <section className="section-wash min-h-[calc(100dvh-4rem)] px-4 py-10 md:py-14">
           <div className="container mx-auto flex min-h-[calc(100dvh-12rem)] max-w-3xl items-center">
-            <div className="marketing-panel w-full rounded-[2rem] px-6 py-10 text-center md:px-10">
+            <div className="marketing-panel w-full rounded-4xl px-6 py-10 text-center md:px-10">
               <h1 className="mb-4 text-3xl md:text-4xl">Balance link unavailable</h1>
               <p className="text-muted-foreground">
                 This payment link is missing or has expired. Contact us if you need a new one.
@@ -122,7 +122,7 @@ export function RetreatBalancePage({
               </p>
             </div>
 
-            <div className="border-brand-white/10 bg-brand-white/8 overflow-hidden rounded-[2rem] border p-3 shadow-[0_30px_80px_rgba(0,0,0,0.28)]">
+            <div className="border-brand-white/10 bg-brand-white/8 overflow-hidden rounded-4xl border p-3 shadow-[0_30px_80px_rgba(0,0,0,0.28)]">
               <div className="bg-brand-white/8 rounded-[1.45rem] p-6">
                 <p className="text-brand-accent-light text-xs tracking-[0.18em] uppercase">
                   Booking

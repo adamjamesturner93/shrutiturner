@@ -19,11 +19,7 @@ import {
   type SmallGroupProgrammeWeekContent,
   type SmallGroupTemplateContent,
 } from "@/lib/content";
-import {
-  buildAdminSmallGroupRunHref,
-  buildSmallGroupTemplateCheckoutHref,
-  buildSmallGroupTemplateHref,
-} from "./routes";
+import { buildAdminSmallGroupRunHref, buildSmallGroupTemplateCheckoutHref } from "./routes";
 
 const PROGRAMME_PAYMENT_WINDOW_MS = 30 * 60 * 1000;
 
@@ -64,72 +60,6 @@ export type SmallGroupTemplateOption = {
   defaultPricePence: number | null;
 };
 
-export type PublicSmallGroupTemplateListItem = {
-  id: string;
-  slug: string;
-  title: string;
-  subtitle: string | null;
-  shortSummary: string;
-  durationLabel: string;
-  durationWeeks: number | null;
-  cohortSize: number;
-  sessionsPerWeek: number | null;
-  detailHref: string;
-  featuredRun: SmallGroupRunSummary | null;
-  runCount: number;
-};
-
-export type PublicSmallGroupTemplateDetail = {
-  id: string;
-  slug: string;
-  title: string;
-  subtitle: string | null;
-  shortSummary: string;
-  longDescription: string | null;
-  durationLabel: string;
-  durationWeeks: number | null;
-  cohortSize: number;
-  sessionsPerWeek: number | null;
-  defaultPricePence: number | null;
-  outcomes: string[];
-  whoItsFor: string[];
-  equipment: string[];
-  inclusions: string[];
-  weekByWeek: SmallGroupProgrammeWeekContent[];
-  detailHref: string;
-  runs: SmallGroupRunSummary[];
-};
-
-export type MemberSmallGroupSummary = SmallGroupRunSummary & {
-  title: string;
-  subtitle: string | null;
-  shortSummary: string;
-  enrolled: boolean;
-  enrolmentId: string | null;
-  enrolmentStatus: SmallGroupEnrollmentStatus | null;
-  sessionsAttended: number;
-  nextSessionStartsAt: string | null;
-  progressSummary: string | null;
-  publicHref: string;
-};
-
-export type MemberSmallGroupDetail = MemberSmallGroupSummary & {
-  longDescription: string | null;
-  outcomes: string[];
-  whoItsFor: string[];
-  equipment: string[];
-  inclusions: string[];
-  weekByWeek: SmallGroupProgrammeWeekContent[];
-  sessions: Array<{
-    id: string;
-    title: string;
-    sequenceNumber: number;
-    startsAt: string;
-    endsAt: string | null;
-    status: SmallGroupSessionStatus;
-  }>;
-};
-
 export type AdminSmallGroupSummary = SmallGroupRunSummary & {
   title: string;
   subtitle: string | null;
@@ -139,37 +69,6 @@ export type AdminSmallGroupSummary = SmallGroupRunSummary & {
   activeEnrolmentCount: number;
   sessionCount: number;
   completedSessionCount: number;
-};
-
-export type AdminSmallGroupDetail = AdminSmallGroupSummary & {
-  longDescription: string | null;
-  outcomes: string[];
-  whoItsFor: string[];
-  equipment: string[];
-  inclusions: string[];
-  weekByWeek: SmallGroupProgrammeWeekContent[];
-  enrolments: Array<{
-    id: string;
-    userId: string | null;
-    attendeeName: string;
-    attendeeEmail: string;
-    status: SmallGroupEnrollmentStatus;
-    sessionsAttended: number;
-    progressSummary: string | null;
-  }>;
-  sessions: Array<{
-    id: string;
-    title: string;
-    sequenceNumber: number;
-    startsAt: string;
-    endsAt: string | null;
-    status: SmallGroupSessionStatus;
-  }>;
-};
-
-export type PublicProgrammeCheckoutState = {
-  template: PublicSmallGroupTemplateDetail | null;
-  run: SmallGroupRunSummary | null;
 };
 
 type SmallGroupRunRow = Awaited<ReturnType<typeof getRunByRunSlug>>;
@@ -227,30 +126,6 @@ function deriveRunBadge(
   return null;
 }
 
-function isPrismaConnectionError(error: unknown) {
-  if (!(error instanceof Error)) return false;
-  return (
-    error.message.includes("connect EPERM") ||
-    error.message.includes("Can't reach database server") ||
-    error.message.includes("Connection refused")
-  );
-}
-
-async function listPublicRunRows(where?: Prisma.SmallGroupProgrammeWhereInput) {
-  try {
-    return await db.smallGroupProgramme.findMany({
-      where,
-      orderBy: [{ startDate: "asc" }, { title: "asc" }],
-    });
-  } catch (error) {
-    if (isPrismaConnectionError(error)) {
-      console.error("Small group run lookup failed; falling back to template-only content.", error);
-      return [];
-    }
-    throw error;
-  }
-}
-
 function calculateAvailability(params: {
   cohortSize: number;
   enrolmentCount: number;
@@ -303,24 +178,6 @@ async function getReservedRunCounts(programmeId: string) {
   return { enrolmentCount, giftCount };
 }
 
-function rankRun(row: {
-  status: SmallGroupProgrammeStatus;
-  startDate: Date | null;
-  spotsRemaining?: number;
-}) {
-  const statusScore =
-    row.status === SmallGroupProgrammeStatus.open
-      ? 0
-      : row.status === SmallGroupProgrammeStatus.upcoming
-        ? 1
-        : row.status === SmallGroupProgrammeStatus.waitlist
-          ? 2
-          : row.status === SmallGroupProgrammeStatus.in_progress
-            ? 3
-            : 4;
-  return `${statusScore}-${row.startDate?.toISOString() || "9999"}`;
-}
-
 function buildTemplateFromRun(row: NonNullable<SmallGroupRunRow>): SmallGroupTemplateContent {
   return {
     id: row.templateContentfulEntryId || row.id,
@@ -341,15 +198,6 @@ function buildTemplateFromRun(row: NonNullable<SmallGroupRunRow>): SmallGroupTem
     inclusions: parseStringArray(row.inclusionsJson),
     weekByWeek: parseWeekByWeek(row.weekByWeekJson),
   };
-}
-
-function getTemplateNarrative(
-  template: SmallGroupTemplateContent | null,
-  fallbackRun?: NonNullable<SmallGroupRunRow> | null
-) {
-  if (template) return template;
-  if (fallbackRun) return buildTemplateFromRun(fallbackRun);
-  return null;
 }
 
 function toRunSummary(
@@ -392,38 +240,6 @@ async function getRunByRunSlug(runSlug: string) {
       OR: [{ runSlug }, { slug: runSlug }],
     },
   });
-}
-
-async function mapRunRowsWithAvailability(rows: Array<NonNullable<SmallGroupRunRow>>) {
-  return Promise.all(
-    rows.map(async (row) => {
-      const availability = calculateAvailability({
-        cohortSize: row.cohortSize,
-        ...(await getReservedRunCounts(row.id)),
-      });
-      return {
-        row,
-        availability,
-        summary: toRunSummary(row, availability),
-      };
-    })
-  );
-}
-
-function sortRunSummaries(a: SmallGroupRunSummary, b: SmallGroupRunSummary) {
-  const score = rankRun({
-    status: a.status,
-    startDate: a.startDate ? new Date(a.startDate) : null,
-    spotsRemaining: a.spotsRemaining,
-  }).localeCompare(
-    rankRun({
-      status: b.status,
-      startDate: b.startDate ? new Date(b.startDate) : null,
-      spotsRemaining: b.spotsRemaining,
-    })
-  );
-  if (score !== 0) return score;
-  return a.templateSlug.localeCompare(b.templateSlug);
 }
 
 function parseTimeLocal(value: string) {
@@ -598,115 +414,6 @@ export async function createSmallGroupRun(input: {
   });
 
   return programme;
-}
-
-export async function listSmallGroupCatalogue(): Promise<PublicSmallGroupTemplateListItem[]> {
-  const [templates, rows] = await Promise.all([
-    getSmallGroupTemplates(),
-    listPublicRunRows({
-      status: {
-        notIn: [SmallGroupProgrammeStatus.draft, SmallGroupProgrammeStatus.archived],
-      },
-    }),
-  ]);
-
-  const runsWithAvailability = await mapRunRowsWithAvailability(rows);
-  const runsByTemplate = new Map<string, SmallGroupRunSummary[]>();
-  for (const item of runsWithAvailability) {
-    const existing = runsByTemplate.get(item.row.templateSlug) || [];
-    existing.push(item.summary);
-    runsByTemplate.set(item.row.templateSlug, existing);
-  }
-
-  return templates
-    .map((template) => {
-      const runs = (runsByTemplate.get(template.slug) || []).sort(sortRunSummaries);
-      return {
-        id: template.id,
-        slug: template.slug,
-        title: template.title,
-        subtitle: template.subtitle ?? null,
-        shortSummary: template.shortSummary,
-        durationLabel: template.durationLabel,
-        durationWeeks: template.durationWeeks ?? null,
-        cohortSize: template.cohortSize,
-        sessionsPerWeek: template.sessionsPerWeek ?? null,
-        detailHref: buildSmallGroupTemplateHref(template.slug),
-        featuredRun: runs[0] || null,
-        runCount: runs.length,
-      };
-    })
-    .filter((template) => template.runCount > 0)
-    .sort((a, b) => {
-      if (a.featuredRun?.startDate && b.featuredRun?.startDate) {
-        return a.featuredRun.startDate.localeCompare(b.featuredRun.startDate);
-      }
-      return a.title.localeCompare(b.title);
-    });
-}
-
-export async function getPublicSmallGroupProgrammeBySlug(
-  templateSlug: string
-): Promise<PublicSmallGroupTemplateDetail | null> {
-  const [templateFromContent, rows] = await Promise.all([
-    getSmallGroupTemplateBySlug(templateSlug),
-    listPublicRunRows({
-      templateSlug,
-      status: {
-        notIn: [SmallGroupProgrammeStatus.draft, SmallGroupProgrammeStatus.archived],
-      },
-    }),
-  ]);
-
-  const runsWithAvailability = await mapRunRowsWithAvailability(rows);
-  const fallbackTemplate = runsWithAvailability[0]?.row || null;
-  const template = getTemplateNarrative(
-    templateFromContent || (fallbackTemplate ? buildTemplateFromRun(fallbackTemplate) : null),
-    fallbackTemplate
-  );
-  if (!template) return null;
-
-  return {
-    id: template.id,
-    slug: template.slug,
-    title: template.title,
-    subtitle: template.subtitle ?? null,
-    shortSummary: template.shortSummary,
-    longDescription: template.longDescription || template.fullDescription || null,
-    durationLabel: template.durationLabel,
-    durationWeeks: template.durationWeeks ?? null,
-    cohortSize: template.cohortSize,
-    sessionsPerWeek: template.sessionsPerWeek ?? null,
-    defaultPricePence: template.defaultPricePence ?? null,
-    outcomes: template.outcomes,
-    whoItsFor: template.whoItsFor ?? [],
-    equipment: template.equipment ?? [],
-    inclusions: template.inclusions ?? [],
-    weekByWeek: template.weekByWeek ?? [],
-    detailHref: buildSmallGroupTemplateHref(template.slug),
-    runs: runsWithAvailability.map((item) => item.summary).sort(sortRunSummaries),
-  };
-}
-
-export async function getPublicProgrammeCheckoutState(
-  templateSlug: string,
-  runSlug?: string | null
-): Promise<PublicProgrammeCheckoutState> {
-  const template = await getPublicSmallGroupProgrammeBySlug(templateSlug);
-  if (!template) {
-    return { template: null, run: null };
-  }
-
-  const selectedRun =
-    (runSlug ? template.runs.find((run) => run.runSlug === runSlug) : null) ||
-    template.runs.find((run) => run.canCheckout) ||
-    template.runs[0] ||
-    null;
-
-  return {
-    template,
-    run: selectedRun,
-  };
 }
 
 async function getOrCreateStripeCustomer(input: { userId: string; email: string; name: string }) {
@@ -1011,114 +718,6 @@ async function resolveTemplateForRun(row: NonNullable<SmallGroupRunRow>) {
   return (await getSmallGroupTemplateBySlug(row.templateSlug)) || buildTemplateFromRun(row);
 }
 
-export async function listMySmallGroupProgrammes(
-  userId: string
-): Promise<MemberSmallGroupSummary[]> {
-  const rows = await db.smallGroupProgramme.findMany({
-    where: { cohortState: null, enrollments: { some: { userId } } },
-    orderBy: [{ startDate: "asc" }, { title: "asc" }],
-    include: {
-      sessions: {
-        orderBy: { startsAt: "asc" },
-      },
-      enrollments: {
-        where: { userId },
-        orderBy: { createdAt: "desc" },
-        take: 1,
-      },
-    },
-  });
-
-  return Promise.all(
-    rows.map(async (row) => {
-      const template = await resolveTemplateForRun(row);
-      const enrolment = row.enrollments[0] || null;
-      const nextSession = row.sessions.find((session) => session.startsAt >= new Date()) || null;
-      const availability = calculateAvailability({
-        cohortSize: row.cohortSize,
-        ...(await getReservedRunCounts(row.id)),
-      });
-      const summary = toRunSummary(row, availability);
-
-      return {
-        ...summary,
-        title: template.title,
-        subtitle: template.subtitle ?? null,
-        shortSummary: template.shortSummary,
-        enrolled: Boolean(enrolment),
-        enrolmentId: enrolment?.id || null,
-        enrolmentStatus: enrolment?.status || null,
-        sessionsAttended: enrolment?.sessionsAttended || 0,
-        nextSessionStartsAt: nextSession?.startsAt.toISOString() || null,
-        progressSummary: enrolment?.progressSummary || null,
-        publicHref: buildSmallGroupTemplateHref(row.templateSlug),
-      };
-    })
-  );
-}
-
-export async function getMySmallGroupProgrammeDetail(
-  userId: string,
-  idOrRunSlug: string
-): Promise<MemberSmallGroupDetail | null> {
-  const row = await db.smallGroupProgramme.findFirst({
-    where: {
-      cohortState: null,
-      enrollments: { some: { userId } },
-      OR: [{ id: idOrRunSlug }, { runSlug: idOrRunSlug }, { slug: idOrRunSlug }],
-    },
-    include: {
-      sessions: {
-        orderBy: { startsAt: "asc" },
-      },
-      enrollments: {
-        where: { userId },
-        orderBy: { createdAt: "desc" },
-        take: 1,
-      },
-    },
-  });
-  if (!row) return null;
-
-  const template = await resolveTemplateForRun(row);
-  const enrolment = row.enrollments[0] || null;
-  const nextSession = row.sessions.find((session) => session.startsAt >= new Date()) || null;
-  const availability = calculateAvailability({
-    cohortSize: row.cohortSize,
-    ...(await getReservedRunCounts(row.id)),
-  });
-  const summary = toRunSummary(row, availability);
-
-  return {
-    ...summary,
-    title: template.title,
-    subtitle: template.subtitle ?? null,
-    shortSummary: template.shortSummary,
-    enrolled: Boolean(enrolment),
-    enrolmentId: enrolment?.id || null,
-    enrolmentStatus: enrolment?.status || null,
-    sessionsAttended: enrolment?.sessionsAttended || 0,
-    nextSessionStartsAt: nextSession?.startsAt.toISOString() || null,
-    progressSummary: enrolment?.progressSummary || null,
-    publicHref: buildSmallGroupTemplateHref(row.templateSlug),
-    longDescription:
-      template.longDescription || template.fullDescription || row.description || null,
-    outcomes: template.outcomes,
-    whoItsFor: template.whoItsFor ?? [],
-    equipment: template.equipment ?? [],
-    inclusions: template.inclusions ?? [],
-    weekByWeek: template.weekByWeek ?? [],
-    sessions: row.sessions.map((session) => ({
-      id: session.id,
-      title: session.title,
-      sequenceNumber: session.sequenceNumber,
-      startsAt: session.startsAt.toISOString(),
-      endsAt: session.endsAt?.toISOString() || null,
-      status: session.status,
-    })),
-  };
-}
-
 export async function listAdminSmallGroupProgrammes(): Promise<AdminSmallGroupSummary[]> {
   const rows = await db.smallGroupProgramme.findMany({
     orderBy: [{ startDate: "asc" }, { title: "asc" }],
@@ -1155,72 +754,4 @@ export async function listAdminSmallGroupProgrammes(): Promise<AdminSmallGroupSu
       };
     })
   );
-}
-
-export async function getAdminSmallGroupProgrammeDetail(
-  idOrRunSlug: string
-): Promise<AdminSmallGroupDetail | null> {
-  const row = await db.smallGroupProgramme.findFirst({
-    where: {
-      OR: [{ id: idOrRunSlug }, { runSlug: idOrRunSlug }, { slug: idOrRunSlug }],
-    },
-    include: {
-      sessions: {
-        orderBy: { startsAt: "asc" },
-      },
-      enrollments: {
-        orderBy: { createdAt: "asc" },
-      },
-    },
-  });
-  if (!row) return null;
-
-  const template = await resolveTemplateForRun(row);
-  const availability = calculateAvailability({
-    cohortSize: row.cohortSize,
-    ...(await getReservedRunCounts(row.id)),
-  });
-  const summary = toRunSummary(row, availability);
-
-  return {
-    ...summary,
-    title: template.title,
-    subtitle: template.subtitle ?? null,
-    shortSummary: template.shortSummary,
-    runHref: buildAdminSmallGroupRunHref(row.runSlug),
-    enrolmentCount: row.enrollments.length,
-    activeEnrolmentCount: row.enrollments.filter(
-      (item) =>
-        item.status === SmallGroupEnrollmentStatus.active ||
-        item.status === SmallGroupEnrollmentStatus.completed
-    ).length,
-    sessionCount: row.sessions.length,
-    completedSessionCount: row.sessions.filter(
-      (session) => session.status === SmallGroupSessionStatus.completed
-    ).length,
-    longDescription:
-      template.longDescription || template.fullDescription || row.description || null,
-    outcomes: template.outcomes,
-    whoItsFor: template.whoItsFor ?? [],
-    equipment: template.equipment ?? [],
-    inclusions: template.inclusions ?? [],
-    weekByWeek: template.weekByWeek ?? [],
-    enrolments: row.enrollments.map((item) => ({
-      id: item.id,
-      userId: item.userId,
-      attendeeName: item.attendeeName,
-      attendeeEmail: item.attendeeEmail,
-      status: item.status,
-      sessionsAttended: item.sessionsAttended,
-      progressSummary: item.progressSummary,
-    })),
-    sessions: row.sessions.map((session) => ({
-      id: session.id,
-      title: session.title,
-      sequenceNumber: session.sequenceNumber,
-      startsAt: session.startsAt.toISOString(),
-      endsAt: session.endsAt?.toISOString() || null,
-      status: session.status,
-    })),
-  };
 }

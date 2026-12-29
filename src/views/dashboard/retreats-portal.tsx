@@ -321,7 +321,7 @@ export function DashboardRetreatDetail({
         ) : null}
 
         {booking.retreatType === "online" ? (
-          <Card className="border-brand-accent/20 rounded-[1.5rem]">
+          <Card className="border-brand-accent/20 rounded-3xl">
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-lg">
                 <Video className="text-brand-accent h-5 w-5" />
@@ -364,7 +364,7 @@ export function DashboardRetreatDetail({
 
         <div className="grid gap-6 lg:grid-cols-[1.05fr_0.95fr]">
           <div className="space-y-6">
-            <Card className="rounded-[1.5rem]">
+            <Card className="rounded-3xl">
               <CardHeader>
                 <CardTitle className="text-lg">Booking Summary</CardTitle>
               </CardHeader>
@@ -453,7 +453,7 @@ export function DashboardRetreatDetail({
               </Card>
             ) : null}
             {booking.attendeeCount > 1 ? (
-              <Card className="rounded-[1.5rem]">
+              <Card className="rounded-3xl">
                 <CardHeader>
                   <CardTitle className="text-lg">Second guest</CardTitle>
                 </CardHeader>
@@ -525,7 +525,7 @@ export function DashboardRetreatDetail({
               </Card>
             ) : null}
 
-            <Card className="rounded-[1.5rem]">
+            <Card className="rounded-3xl">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-lg">
                   <Shield className="text-brand-accent h-5 w-5" />
@@ -567,7 +567,7 @@ export function DashboardRetreatDetail({
               </CardContent>
             </Card>
 
-            <Card className="rounded-[1.5rem]">
+            <Card className="rounded-3xl">
               <CardHeader>
                 <CardTitle className="text-lg">Preparation</CardTitle>
               </CardHeader>
@@ -588,7 +588,7 @@ export function DashboardRetreatDetail({
           </div>
 
           <div className="space-y-6">
-            <Card className="border-brand-accent/20 rounded-[1.5rem]">
+            <Card className="border-brand-accent/20 rounded-3xl">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-lg">
                   <CreditCard className="text-brand-accent h-5 w-5" />
@@ -665,7 +665,7 @@ export function DashboardRetreatDetail({
               </CardContent>
             </Card>
 
-            <Card className="rounded-[1.5rem]">
+            <Card className="rounded-3xl">
               <CardHeader>
                 <CardTitle className="text-lg">Next steps</CardTitle>
               </CardHeader>
@@ -684,7 +684,7 @@ export function DashboardRetreatDetail({
               </CardContent>
             </Card>
 
-            <Card className="rounded-[1.5rem]">
+            <Card className="rounded-3xl">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-lg">
                   <XCircle className="text-brand-accent h-5 w-5" />

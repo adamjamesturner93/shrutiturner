@@ -233,7 +233,7 @@ export function ClientHub({
                     {actions.map((a) => (
                       <article
                         key={a.id}
-                        className="border-brand-accent/20 bg-brand-accent/5 rounded-[1.5rem] border p-6"
+                        className="border-brand-accent/20 bg-brand-accent/5 rounded-3xl border p-6"
                       >
                         <div className="space-y-4">
                           <p className={eyebrow}>
@@ -383,7 +383,7 @@ export function ClientHub({
                 >
                   <div
                     aria-hidden="true"
-                    className="absolute -top-24 -right-16 h-72 w-72 rounded-full border-[40px] border-white/5"
+                    className="absolute -top-24 -right-16 h-72 w-72 rounded-full border-40 border-white/5"
                   />
                   <div className="relative flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
                     <div className="max-w-lg space-y-3">

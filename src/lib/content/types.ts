@@ -40,8 +40,6 @@ export interface SmallGroupTemplateContent {
   weekByWeek?: SmallGroupProgrammeWeekContent[];
 }
 
-export type SmallGroupProgrammeContent = SmallGroupTemplateContent;
-
 export interface RetreatRoomOptionContent {
   bathroomType?: "private" | "shared" | null;
   bedSetup?: string;

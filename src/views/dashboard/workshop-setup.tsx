@@ -157,7 +157,7 @@ export function WorkshopSetupPage({
 
         {children}
         {data.setup.complete && !completionBlocked ? (
-          <section className="marketing-panel rounded-[1.5rem] p-6 text-center">
+          <section className="marketing-panel rounded-3xl p-6 text-center">
             <CheckCircle2 className="text-brand-accent mx-auto h-10 w-10" />
             <h2 className="mt-3 text-2xl">You&apos;re ready to join</h2>
             <p className="text-muted-foreground mt-2">
@@ -171,7 +171,7 @@ export function WorkshopSetupPage({
           </section>
         ) : !data.setup.complete ? (
           <>
-            <section className="marketing-panel rounded-[1.5rem] p-6">
+            <section className="marketing-panel rounded-3xl p-6">
               <h2 className="text-2xl">Account and agreements</h2>
               <div className="mt-5 grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
@@ -257,7 +257,7 @@ export function WorkshopSetupPage({
             </section>
 
             {missing.includes("health_profile") ? (
-              <section className="marketing-panel rounded-[1.5rem] p-6">
+              <section className="marketing-panel rounded-3xl p-6">
                 <h2 className="text-2xl">Health profile</h2>
                 <p className="text-muted-foreground mt-2 text-sm">
                   Share relevant context or confirm that there is nothing relevant to declare.
@@ -276,7 +276,7 @@ export function WorkshopSetupPage({
           </>
         ) : null}
         {healthInformationOptional ? (
-          <details className="marketing-panel rounded-[1.5rem] p-6">
+          <details className="marketing-panel rounded-3xl p-6">
             <summary className="cursor-pointer text-xl font-medium">
               Health information (optional)
             </summary>

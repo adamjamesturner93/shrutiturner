@@ -127,7 +127,7 @@ export function LoginPage({
         <div className="section-wash px-4 py-10 md:py-14">
           <div className="container mx-auto max-w-4xl">
             <div className="grid gap-6 lg:grid-cols-[0.82fr_1.18fr] lg:items-stretch">
-              <div className="relative min-h-64 overflow-hidden rounded-[2rem] lg:min-h-[560px]">
+              <div className="relative min-h-64 overflow-hidden rounded-4xl lg:min-h-140">
                 <Image
                   src="/images/shruti-climbing.jpeg"
                   alt="Shruti climbing at an indoor climbing wall"
@@ -136,7 +136,7 @@ export function LoginPage({
                   sizes="(min-width: 1024px) 36vw, 100vw"
                   className="object-cover object-center"
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent" />
+                <div className="absolute inset-0 bg-linear-to-t from-black/75 via-black/15 to-transparent" />
                 <div className="text-brand-white absolute inset-x-0 bottom-0 p-6 md:p-8">
                   <p className="text-brand-accent-light text-xs tracking-[0.28em] uppercase">
                     Client access
@@ -153,11 +153,11 @@ export function LoginPage({
                 </div>
               </div>
 
-              <div className="marketing-panel rounded-[2rem] px-6 py-7 md:px-8 md:py-8 lg:px-10">
-                <div className="mx-auto w-full max-w-[420px]">
+              <div className="marketing-panel rounded-4xl px-6 py-7 md:px-8 md:py-8 lg:px-10">
+                <div className="mx-auto w-full max-w-105">
                   {refCode && (
                     <div className="border-brand-accent/20 bg-brand-accent/10 mb-6 flex items-start gap-3 rounded-[1.3rem] border p-4">
-                      <Gift className="text-brand-accent mt-0.5 h-5 w-5 flex-shrink-0" />
+                      <Gift className="text-brand-accent mt-0.5 h-5 w-5 shrink-0" />
                       <div>
                         <p className="text-sm">Your free class gift will be added after sign-in.</p>
                       </div>

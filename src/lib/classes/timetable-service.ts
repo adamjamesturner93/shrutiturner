@@ -952,42 +952,6 @@ export async function generateDraftSessionsForActiveClassTimetables(params: {
   };
 }
 
-export async function publishActiveClassTimetables(options?: {
-  fromDate?: Date;
-  untilDate?: string;
-  horizonWeeks?: number;
-  actorUserId?: string;
-}) {
-  const now = options?.fromDate || new Date();
-  const publishUntil = options?.untilDate || getPublishLimitDate(now);
-
-  const activeRules = await db.classTimetableRule.findMany({
-    where: { active: true },
-    select: { id: true },
-  });
-
-  const results: Array<{ timetableRuleId: string; result: PublishTimetableResultDto }> = [];
-  for (const rule of activeRules) {
-    results.push({
-      timetableRuleId: rule.id,
-      result: await publishClassTimetableRule(rule.id, {
-        fromDate: now,
-        untilDate: publishUntil,
-        horizonWeeks: options?.horizonWeeks,
-        actorUserId: options?.actorUserId,
-      }),
-    });
-  }
-
-  return {
-    publishUntil,
-    timetableCount: activeRules.length,
-    publishedCount: results.reduce((sum, row) => sum + row.result.publishedCount, 0),
-    createdDraftCount: results.reduce((sum, row) => sum + row.result.draftCreatedCount, 0),
-    results,
-  };
-}
-
 export async function publishActiveClassTimetablesForWeek(params: {
   weekStart: string;
   fromDate?: Date;

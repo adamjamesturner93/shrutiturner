@@ -146,7 +146,7 @@ export function ContactPage({
           <div className="min-w-0">
             {submitted ? (
               <div
-                className="marketing-panel rounded-[2rem] p-8 text-center shadow-[0_24px_60px_rgba(46,31,51,0.08)] md:p-12"
+                className="marketing-panel rounded-4xl p-8 text-center shadow-[0_24px_60px_rgba(46,31,51,0.08)] md:p-12"
                 aria-live="polite"
               >
                 <CheckCircle2 className="text-brand-accent mx-auto h-12 w-12" />
@@ -158,7 +158,7 @@ export function ContactPage({
                 </Button>
               </div>
             ) : (
-              <div className="marketing-panel rounded-[2rem] p-6 shadow-[0_24px_60px_rgba(46,31,51,0.08)] md:p-9">
+              <div className="marketing-panel rounded-4xl p-6 shadow-[0_24px_60px_rgba(46,31,51,0.08)] md:p-9">
                 <form onSubmit={handleSubmit} onInput={trackStart} className="space-y-6">
                   <div className="space-y-2">
                     <Label htmlFor="contact-name">Your name</Label>

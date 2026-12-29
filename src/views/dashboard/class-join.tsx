@@ -368,7 +368,7 @@ export function DashboardClassJoin({
       <>
         <SEO title={`Joining ${cls.name} - Shruti Turner`} noIndex />
         {preClassEnergy === null ? (
-          <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm">
+          <div className="fixed inset-0 z-60 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm">
             <div className="bg-background w-full max-w-sm space-y-5 rounded-lg border p-6 shadow-xl">
               <div className="space-y-2 text-center">
                 <Heart className="text-brand-accent mx-auto h-8 w-8" />
@@ -447,7 +447,7 @@ export function DashboardClassJoin({
   }
 
   return (
-    <div className="bg-video-backdrop fixed inset-0 z-[100] flex items-center justify-center p-4">
+    <div className="bg-video-backdrop fixed inset-0 z-100 flex items-center justify-center p-4">
       <SEO title={`${cls.name} - Session Ended - Shruti Turner`} noIndex />
       <div className="bg-video-panel w-full max-w-sm space-y-6 rounded-xl border border-white/10 p-8 text-center">
         <div className="bg-brand-accent/20 mx-auto flex h-16 w-16 items-center justify-center rounded-full">
@@ -543,7 +543,7 @@ function JoinGateState({
   return (
     <div className="mx-auto max-w-3xl px-4 py-16">
       <div className="border-brand-dark/10 bg-background overflow-hidden rounded-[1.75rem] border shadow-sm">
-        <div className="bg-[radial-gradient(circle_at_top_left,_rgba(228,180,92,0.18),_transparent_45%),linear-gradient(135deg,_rgba(13,51,52,0.06),_rgba(13,51,52,0))] px-8 py-10">
+        <div className="bg-[radial-gradient(circle_at_top_left,rgba(228,180,92,0.18),transparent_45%),linear-gradient(135deg,rgba(13,51,52,0.06),rgba(13,51,52,0))] px-8 py-10">
           <div className="mx-auto flex max-w-2xl flex-col items-center text-center">
             <div className="mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-white/80 shadow-sm">
               {icon}

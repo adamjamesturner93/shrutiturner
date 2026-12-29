@@ -20,19 +20,6 @@ export type ReferralSummaryDto = {
 
 export type HealthDeclarationStatusDto = "incomplete" | "none_declared" | "context_declared";
 
-export type HealthProfileDto = {
-  declarationStatus: HealthDeclarationStatusDto;
-  conditions: Record<string, boolean>;
-  details: Record<string, string>;
-  tracksFlareCheckIns: boolean;
-  additionalNotes: string;
-  lastConfirmedAt: string;
-  lastUpdated: string;
-  needsReview: boolean;
-  reviewRequestedAt?: string | null;
-  reviewReason?: "admin_update" | "periodic" | null;
-};
-
 export type NotificationPreferencesDto = {
   userId: string;
   newsletterStatus: "never_subscribed" | "pending" | "subscribed" | "unsubscribed";
@@ -148,16 +135,6 @@ export type BlogEngagementDto = {
   commentCount: number;
   hasReacted: boolean;
   comments: BlogCommentDto[];
-};
-
-export type ContactSubmissionResponseDto = {
-  ok: boolean;
-  id: string;
-};
-
-export type CoachingApplicationResponseDto = {
-  ok: boolean;
-  id: string;
 };
 
 export type CoachingBillingPhase =
@@ -476,20 +453,6 @@ export type AdminRetreatSummaryDto = {
   revenuePence: number;
   earlyBirdPricePence: number;
   normalPricePence: number;
-};
-
-export type AdminRetreatTemplateDto = {
-  previousDate?: { id: string; startsAt: string } | null;
-  slug: string;
-  title: string;
-  location: string;
-  retreatType: "in_person" | "online";
-  venueId: string | null;
-  venueSlug: string | null;
-  venueRoomsConfigured: boolean;
-  capacity: number;
-  pricePence: number;
-  paymentPolicy: "deposit" | "full_payment";
 };
 
 export type AdminRetreatVenueRoomGroupDto = {
@@ -833,15 +796,6 @@ export type MembershipStateDto = {
     eventAt: string;
   }>;
 };
-
-export type CreditCheckoutResponseDto = {
-  checkoutUrl: string;
-  sessionId: string;
-  discountPence: number;
-  discountSource?: "promo" | "referral" | "none";
-};
-
-export type MembershipCheckoutResponseDto = CreditCheckoutResponseDto;
 
 export type PublicPricingDto = {
   currency: string;
@@ -1263,18 +1217,3 @@ export type AdminMemberDetailDto = AdminMemberListItemDto & {
   legalAgreements: AdminLegalAgreementDto[];
   legalAcceptanceHistory: AdminLegalAcceptanceHistoryDto[];
 };
-
-export type BookSessionResultDto =
-  | {
-      status: "booked";
-      bookingId: string;
-      sessionId: string;
-      bookingMode: "membership" | "credit" | "manual";
-    }
-  | {
-      status: "waitlisted";
-      waitlistEntryId: string;
-      sessionId: string;
-      position: number;
-      bookingMode: "waitlist";
-    };

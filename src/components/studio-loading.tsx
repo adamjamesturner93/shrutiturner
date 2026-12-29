@@ -11,7 +11,7 @@ export function StudioLoadingContent() {
       <div className="space-y-3">
         <Skeleton className="h-4 w-28" />
         <Skeleton className="h-10 w-72 max-w-full" />
-        <Skeleton className="h-5 w-[36rem] max-w-full" />
+        <Skeleton className="h-5 w-xl max-w-full" />
       </div>
       <div className="mt-10 grid gap-6 md:grid-cols-2">
         {[0, 1].map((index) => (

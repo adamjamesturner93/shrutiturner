@@ -176,7 +176,7 @@ export function AdminCampaignDetail() {
                   {campaign.errorSummary ? (
                     <details className="text-sm text-red-900">
                       <summary className="cursor-pointer font-medium">Technical details</summary>
-                      <p className="mt-2 break-words whitespace-pre-wrap">
+                      <p className="mt-2 wrap-break-word whitespace-pre-wrap">
                         {campaign.errorSummary}
                       </p>
                     </details>

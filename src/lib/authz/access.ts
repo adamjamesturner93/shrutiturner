@@ -125,13 +125,6 @@ export async function canViewReplayAsset(userId: string, replayAssetId: string) 
   return false;
 }
 
-export async function requireOwnerAdminOrAssignedInstructor(userId: string, sessionId: string) {
-  const allowed = await canManageSession(userId, sessionId);
-  if (!allowed) {
-    throw new Error("FORBIDDEN");
-  }
-}
-
 export async function getSessionAccessScope(userId: string | undefined, sessionId: string) {
   if (!userId) {
     return "public" as const;

@@ -63,8 +63,8 @@ export function PublicProgrammeSales({
         }}
         secondaryCta={{ href: "/programmes", label: "All programmes" }}
         aside={
-          <div className="border-brand-white/10 bg-brand-white/8 overflow-hidden rounded-[2rem] border p-3 shadow-[0_30px_80px_rgba(0,0,0,0.28)]">
-            <div className="aspect-[4/3] overflow-hidden rounded-[1.45rem]">
+          <div className="border-brand-white/10 bg-brand-white/8 overflow-hidden rounded-4xl border p-3 shadow-[0_30px_80px_rgba(0,0,0,0.28)]">
+            <div className="aspect-4/3 overflow-hidden rounded-[1.45rem]">
               <ProgrammeVisual image={c.image} alt={c.imageAlt} />
             </div>
           </div>

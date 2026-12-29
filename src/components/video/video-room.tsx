@@ -953,7 +953,7 @@ export function VideoRoom({
 
   if (disconnected) {
     return (
-      <div className="bg-video-backdrop fixed inset-0 z-[100] flex items-center justify-center p-4 text-white">
+      <div className="bg-video-backdrop fixed inset-0 z-100 flex items-center justify-center p-4 text-white">
         <section
           aria-labelledby="call-disconnected"
           className="bg-video-panel max-w-md space-y-4 rounded-xl border border-white/10 p-6 text-center"
@@ -979,7 +979,7 @@ export function VideoRoom({
 
   if (pendingAcceptances.length > 0) {
     return (
-      <div className="bg-video-backdrop fixed inset-0 z-[100] flex items-center justify-center p-4 text-white">
+      <div className="bg-video-backdrop fixed inset-0 z-100 flex items-center justify-center p-4 text-white">
         <div
           role="dialog"
           aria-modal="true"
@@ -1070,7 +1070,7 @@ export function VideoRoom({
 
   if (roomError) {
     return (
-      <div className="bg-video-backdrop fixed inset-0 z-[100] flex items-center justify-center p-4 text-white">
+      <div className="bg-video-backdrop fixed inset-0 z-100 flex items-center justify-center p-4 text-white">
         <div className="bg-video-panel max-w-sm space-y-4 rounded-xl border border-white/10 p-6 text-center">
           <h2 className="text-xl">Unable to enter room</h2>
           <p role="alert" className="text-sm text-white/60">
@@ -1105,9 +1105,9 @@ export function VideoRoom({
   }
 
   return (
-    <div className="bg-video-backdrop fixed inset-0 z-[100] flex flex-col text-white">
+    <div className="bg-video-backdrop fixed inset-0 z-100 flex flex-col text-white">
       <header
-        className={`${isFullscreen ? "hidden" : "flex"} bg-video-backdrop/90 flex-shrink-0 flex-wrap items-center justify-between border-b border-white/5 px-4 py-2.5`}
+        className={`${isFullscreen ? "hidden" : "flex"} bg-video-backdrop/90 shrink-0 flex-wrap items-center justify-between border-b border-white/5 px-4 py-2.5`}
       >
         <div className="flex min-w-0 items-center gap-3">
           <div
@@ -1338,7 +1338,7 @@ export function VideoRoom({
         ) : null}
       </div>
 
-      <footer className="bg-video-backdrop/90 flex flex-shrink-0 flex-wrap items-center justify-center gap-2 border-t border-white/5 px-4 py-3 sm:gap-3">
+      <footer className="bg-video-backdrop/90 flex shrink-0 flex-wrap items-center justify-center gap-2 border-t border-white/5 px-4 py-3 sm:gap-3">
         {isFullscreen && (
           <ControlButton
             active={false}
@@ -1617,7 +1617,7 @@ export function ParticipantView({
       <div className="flex flex-1 flex-col gap-4">
         <div
           role="status"
-          className="bg-video-panel flex min-h-[320px] flex-1 flex-col items-center justify-center rounded-xl p-6 text-center"
+          className="bg-video-panel flex min-h-80 flex-1 flex-col items-center justify-center rounded-xl p-6 text-center"
         >
           <h2 className="text-xl text-white">Waiting for the instructor</h2>
           <p className="mt-3 max-w-md text-sm text-white/80">
@@ -1759,14 +1759,14 @@ function ParticipantTile({
           className="absolute inset-0 h-full w-full object-contain"
         />
       ) : (
-        <div className="from-brand-accent/25 to-video-panel flex h-full items-center justify-center bg-gradient-to-br">
+        <div className="from-brand-accent/25 to-video-panel flex h-full items-center justify-center bg-linear-to-br">
           <div className="bg-brand-accent/40 flex h-20 w-20 items-center justify-center rounded-full text-2xl text-white">
             {participant.initials}
           </div>
         </div>
       )}
       {!isLocal && participant.audioTrack ? <ParticipantAudio participant={participant} /> : null}
-      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-3">
+      <div className="absolute inset-x-0 bottom-0 bg-linear-to-t from-black/70 to-transparent p-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
             {participant.isMuted ? <MicOff className="h-3 w-3 text-red-300" /> : null}

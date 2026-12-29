@@ -61,7 +61,7 @@ export function ReferralLandingPage({ code }: { code: string }) {
           },
         ]}
         aside={
-          <div className="border-brand-white/10 bg-brand-white/8 mx-auto max-w-xl overflow-hidden rounded-[2rem] border p-3 shadow-[0_30px_80px_rgba(0,0,0,0.28)]">
+          <div className="border-brand-white/10 bg-brand-white/8 mx-auto max-w-xl overflow-hidden rounded-4xl border p-3 shadow-[0_30px_80px_rgba(0,0,0,0.28)]">
             <div className="bg-brand-white/8 rounded-[1.45rem] p-6">
               <div className="bg-brand-accent-light/12 text-brand-accent-light flex h-12 w-12 items-center justify-center rounded-2xl">
                 <Gift className="h-6 w-6" />

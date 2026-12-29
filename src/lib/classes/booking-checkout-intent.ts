@@ -1,5 +1,3 @@
-export const BOOKING_CHECKOUT_INTENT_STORAGE_KEY = "shruti:booking-checkout-intent:v1";
-
 const DEFAULT_INTENT_TTL_MS = 30 * 60 * 1000;
 
 export type BookingCheckoutIntent = {

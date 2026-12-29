@@ -221,7 +221,7 @@ export function CoachingPage({ testimonials = [] }: { testimonials?: Testimonial
           {coachingFit.map((item, index) => (
             <article
               key={item.title}
-              className={`bg-brand-dark relative isolate min-w-0 overflow-hidden rounded-[1.75rem] text-white motion-reduce:transition-none xl:h-[28rem] xl:basis-0 xl:transition-[flex-grow] xl:duration-700 xl:ease-in-out ${activeBenefit === index ? "xl:grow-[2]" : "xl:grow"}`}
+              className={`bg-brand-dark relative isolate min-w-0 overflow-hidden rounded-[1.75rem] text-white motion-reduce:transition-none xl:h-112 xl:basis-0 xl:transition-[flex-grow] xl:duration-700 xl:ease-in-out ${activeBenefit === index ? "xl:grow-2" : "xl:grow"}`}
             >
               <ImageWithFallback
                 src={item.image}
@@ -232,7 +232,7 @@ export function CoachingPage({ testimonials = [] }: { testimonials?: Testimonial
               />
               <div
                 aria-hidden="true"
-                className="absolute inset-0 -z-10 bg-gradient-to-t from-black/95 via-black/65 to-black/20"
+                className="absolute inset-0 -z-10 bg-linear-to-t from-black/95 via-black/65 to-black/20"
               />
               <h3>
                 <button
@@ -288,11 +288,11 @@ export function CoachingPage({ testimonials = [] }: { testimonials?: Testimonial
       )}
 
       <MarketingSection compact className="section-wash">
-        <div className="bg-background grid items-center gap-6 rounded-[2rem] border p-5 sm:grid-cols-[minmax(0,0.6fr)_minmax(0,1.4fr)] md:gap-10 md:p-8">
+        <div className="bg-background grid items-center gap-6 rounded-4xl border p-5 sm:grid-cols-[minmax(0,0.6fr)_minmax(0,1.4fr)] md:gap-10 md:p-8">
           <ImageWithFallback
             src="/images/shruti-coaching.jpeg"
             alt="Shruti outdoors beside the water"
-            className="aspect-[4/3] w-full rounded-[1.5rem] object-cover"
+            className="aspect-4/3 w-full rounded-3xl object-cover"
             sizes="(max-width: 639px) 100vw, 350px"
           />
           <div>
@@ -354,7 +354,7 @@ export function CoachingPage({ testimonials = [] }: { testimonials?: Testimonial
       <MarketingSection
         compact
         className="section-divider"
-        contentClassName="max-w-7xl rounded-[2rem] bg-brand-dark p-7 text-white md:p-12"
+        contentClassName="max-w-7xl rounded-4xl bg-brand-dark p-7 text-white md:p-12"
       >
         <SectionHeading
           eyebrow="Included in every plan"
@@ -435,7 +435,7 @@ export function CoachingPage({ testimonials = [] }: { testimonials?: Testimonial
         </p>
       </MarketingSection>
       <MarketingSection compact className="section-wash" contentClassName="max-w-4xl">
-        <div className="marketing-panel overflow-hidden rounded-[2rem] p-3">
+        <div className="marketing-panel overflow-hidden rounded-4xl p-3">
           <div className="aspect-video overflow-hidden rounded-[1.45rem]">
             {isIntroVideoPlaying ? (
               <iframe

@@ -6,9 +6,7 @@ import { db } from "@/lib/db";
 type StripeDisputeLike = Stripe.Dispute & {
   payment_intent?: string | null;
   charge?:
-    | string
-    | null
-    | { id?: string | null; customer?: string | { id?: string | null } | null };
+    string | null | { id?: string | null; customer?: string | { id?: string | null } | null };
 };
 
 function normalizeDisputeStatus(status?: string | null): BillingDisputeStatus {
@@ -144,11 +142,6 @@ export async function processStripeDisputeEvent(event: Stripe.Event) {
       payloadJson: event as unknown as Prisma.JsonObject,
     },
   });
-}
-
-export async function hasActiveDisputeHold(resourceType: string, resourceId: string) {
-  const state = await getDisputeHoldState({ resourceType, resourceId });
-  return state.resourceBlocked;
 }
 
 export async function getDisputeHoldState(input: {

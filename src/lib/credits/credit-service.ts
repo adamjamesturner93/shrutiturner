@@ -1,13 +1,6 @@
 import { CreditEntryType, Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 
-export async function getCreditLedger(userId: string) {
-  return db.creditLedgerEntry.findMany({
-    where: { userId },
-    orderBy: { createdAt: "desc" },
-  });
-}
-
 export async function getCreditBalance(userId: string) {
   const aggregate = await db.creditLedgerEntry.aggregate({
     where: { userId },

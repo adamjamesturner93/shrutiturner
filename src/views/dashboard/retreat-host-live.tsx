@@ -66,7 +66,7 @@ export function DashboardRetreatHostLive({
   return (
     <>
       {statusError && (
-        <p role="status" className="fixed top-0 z-[110] bg-amber-100 p-2 text-amber-950">
+        <p role="status" className="fixed top-0 z-110 bg-amber-100 p-2 text-amber-950">
           Reconnecting to workshop status…
         </p>
       )}

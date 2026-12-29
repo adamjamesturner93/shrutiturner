@@ -13,10 +13,6 @@ export function buildSmallGroupTemplateCheckoutHref(
   return `${buildSmallGroupTemplateHref(templateSlug)}/checkout?${params.toString()}`;
 }
 
-export function buildDashboardSmallGroupRunHref(runSlug: string) {
-  return `/dashboard/small-groups/${runSlug}`;
-}
-
 export function buildAdminSmallGroupRunHref(runSlug: string) {
   return `/admin/programmes/${runSlug}`;
 }

@@ -651,18 +651,18 @@ export async function issueMembershipRefund(params: {
   const { createMembershipRefund } = await import("@/lib/billing/refund-service");
   try {
     return await createMembershipRefund({
-      ...params, actorUserId: params.userId, source: "cooling_off",
+      ...params,
+      actorUserId: params.userId,
+      source: "cooling_off",
       expectedInvoiceId: membership.latestInvoiceId,
-      idempotencyKey: createHash("sha256").update(`cooling-off:${params.membershipId}:${membership.latestInvoiceId}`).digest("hex"),
+      idempotencyKey: createHash("sha256")
+        .update(`cooling-off:${params.membershipId}:${membership.latestInvoiceId}`)
+        .digest("hex"),
     });
   } catch (error) {
     if (error instanceof Error && error.message === "REFUND_AMOUNT_EXCEEDS_REMAINING") return null;
     throw error;
   }
-}
-
-export function getNextMonthlyReminderDate(params: { startsAt: Date; sentCount: number }) {
-  return addMonths(params.startsAt, MONTHLY_REMINDER_INTERVAL_MONTHS * (params.sentCount + 1));
 }
 
 export function getInitialComplianceWindow(startedAt = new Date()) {

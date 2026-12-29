@@ -304,9 +304,7 @@ export function AdminMemberDetail() {
         }),
       });
       const payload = (await response.json().catch(() => null)) as
-        | AdminMemberDetailDto
-        | { message?: string }
-        | null;
+        AdminMemberDetailDto | { message?: string } | null;
       if (!response.ok) {
         throw new Error(
           (payload && "message" in payload && payload.message) || "Failed to update health profile."
@@ -436,7 +434,7 @@ export function AdminMemberDetail() {
 
         {/* Header */}
         <div className="flex flex-col gap-6 md:flex-row md:items-start">
-          <div className="bg-brand-accent text-brand-white flex h-16 w-16 flex-shrink-0 items-center justify-center rounded-full text-xl">
+          <div className="bg-brand-accent text-brand-white flex h-16 w-16 shrink-0 items-center justify-center rounded-full text-xl">
             {member.avatarInitials}
           </div>
           <div className="flex-1">

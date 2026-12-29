@@ -90,9 +90,7 @@ Prisma note:
 ## Contentful Integration
 
 - Public marketing/SEO routes are wired through `src/lib/content`.
-- Content source strategy is controlled by `CONTENT_SOURCE`:
-  - `local`: use local fallback data only.
-  - `contentful`: Contentful only for CMS-managed data. This is the default. Missing Contentful config, failed CDA requests and missing required CMS entries fail the request/build instead of falling back to local data.
+- Contentful is the only source for CMS-managed data. Missing Contentful config, failed CDA requests and missing required CMS entries fail the request/build; there is no local fallback.
 - CMS/public content API routes are available under `src/app/api/content/*`.
 - Contentful webhook revalidation endpoint:
   - `POST /api/webhooks/contentful`
@@ -156,7 +154,6 @@ Run scripts:
 
 Required environment variables:
 
-- `CONTENT_SOURCE`
 - `CONTENTFUL_SPACE_ID`
 - `CONTENTFUL_ENVIRONMENT` (default: `master`)
 - `CONTENTFUL_DELIVERY_TOKEN`

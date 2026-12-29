@@ -44,7 +44,7 @@ export function HoldingPage({ existingPlatformUrl: _existingPlatformUrl }: Holdi
         className="object-cover object-center"
       />
       <div className="absolute inset-0 bg-[rgba(56,38,64,0.82)]" />
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,_rgba(255,255,255,0.06),_transparent_48%),linear-gradient(180deg,rgba(44,29,50,0.72)_0%,rgba(44,29,50,0.88)_100%)]" />
+      <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(255,255,255,0.06),transparent_48%),linear-gradient(180deg,rgba(44,29,50,0.72)_0%,rgba(44,29,50,0.88)_100%)]" />
       <div className="absolute top-[32%] -left-24 h-72 w-72 rounded-full border border-white/6" />
       <div className="absolute top-[28%] right-[8%] h-72 w-72 rounded-full border border-white/7" />
       <div className="absolute inset-x-0 bottom-[18%] h-px bg-white/8" />
@@ -79,7 +79,7 @@ export function HoldingPage({ existingPlatformUrl: _existingPlatformUrl }: Holdi
               </div>
             </div>
 
-            <div className="mx-auto w-full max-w-[420px] md:mx-0 md:justify-self-end">
+            <div className="mx-auto w-full max-w-105 md:mx-0 md:justify-self-end">
               <HoldingNewsletterForm />
             </div>
           </div>

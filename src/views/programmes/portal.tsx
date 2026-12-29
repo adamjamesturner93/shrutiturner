@@ -93,7 +93,7 @@ export function ProgrammePortal({ id }: { id: string }) {
           >
             <div
               aria-hidden="true"
-              className="absolute -top-20 -right-10 h-64 w-64 rounded-full border-[30px] border-white/5"
+              className="absolute -top-20 -right-10 h-64 w-64 rounded-full border-30 border-white/5"
             />
             <p className="text-brand-accent-light mb-3 text-xs font-medium tracking-[0.24em] uppercase">
               Your programme with Shruti
@@ -192,7 +192,7 @@ export function ProgrammePortal({ id }: { id: string }) {
                 <div
                   ref={contentRef}
                   data-programme-content
-                  className="min-h-[32rem] scroll-mt-6 space-y-6"
+                  className="min-h-128 scroll-mt-6 space-y-6"
                   aria-busy={!sectionData && !sectionError}
                 >
                   {sectionError ? (

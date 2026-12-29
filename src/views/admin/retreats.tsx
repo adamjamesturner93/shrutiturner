@@ -254,7 +254,7 @@ export function AdminRetreats({ initialData }: { initialData?: AdminRetreatSumma
                 <Card className="hover:border-brand-accent/30 transition-colors">
                   <CardContent className="py-5">
                     <div className="flex items-start gap-4">
-                      <div className="bg-brand-accent/10 flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-lg">
+                      <div className="bg-brand-accent/10 flex h-12 w-12 shrink-0 items-center justify-center rounded-lg">
                         <Icon className="text-brand-accent h-6 w-6" />
                       </div>
 
@@ -313,7 +313,7 @@ export function AdminRetreats({ initialData }: { initialData?: AdminRetreatSumma
                         </div>
                       </div>
 
-                      <ChevronRight className="text-muted-foreground mt-1 h-4 w-4 flex-shrink-0" />
+                      <ChevronRight className="text-muted-foreground mt-1 h-4 w-4 shrink-0" />
                     </div>
                   </CardContent>
                 </Card>

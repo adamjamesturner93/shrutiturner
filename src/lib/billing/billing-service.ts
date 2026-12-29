@@ -440,12 +440,6 @@ function chooseDiscount(params: { referralPence: number; promoPence: number }) {
   return { source: "none" as const, amountPence: 0 };
 }
 
-function bundleToCatalogKey(bundleSize: 1 | 3 | 10) {
-  if (bundleSize === 1) return "credits_1" as const;
-  if (bundleSize === 3) return "credits_3" as const;
-  return "credits_10" as const;
-}
-
 function planToCatalogKey(plan: "movewell", billingInterval: MembershipBillingInterval) {
   if (plan === "movewell" && billingInterval === "annual") {
     return "membership_movewell_annual" as const;
@@ -880,79 +874,6 @@ export async function confirmCoachingPackageChangeRequest(
     tier: profile.tier,
     offerKey,
     effectiveMode: request.effectiveMode,
-  };
-}
-
-export async function createCreditCheckoutSession(
-  userId: string,
-  bundleSize: 1 | 3 | 10,
-  promotionCode?: string,
-  options?: {
-    successPath?: string;
-    cancelPath?: string;
-    bookingIntent?: {
-      classSlug?: string;
-      sessionId?: string;
-    };
-  }
-) {
-  const catalog = await getActiveCatalogItem(bundleToCatalogKey(bundleSize));
-  assertPriceConfigured(catalog.stripePriceId, `CATALOG_PRICE_CREDITS_${bundleSize}`);
-
-  const [customerId, referralDiscountPence, promoDiscount] = await Promise.all([
-    getOrCreateStripeCustomer(userId),
-    computeReferralDiscountPence(userId, catalog.unitAmountPence),
-    promotionCode
-      ? resolvePromotionCodeDiscount(promotionCode, catalog.unitAmountPence)
-      : Promise.resolve(null),
-  ]);
-  const chosen = chooseDiscount({
-    referralPence: referralDiscountPence,
-    promoPence: promoDiscount?.discountPence || 0,
-  });
-
-  const coupon =
-    chosen.source === "referral" ? await createOneTimeCouponIfNeeded(chosen.amountPence) : null;
-  const stripe = getStripeClient();
-
-  const session = await stripe.checkout.sessions.create({
-    mode: "payment",
-    customer: customerId,
-    success_url: `${APP_URL}${options?.successPath || "/dashboard/membership?checkout=success"}`,
-    cancel_url: `${APP_URL}${options?.cancelPath || "/dashboard/membership?checkout=cancelled"}`,
-    line_items: [
-      {
-        price: catalog.stripePriceId,
-        quantity: 1,
-      },
-    ],
-    discounts:
-      chosen.source === "promo" && promoDiscount
-        ? [{ promotion_code: promoDiscount.promotionCodeId }]
-        : coupon
-          ? [{ coupon: coupon.id }]
-          : undefined,
-    metadata: {
-      userId,
-      kind: "credits",
-      bundleSize: String(bundleSize),
-      referralDiscountPence: chosen.source === "referral" ? String(chosen.amountPence) : "0",
-      promoCode: chosen.source === "promo" ? promoDiscount?.code || "" : "",
-      discountSource: chosen.source,
-      bookingClassSlug: options?.bookingIntent?.classSlug || "",
-      bookingSessionId: options?.bookingIntent?.sessionId || "",
-    },
-  });
-
-  if (!session.url) {
-    throw new Error("STRIPE_CHECKOUT_URL_MISSING");
-  }
-
-  return {
-    checkoutUrl: session.url,
-    sessionId: session.id,
-    discountPence: chosen.amountPence,
-    discountSource: chosen.source,
   };
 }
 

@@ -8,7 +8,7 @@ import type Stripe from "stripe";
 import type { MembershipStateDto } from "@/lib/api/types";
 import { db } from "@/lib/db";
 import { getStripeClient } from "@/lib/billing/stripe-client";
-import { CREDIT_BUNDLE_CONFIG, MEMBERSHIP_CONFIG } from "@/lib/billing/price-map";
+import { MEMBERSHIP_CONFIG } from "@/lib/billing/price-map";
 import { getActiveCatalogItem } from "@/lib/billing/catalog-service";
 import {
   calculateProratedRefundAmount,
@@ -685,42 +685,4 @@ export async function cancelMembership(
     });
   }
   return updated;
-}
-
-export async function resumeMembershipCancellation(userId: string) {
-  const current = await getLatestMembership(userId);
-  if (!current) throw new Error("MEMBERSHIP_NOT_FOUND");
-
-  if (current.stripeSubscriptionId) {
-    const stripe = getStripeClient();
-    const subscription = await stripe.subscriptions.update(current.stripeSubscriptionId, {
-      cancel_at_period_end: false,
-    });
-    const priceId = subscription.items.data[0]?.price?.id || null;
-    const resolved = await resolvePlanFromStripePriceId(priceId);
-    if (!resolved) throw new Error("UNKNOWN_MEMBERSHIP_PRICE");
-
-    return upsertMembershipFromStripeSubscription({
-      userId,
-      subscription,
-      billingInterval: resolved.billingInterval,
-      plan: resolved.plan,
-      priceId,
-    });
-  }
-
-  return db.membershipSubscription.update({
-    where: { id: current.id },
-    data: {
-      cancelAtPeriodEnd: false,
-      endsAt: null,
-    },
-  });
-}
-
-export function getCreditBundleConfig(bundleSize: number) {
-  if (bundleSize === 1 || bundleSize === 3 || bundleSize === 10) {
-    return CREDIT_BUNDLE_CONFIG[bundleSize];
-  }
-  throw new Error("INVALID_BUNDLE_SIZE");
 }

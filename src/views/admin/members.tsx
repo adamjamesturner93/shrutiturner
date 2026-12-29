@@ -282,7 +282,7 @@ function MemberRow({ member }: { member: AdminMember }) {
         <CardContent className="py-4">
           <div className="flex items-center gap-4">
             {/* Avatar */}
-            <div className="bg-brand-accent text-brand-white flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full text-sm">
+            <div className="bg-brand-accent text-brand-white flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm">
               {member.avatarInitials}
             </div>
 
@@ -319,7 +319,7 @@ function MemberRow({ member }: { member: AdminMember }) {
             </div>
 
             {/* Role badges */}
-            <div className="hidden flex-shrink-0 items-center gap-1 sm:flex">
+            <div className="hidden shrink-0 items-center gap-1 sm:flex">
               {member.isInstructor && (
                 <Badge className="border-brand-dark/30 bg-brand-dark/10 text-brand-dark text-xs">
                   <Shield className="mr-0.5 h-3 w-3" />
@@ -352,7 +352,7 @@ function MemberRow({ member }: { member: AdminMember }) {
               </div>
             </div>
 
-            <ChevronRight className="text-muted-foreground h-4 w-4 flex-shrink-0" />
+            <ChevronRight className="text-muted-foreground h-4 w-4 shrink-0" />
           </div>
         </CardContent>
       </Card>
