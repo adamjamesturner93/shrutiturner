@@ -123,6 +123,7 @@ for (const [path, title, description] of pages)
 
 test("private and transactional pages stay out of search", async ({ request }) => {
   for (const path of [
+    "/app/login",
     "/login",
     "/signup",
     "/unsubscribe",
@@ -142,7 +143,7 @@ test("private and transactional pages stay out of search", async ({ request }) =
   expect(sitemap).toContain(`${site}/retreats/${connectionSlug}<`);
   const locations = [...sitemap.matchAll(/<loc>([^<]+)/g)].map(([, url]) => url);
   const hidden =
-    /co\.uk\/(?:dashboard|admin|login|signup|unsubscribe|gift|programmes|coaching\/enquire)|checkout|balance|\?/;
+    /co\.uk\/(?:app|dashboard|admin|login|signup|unsubscribe|gift|programmes|coaching\/enquire)|checkout|balance|\?/;
   expect(locations.filter((url) => hidden.test(url))).toEqual([]);
 });
 
