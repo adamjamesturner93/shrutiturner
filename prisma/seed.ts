@@ -27,7 +27,6 @@ import {
 } from "../src/data/legal-documents.ts";
 import { retreats } from "../src/data/retreat-data.ts";
 import { smallGroupTemplates } from "../src/data/small-group-programmes.ts";
-import { SUBSCRIPTION_DISCLOSURE_VERSION } from "../src/lib/billing/subscription-disclosure.ts";
 
 function readEnvValue(key: "DIRECT_URL" | "DATABASE_URL"): string | undefined {
   const envPath = resolve(process.cwd(), ".env");
@@ -592,7 +591,7 @@ async function seedScenarioUsers(
       classesUsedThisWeek: 2,
       startsAt: datePlus(-30),
       renewsAt: datePlus(14),
-      disclosureVersion: SUBSCRIPTION_DISCLOSURE_VERSION,
+      disclosureVersion: "2026-05-24",
       disclosureAcceptedAt: datePlus(-30),
       trialEndsAt: datePlus(-16),
       initialCoolingOffEndsAt: datePlus(-16),
@@ -609,7 +608,7 @@ async function seedScenarioUsers(
       classesUsedThisWeek: 2,
       startsAt: datePlus(-30),
       renewsAt: datePlus(14),
-      disclosureVersion: SUBSCRIPTION_DISCLOSURE_VERSION,
+      disclosureVersion: "2026-05-24",
       disclosureAcceptedAt: datePlus(-30),
       trialEndsAt: datePlus(-16),
       initialCoolingOffEndsAt: datePlus(-16),

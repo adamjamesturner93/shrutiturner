@@ -20,8 +20,6 @@ export function MembershipRefund() {
   const [selected, setSelected] = useState("");
   const [amount, setAmount] = useState("");
   const [reason, setReason] = useState("");
-  const [asCredit, setAsCredit] = useState(false);
-  const [credits, setCredits] = useState("");
   const [reviewing, setReviewing] = useState(false);
   const [attempted, setAttempted] = useState(false);
   const [working, setWorking] = useState(false);
@@ -69,8 +67,6 @@ export function MembershipRefund() {
           idempotencyKey: requestKey.current,
           amountPence: pence,
           reason,
-          refundAsCredit: asCredit,
-          creditAmount: asCredit ? Number(credits) : undefined,
         }),
       });
       const payload = await response.json();
@@ -93,8 +89,6 @@ export function MembershipRefund() {
       setSelected("");
       setAmount("");
       setReason("");
-      setAsCredit(false);
-      setCredits("");
       requestKey.current = null;
       setReload((value) => value + 1);
     } catch (failure) {
@@ -157,32 +151,11 @@ export function MembershipRefund() {
               <span>Reason</span>
               <Input value={reason} onChange={(event) => setReason(event.target.value)} />
             </label>
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={asCredit}
-                onChange={(event) => setAsCredit(event.target.checked)}
-              />
-              Issue class credits instead
-            </label>
-            {asCredit && (
-              <label className="space-y-1">
-                <span>Number of credits</span>
-                <Input
-                  inputMode="numeric"
-                  value={credits}
-                  onChange={(event) => setCredits(event.target.value)}
-                />
-              </label>
-            )}
           </fieldset>
           {reviewing && payment && pence ? (
             <div className="space-y-2 rounded-md border p-3" role="status">
               <p>
-                {asCredit
-                  ? `Issue ${credits} class credits instead of refunding ${money(pence)}`
-                  : `Refund ${money(pence)} to the original payment method`}{" "}
-                for {payment.label}?
+                Refund {money(pence)} to the original payment method for {payment.label}?
               </p>
               <p className="text-sm">
                 Invoice {payment.invoiceId} · {money(payment.paidPence)} paid ·{" "}
@@ -206,13 +179,7 @@ export function MembershipRefund() {
             </div>
           ) : (
             <Button
-              disabled={
-                !payment ||
-                !pence ||
-                pence > payment.refundablePence ||
-                !reason.trim() ||
-                (asCredit && (!/^\d+$/.test(credits) || Number(credits) <= 0))
-              }
+              disabled={!payment || !pence || pence > payment.refundablePence || !reason.trim()}
               onClick={() => {
                 setError("");
                 setMessage("");

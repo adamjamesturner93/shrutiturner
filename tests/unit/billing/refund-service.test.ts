@@ -1,4 +1,3 @@
-import { BillingRefundStatus } from "@prisma/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const membershipFindUniqueMock = vi.fn();
@@ -6,7 +5,6 @@ const refundAggregateMock = vi.fn();
 const refundCreateMock = vi.fn();
 const refundFindMock = vi.fn();
 const refundUpdateMock = vi.fn();
-const addCreditsMock = vi.fn();
 const createAdminActionLogMock = vi.fn();
 const stripeInvoiceRetrieveMock = vi.fn();
 const stripeRefundCreateMock = vi.fn();
@@ -29,10 +27,6 @@ vi.mock("@/lib/db", () => ({
     $transaction: async (work: (tx: unknown) => Promise<unknown>) =>
       work((await import("@/lib/db")).db),
   },
-}));
-
-vi.mock("@/lib/credits/credit-service", () => ({
-  addCredits: addCreditsMock,
 }));
 
 vi.mock("@/lib/admin/action-log-service", () => ({
@@ -72,7 +66,6 @@ describe("membership refund service", () => {
       id: "refund_123",
       createdAt: new Date(),
     }));
-    addCreditsMock.mockResolvedValue({});
     createAdminActionLogMock.mockResolvedValue({});
     recordSubscriptionComplianceEventMock.mockResolvedValue({});
     stripeInvoiceRetrieveMock.mockResolvedValue({ payment_intent: "pi_123" });
@@ -95,38 +88,6 @@ describe("membership refund service", () => {
 
     expect(stripeRefundCreateMock).not.toHaveBeenCalled();
     expect(refundCreateMock).not.toHaveBeenCalled();
-  });
-
-  it("records credit-instead adjustments without calling Stripe refunds", async () => {
-    await createMembershipRefund({
-      membershipId: "membership_123",
-      idempotencyKey: "request-1234567890",
-      expectedInvoiceId: "in_123",
-      actorUserId: "admin_123",
-      amountPence: 1800,
-      reason: "Client requested credits",
-      refundAsCredit: true,
-      creditAmount: 2,
-    });
-
-    expect(stripeRefundCreateMock).not.toHaveBeenCalled();
-    expect(refundCreateMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({
-          amountPence: 1800,
-          refundedAsCredit: true,
-          status: BillingRefundStatus.credited,
-          stripeInvoiceId: "in_123",
-        }),
-      })
-    );
-    expect(addCreditsMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        userId: "user_123",
-        amount: 2,
-        createdByUserId: "admin_123",
-      })
-    );
   });
 
   it("keeps an ambiguous provider outcome reserved and sends a stable key", async () => {

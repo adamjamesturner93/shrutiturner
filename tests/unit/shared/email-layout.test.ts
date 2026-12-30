@@ -1,28 +1,18 @@
 import { render } from "@react-email/render";
 import { describe, expect, it } from "vitest";
-import ClassBookingEmail from "@/emails/class-booking";
+import OnboardingEmail from "@/emails/onboarding";
 import NewsletterEmail from "@/emails/newsletter";
 
 describe("EmailLayout categories", () => {
   it("renders the shared branded header", async () => {
-    const html = await render(
-      ClassBookingEmail({
-        firstName: "Taylor",
-        className: "Adaptive Strength",
-      })
-    );
+    const html = await render(OnboardingEmail({ firstName: "Taylor" }));
 
     expect(html).toContain("/logos/logo-white-horizontal-email.png");
     expect(html).toContain('alt="Shruti Turner"');
   });
 
   it("does not render unsubscribe content for transactional emails", async () => {
-    const html = await render(
-      ClassBookingEmail({
-        firstName: "Taylor",
-        className: "Adaptive Strength",
-      })
-    );
+    const html = await render(OnboardingEmail({ firstName: "Taylor" }));
 
     expect(html).not.toContain("Unsubscribe");
     expect(html).not.toContain("signed up at shrutiturner.co.uk");

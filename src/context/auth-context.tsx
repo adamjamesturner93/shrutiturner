@@ -187,14 +187,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [user, setUser] = useState<UserProfile | null>(null);
 
-  /**
-   * Asks the server to refresh this member's subscription from Stripe. Nothing in the UI reads the
-   * response; it runs in the background as a safety net for remaining memberships.
-   */
-  const syncMembership = useCallback(async () => {
-    await fetch("/api/me/membership", { cache: "no-store" }).catch(() => null);
-  }, []);
-
   const resetLocalState = useCallback(() => {
     setIsProfileLoading(false);
     setUser(null);
@@ -353,7 +345,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } else {
       void refreshAccountProfile();
     }
-    void syncMembership();
   }, [
     authStatus,
     isAdmin,
@@ -363,7 +354,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     sessionUserEmail,
     sessionUserId,
     sessionUserName,
-    syncMembership,
   ]);
 
   const logout = useCallback(async () => {

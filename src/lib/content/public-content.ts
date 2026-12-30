@@ -3,7 +3,6 @@ import { LEGAL_DOCUMENTS } from "@/data/legal-documents";
 import { getEntries, getEntryById, getEntryBySlug } from "./contentful-client";
 import type {
   BlogPostContent,
-  ClassDefinitionContent,
   GlobalContent,
   InstructorProfileContent,
   LeadMagnetContent,
@@ -19,7 +18,6 @@ import type {
   RetreatScheduleDayContent,
   RetreatVenueContent,
   SeoContent,
-  SmallGroupTemplateContent,
   FaqItemContent,
   TestimonialContent,
   AuthorProfileContent,
@@ -293,19 +291,6 @@ function parseStructuredRetreatSchedule(
     })
     .filter((day): day is NonNullable<typeof day> => Boolean(day))
     .filter((day) => day.activities.length > 0);
-}
-
-function parseObjectArray<T>(
-  value: unknown,
-  mapper: (item: Record<string, unknown>) => T | null
-): T[] {
-  if (!Array.isArray(value)) return [];
-  return value
-    .map((item) => {
-      if (!item || typeof item !== "object" || Array.isArray(item)) return null;
-      return mapper(item as Record<string, unknown>);
-    })
-    .filter((item): item is T => Boolean(item));
 }
 
 function getLinkedEntryId(value: unknown): string | undefined {
@@ -937,85 +922,6 @@ export async function getBlogPostSlugByContentfulEntryId(entryId: string): Promi
   return typeof slug === "string" && slug.trim() ? slug.trim() : null;
 }
 
-export async function getClassDefinitions(): Promise<ClassDefinitionContent[]> {
-  const res = await getEntries<Record<string, unknown>>("classDefinition", { limit: 300 });
-  return requireContentfulItems("classDefinition", res).map((item) => ({
-    id: String(item.sys.id),
-    slug: requireStringField("classDefinition", item, "slug"),
-    name: requireStringField("classDefinition", item, "name"),
-    type: requireStringField("classDefinition", item, "type") as "Yoga" | "Strength" | "HIIT",
-    classCategory: requireStringField("classDefinition", item, "classCategory") as
-      "yoga" | "strength" | "small-group",
-    day: optionalStringField(item.fields, "defaultDay") || "Monday",
-    time: optionalStringField(item.fields, "defaultTime") || "09:00",
-    duration: requireStringField("classDefinition", item, "duration"),
-    level: requireStringField("classDefinition", item, "level"),
-    maxSpaces: requireNumberField("classDefinition", item, "maxCapacity"),
-    shortDescription: requireStringField("classDefinition", item, "shortDescription"),
-    longDescription: requireStringField("classDefinition", item, "longDescription"),
-    whatToExpect: parseStringArray(item.fields.whatToExpect),
-    whoItsFor: parseStringArray(item.fields.whoItsFor),
-    equipment: parseStringArray(item.fields.equipment),
-    benefits: parseStringArray(item.fields.benefits),
-    instructor: optionalStringField(item.fields, "instructorName") || "Shruti Turner",
-    defaultInstructorProfileEntryId: getLinkedEntryId(item.fields.defaultInstructorProfile),
-    seoTitle:
-      optionalStringField(item.fields, "seoTitle") ||
-      requireStringField("classDefinition", item, "name"),
-    seoDescription:
-      optionalStringField(item.fields, "seoDescription") ||
-      requireStringField("classDefinition", item, "shortDescription"),
-    seoKeywords: optionalStringField(item.fields, "seoKeywords") || "",
-  }));
-}
-
-export async function getSmallGroupTemplates(): Promise<SmallGroupTemplateContent[]> {
-  const res = await getEntries<Record<string, unknown>>("smallGroupProgramme", {
-    limit: 100,
-    order: "fields.title",
-  });
-  return requireContentfulItems("smallGroupProgramme", res).map((item) => ({
-    id: String(item.sys.id),
-    slug: requireStringField("smallGroupProgramme", item, "slug"),
-    title: requireStringField("smallGroupProgramme", item, "title"),
-    subtitle: optionalStringField(item.fields, "subtitle"),
-    shortSummary: requireStringField("smallGroupProgramme", item, "shortSummary"),
-    fullDescription: optionalStringField(item.fields, "fullDescription"),
-    longDescription: optionalStringField(item.fields, "longDescription"),
-    outcomes: parseStringArray(item.fields.outcomes),
-    durationLabel: requireStringField("smallGroupProgramme", item, "durationLabel"),
-    durationWeeks:
-      item.fields.durationWeeks === undefined ? undefined : Number(item.fields.durationWeeks),
-    cohortSize: requireNumberField("smallGroupProgramme", item, "cohortSize"),
-    sessionsPerWeek:
-      item.fields.sessionsPerWeek === undefined ? undefined : Number(item.fields.sessionsPerWeek),
-    defaultPricePence:
-      item.fields.defaultPricePence === undefined
-        ? undefined
-        : Number(item.fields.defaultPricePence),
-    whoItsFor: parseStringArray(item.fields.whoItsFor),
-    equipment: parseStringArray(item.fields.equipment),
-    inclusions: parseStringArray(item.fields.inclusions),
-    weekByWeek: parseObjectArray(item.fields.weekByWeek, (week) => {
-      const weekNumber = Number(week.weekNumber);
-      if (!Number.isFinite(weekNumber) || weekNumber <= 0) return null;
-      return {
-        weekNumber,
-        title: String(week.title || `Week ${weekNumber}`),
-        focus: week.focus ? String(week.focus) : undefined,
-        sessionTitles: parseStringArray(week.sessionTitles),
-      };
-    }),
-  }));
-}
-
-export async function getSmallGroupTemplateBySlug(
-  slug: string
-): Promise<SmallGroupTemplateContent | null> {
-  const programmes = await getSmallGroupTemplates();
-  return programmes.find((programme) => programme.slug === slug) || null;
-}
-
 export async function getInstructorProfiles(): Promise<InstructorProfileContent[]> {
   const res = await getEntries<Record<string, unknown>>("instructorProfile", { limit: 300 });
   return requireContentfulItems("instructorProfile", res).map((item) => ({
@@ -1042,13 +948,6 @@ export async function getInstructorProfilesByIds(
   const all = await getInstructorProfiles();
   const wanted = new Set(ids);
   return all.filter((p) => wanted.has(p.id));
-}
-
-export async function getClassDefinitionBySlug(
-  slug: string
-): Promise<ClassDefinitionContent | null> {
-  const defs = await getClassDefinitions();
-  return defs.find((d) => d.slug === slug) || null;
 }
 
 export async function getRetreatTemplates(): Promise<RetreatTemplateContent[]> {

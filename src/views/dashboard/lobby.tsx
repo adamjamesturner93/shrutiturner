@@ -591,8 +591,6 @@ export function DashboardLobby({ initialData }: { initialData?: DashboardSummary
                       day: "numeric",
                       month: "short",
                       year: "numeric",
-                      hour: item.kind === "class" ? "2-digit" : undefined,
-                      minute: item.kind === "class" ? "2-digit" : undefined,
                     })}
                     {item.amountPence
                       ? ` · ${new Intl.NumberFormat("en-GB", {

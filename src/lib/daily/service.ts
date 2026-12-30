@@ -130,20 +130,6 @@ export async function ejectRoomParticipant(roomName: string, participantId: stri
   }
 }
 
-export async function deleteSessionRoom(roomName: string) {
-  const { baseUrl } = getDailyConfig();
-
-  const response = await fetch(`${baseUrl}/rooms/${roomName}`, {
-    method: "DELETE",
-    headers: getDailyHeaders(),
-  });
-
-  if (!response.ok && response.status !== 404) {
-    const text = await response.text();
-    throw new Error(`DAILY_DELETE_ROOM_FAILED:${response.status}:${text}`);
-  }
-}
-
 export async function createMeetingToken(params: {
   roomName: string;
   userId: string;

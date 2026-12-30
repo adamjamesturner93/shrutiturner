@@ -21,7 +21,6 @@ import { Badge } from "../ui/badge";
 import { ChatPanel, type ChatMessage } from "./chat-panel";
 import { DeviceSelector } from "./device-selector";
 import { useAuth } from "../../context/auth-context";
-import type { ClassSessionDetailDto } from "@/lib/api/types";
 import {
   attachTrack,
   createManagedCallObject,
@@ -31,13 +30,12 @@ import {
   type DailyCallObject,
   type DailyParticipant,
 } from "@/lib/daily/client";
-import type { RoomMode as SharedRoomMode } from "@/lib/classes/room-mode";
 
-export type RoomMode = SharedRoomMode;
+export type RoomMode = "small-group" | "retreat";
 
 type VideoRoomProps = {
   sessionId?: string;
-  roomTokenEndpoint?: string;
+  roomTokenEndpoint: string;
   attendanceEndpoint?: string | null;
   chatEndpoint?: string | null;
   displayModeEndpoint?: string | null;
@@ -72,14 +70,6 @@ type ParticipantTileModel = {
   isCameraOn: boolean;
   audioTrack: MediaStreamTrack | null;
   videoTrack: MediaStreamTrack | null;
-};
-
-type InstructorConsideration = {
-  bookingId: string;
-  name: string;
-  healthConditions: string[];
-  preClassEnergyLevel: 1 | 2 | 3 | 4 | 5 | null;
-  preClassFlareToday: boolean;
 };
 
 type AcceptanceRequirementState = {
@@ -148,7 +138,7 @@ export function VideoRoom({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showSelfView, setShowSelfView] = useState(true);
   const [showDeviceSelector, setShowDeviceSelector] = useState(false);
-  const [showChat, setShowChat] = useState(mode !== "live-class" && chatEnabled);
+  const [showChat, setShowChat] = useState(chatEnabled);
   const [communityMode, setCommunityMode] = useState(initialCommunityMode);
   const [isCommunityModeUpdating, setIsCommunityModeUpdating] = useState(false);
   const [communityModeNotice, setCommunityModeNotice] = useState("");
@@ -165,9 +155,6 @@ export function VideoRoom({
   const [joinAttempt, setJoinAttempt] = useState(0);
   const [isAutoRetrying, setIsAutoRetrying] = useState(false);
   const [canRetryJoin, setCanRetryJoin] = useState(false);
-  const [instructorConsiderations, setInstructorConsiderations] = useState<
-    InstructorConsideration[]
-  >([]);
   const [pendingAcceptances, setPendingAcceptances] = useState<AcceptanceRequirementState[]>([]);
   const [isRecordingAcceptanceSubmitting, setIsRecordingAcceptanceSubmitting] = useState(false);
   const [acceptanceError, setAcceptanceError] = useState("");
@@ -270,7 +257,7 @@ export function VideoRoom({
 
   const sendChatMessage = useCallback(
     async (text: string, type: "message" | "announcement" = "message") => {
-      if (!callObject?.sendAppMessage || mode === "live-class" || !chatEnabled) return;
+      if (!callObject?.sendAppMessage || !chatEnabled) return;
 
       const timestamp = new Date();
       let message: ChatMessage = {
@@ -326,7 +313,7 @@ export function VideoRoom({
         "*"
       );
     },
-    [appendChatMessage, callObject, currentUserName, chatEnabled, chatEndpoint, mode, user?.id]
+    [appendChatMessage, callObject, currentUserName, chatEnabled, chatEndpoint, user?.id]
   );
 
   const localParticipant = participants.find((participant) => participant.isLocal);
@@ -357,12 +344,8 @@ export function VideoRoom({
         const localParticipant = Object.values(targetCallObject.participants() || {}).find(
           (participant) => Boolean(participant.local)
         );
-        const resolvedAttendanceEndpoint =
-          attendanceEndpoint === undefined
-            ? `/api/classes/sessions/${sessionId}/attendance`
-            : attendanceEndpoint;
-        if (resolvedAttendanceEndpoint)
-          await fetch(resolvedAttendanceEndpoint, {
+        if (attendanceEndpoint)
+          await fetch(attendanceEndpoint, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
@@ -381,7 +364,7 @@ export function VideoRoom({
         onLeaveRef.current(reason);
       }
     },
-    [attendanceEndpoint, sessionId]
+    [attendanceEndpoint]
   );
 
   useEffect(() => {
@@ -397,56 +380,6 @@ export function VideoRoom({
   }, [sessionId]);
 
   useEffect(() => {
-    if (!isInstructor || !sessionId) {
-      setInstructorConsiderations([]);
-      return;
-    }
-
-    let active = true;
-    let intervalId: ReturnType<typeof setInterval> | null = null;
-
-    const loadConsiderations = async () => {
-      try {
-        const response = await fetch(`/api/admin/classes/sessions/${sessionId}`, {
-          cache: "no-store",
-        });
-        if (!response.ok) {
-          return;
-        }
-        const payload = (await response.json()) as ClassSessionDetailDto;
-        if (!active) return;
-        setInstructorConsiderations(
-          payload.bookings
-            .filter(
-              (booking) =>
-                booking.status === "booked" &&
-                (booking.preClassFlareToday || booking.healthConditions.length > 0)
-            )
-            .map((booking) => ({
-              bookingId: booking.id,
-              name: `${booking.firstName} ${booking.lastName}`.trim() || booking.email,
-              healthConditions: booking.healthConditions,
-              preClassEnergyLevel: booking.preClassEnergyLevel,
-              preClassFlareToday: booking.preClassFlareToday,
-            }))
-        );
-      } catch {
-        // Keep the live room available even if summary refresh fails.
-      }
-    };
-
-    void loadConsiderations();
-    intervalId = setInterval(() => {
-      void loadConsiderations();
-    }, 15_000);
-
-    return () => {
-      active = false;
-      if (intervalId) clearInterval(intervalId);
-    };
-  }, [isInstructor, sessionId]);
-
-  useEffect(() => {
     let cancelled = false;
     let joined = false;
     let nextCallObject: DailyCallObject | null = null;
@@ -459,13 +392,10 @@ export function VideoRoom({
 
     void (async () => {
       try {
-        const response = await fetch(
-          roomTokenEndpoint || `/api/classes/sessions/${sessionId}/room-token`,
-          {
-            method: "POST",
-            cache: "no-store",
-          }
-        );
+        const response = await fetch(roomTokenEndpoint, {
+          method: "POST",
+          cache: "no-store",
+        });
         const payload = (await response.json().catch(() => ({}))) as {
           token?: string;
           roomUrl?: string;
@@ -648,12 +578,8 @@ export function VideoRoom({
         const localParticipant = Object.values(nextCallObject.participants() || {}).find(
           (participant) => Boolean(participant.local)
         );
-        const resolvedAttendanceEndpoint =
-          attendanceEndpoint === undefined
-            ? `/api/classes/sessions/${sessionId}/attendance`
-            : attendanceEndpoint;
-        if (resolvedAttendanceEndpoint) {
-          await fetch(resolvedAttendanceEndpoint, {
+        if (attendanceEndpoint) {
+          await fetch(attendanceEndpoint, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
@@ -793,23 +719,16 @@ export function VideoRoom({
   };
 
   const updateCommunityMode = async (nextValue: boolean) => {
-    if (!isInstructor || nextValue === communityMode || isCommunityModeUpdating) return;
+    if (!displayModeEndpoint || nextValue === communityMode || isCommunityModeUpdating) return;
 
     setIsCommunityModeUpdating(true);
     setCommunityModeNotice("");
     try {
-      const response = await fetch(
-        displayModeEndpoint || `/api/classes/sessions/${sessionId}/community-mode`,
-        {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(
-            displayModeEndpoint
-              ? { mode: nextValue ? "gallery" : "presenter" }
-              : { enabled: nextValue }
-          ),
-        }
-      );
+      const response = await fetch(displayModeEndpoint, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: nextValue ? "gallery" : "presenter" }),
+      });
       const payload = (await response.json().catch(() => null)) as {
         dailySyncStatus?: string;
         message?: string;
@@ -1232,7 +1151,6 @@ export function VideoRoom({
               raisedHands={raisedHands}
               participants={otherParticipants}
               communityMode={communityMode}
-              considerations={instructorConsiderations}
               onMute={(participant) =>
                 void broadcastModeration("mute", participant.id, participant.userId)
               }
@@ -1261,7 +1179,7 @@ export function VideoRoom({
 
         {showChat && (chatEnabled || isInstructor) ? (
           <div className="bg-video-panel absolute inset-y-0 right-0 z-30 flex w-72 max-w-full shrink-0 flex-col overflow-hidden sm:relative sm:inset-auto lg:w-80">
-            {isReady && isInstructor ? (
+            {isReady && isInstructor && displayModeEndpoint ? (
               <div className="bg-video-panel flex flex-col gap-3 rounded-lg border border-white/5 px-3 py-2.5 text-xs text-white/70">
                 <div>
                   <p className="font-medium text-white">Participant visibility</p>
@@ -1276,48 +1194,38 @@ export function VideoRoom({
                     </p>
                   ) : null}
                 </div>
-                {isInstructor ? (
-                  <div
-                    className="flex shrink-0 rounded-lg border border-white/10 bg-black/20 p-1"
-                    role="group"
-                    aria-label="Participant visibility mode"
+                <div
+                  className="flex shrink-0 rounded-lg border border-white/10 bg-black/20 p-1"
+                  role="group"
+                  aria-label="Participant visibility mode"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={!communityMode}
+                    disabled={isCommunityModeUpdating}
+                    onClick={() => void updateCommunityMode(false)}
+                    className={`flex items-center gap-1.5 rounded-md px-3 py-2 transition-colors disabled:cursor-wait disabled:opacity-60 ${
+                      !communityMode ? "bg-white text-black" : "text-white/70 hover:bg-white/10"
+                    }`}
                   >
-                    <button
-                      type="button"
-                      aria-pressed={!communityMode}
-                      disabled={isCommunityModeUpdating}
-                      onClick={() => void updateCommunityMode(false)}
-                      className={`flex items-center gap-1.5 rounded-md px-3 py-2 transition-colors disabled:cursor-wait disabled:opacity-60 ${
-                        !communityMode ? "bg-white text-black" : "text-white/70 hover:bg-white/10"
-                      }`}
-                    >
-                      <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
-                      Focus
-                    </button>
-                    <button
-                      type="button"
-                      aria-pressed={communityMode}
-                      disabled={isCommunityModeUpdating}
-                      onClick={() => void updateCommunityMode(true)}
-                      className={`flex items-center gap-1.5 rounded-md px-3 py-2 transition-colors disabled:cursor-wait disabled:opacity-60 ${
-                        communityMode
-                          ? "bg-brand-accent text-white"
-                          : "text-white/70 hover:bg-white/10"
-                      }`}
-                    >
-                      <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                      Community
-                    </button>
-                  </div>
-                ) : (
-                  <Badge
-                    className={
-                      communityMode ? "bg-brand-accent text-white" : "bg-white/10 text-white/70"
-                    }
+                    <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                    Focus
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={communityMode}
+                    disabled={isCommunityModeUpdating}
+                    onClick={() => void updateCommunityMode(true)}
+                    className={`flex items-center gap-1.5 rounded-md px-3 py-2 transition-colors disabled:cursor-wait disabled:opacity-60 ${
+                      communityMode
+                        ? "bg-brand-accent text-white"
+                        : "text-white/70 hover:bg-white/10"
+                    }`}
                   >
-                    {communityMode ? "Community" : "Focus"}
-                  </Badge>
-                )}
+                    <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                    Community
+                  </button>
+                </div>
               </div>
             ) : null}
             {chatEnabled ? (
@@ -1400,7 +1308,7 @@ export function VideoRoom({
           icon={isFullscreen ? Minimize : Maximize}
           label={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
         />
-        {mode !== "live-class" && chatEnabled ? (
+        {chatEnabled ? (
           <ControlButton
             active={showChat}
             onClick={() => setShowChat((value) => !value)}
@@ -1507,7 +1415,6 @@ export function InstructorView({
   raisedHands = [],
   instructor,
   participants,
-  considerations,
   onMute,
   onRemove,
 }: {
@@ -1515,7 +1422,6 @@ export function InstructorView({
   instructor: ParticipantTileModel | null;
   participants: ParticipantTileModel[];
   communityMode: boolean;
-  considerations: InstructorConsideration[];
   onMute: (participant: ParticipantTileModel) => void;
   onRemove: (participant: ParticipantTileModel) => void;
 }) {
@@ -1567,34 +1473,6 @@ export function InstructorView({
         ))}
       </ResponsiveGallery>
       {participants.length === 0 && <p role="status">Waiting for participants…</p>}
-      {considerations.length > 0 ? (
-        <div className="bg-video-panel/80 col-span-full rounded-lg border border-amber-300/20 p-3 text-xs text-white/80">
-          <p className="mb-2 text-white">Today's considerations</p>
-          <div className="space-y-2">
-            {considerations.map((consideration) => (
-              <div
-                key={consideration.bookingId}
-                className="rounded-md border border-white/10 bg-white/5 px-3 py-2"
-              >
-                <div className="flex flex-wrap items-center gap-2">
-                  <span>{consideration.name}</span>
-                  {consideration.preClassFlareToday ? (
-                    <Badge className="bg-amber-500/20 text-amber-200">Flare today</Badge>
-                  ) : null}
-                  {consideration.preClassEnergyLevel ? (
-                    <Badge className="bg-white/10 text-white/80">
-                      Energy {consideration.preClassEnergyLevel}/5
-                    </Badge>
-                  ) : null}
-                </div>
-                {consideration.healthConditions.length > 0 ? (
-                  <p className="mt-1 text-white/60">{consideration.healthConditions.join(", ")}</p>
-                ) : null}
-              </div>
-            ))}
-          </div>
-        </div>
-      ) : null}
     </div>
   );
 }

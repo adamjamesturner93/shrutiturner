@@ -1,9 +1,8 @@
 import { createHash } from "node:crypto";
-import { BillingRefundStatus, CreditEntryType, Prisma } from "@prisma/client";
+import { BillingRefundStatus, Prisma } from "@prisma/client";
 import { createAdminActionLog } from "@/lib/admin/action-log-service";
 import { getStripeClient } from "@/lib/billing/stripe-client";
 import { recordSubscriptionComplianceEvent } from "@/lib/billing/subscription-compliance";
-import { addCredits } from "@/lib/credits/credit-service";
 import { db } from "@/lib/db";
 
 type Client = Prisma.TransactionClient | typeof db;
@@ -45,10 +44,6 @@ export async function createMembershipRefund(input: {
   reason: string;
   idempotencyKey: string;
   expectedInvoiceId: string;
-  /** Internal caller only; never accepted from the admin HTTP body. */
-  source?: "admin" | "cooling_off";
-  refundAsCredit?: boolean;
-  creditAmount?: number;
   requestId?: string | null;
   requestPath?: string | null;
   requestIp?: string | null;
@@ -58,12 +53,6 @@ export async function createMembershipRefund(input: {
   if (!input.reason.trim()) throw new Error("REFUND_REASON_REQUIRED");
   if (!/^[\w-]{16,100}$/.test(input.idempotencyKey || "")) throw new Error("REFUND_KEY_REQUIRED");
   if (!input.expectedInvoiceId) throw new Error("REFUND_PREVIEW_REQUIRED");
-  if (
-    input.refundAsCredit &&
-    (!Number.isSafeInteger(input.creditAmount) || input.creditAmount <= 0)
-  ) {
-    throw new Error("INVALID_CREDIT_AMOUNT");
-  }
   // Existing primary key is the durable request identity; no schema migration needed.
   const id = `mrefund_${createHash("sha256").update(`${input.actorUserId}:${input.idempotencyKey}`).digest("hex")}`;
   const reason = input.reason.trim();
@@ -71,14 +60,12 @@ export async function createMembershipRefund(input: {
     await tx.$queryRaw`SELECT "id" FROM "MembershipSubscription" WHERE "id" = ${input.membershipId} FOR UPDATE`;
     const previous = await tx.billingRefund.findUnique({ where: { id } });
     if (previous) {
-      const metadata = previous.metadataJson as { creditAmount?: number } | null;
       if (
         previous.membershipId !== input.membershipId ||
         previous.stripeInvoiceId !== input.expectedInvoiceId ||
-        (input.source !== "cooling_off" && previous.amountPence !== input.amountPence) ||
+        previous.amountPence !== input.amountPence ||
         previous.reason !== reason ||
-        previous.refundedAsCredit !== Boolean(input.refundAsCredit) ||
-        (input.refundAsCredit && metadata?.creditAmount !== input.creditAmount)
+        previous.refundedAsCredit
       )
         throw new Error("REFUND_KEY_CONFLICT");
       return previous;
@@ -97,41 +84,25 @@ export async function createMembershipRefund(input: {
       },
     });
     if (unresolved) throw new Error("REFUND_RECONCILIATION_REQUIRED");
-    const amountPence = input.source === "cooling_off" ? Math.min(input.amountPence, capacity.refundablePence) : input.amountPence;
-    if (amountPence <= 0 || amountPence > capacity.refundablePence)
+    if (input.amountPence > capacity.refundablePence)
       throw new Error("REFUND_AMOUNT_EXCEEDS_REMAINING");
     const reserved = await tx.billingRefund.create({
       data: {
         id,
         userId: membership.userId,
         membershipId: input.membershipId,
-        actorUserId: input.source === "cooling_off" ? null : input.actorUserId,
-        amountPence,
+        actorUserId: input.actorUserId,
+        amountPence: input.amountPence,
         reason,
         stripeInvoiceId: membership.latestInvoiceId,
-        refundedAsCredit: Boolean(input.refundAsCredit),
-        status: input.refundAsCredit ? BillingRefundStatus.credited : BillingRefundStatus.pending,
-        metadataJson: input.refundAsCredit ? { creditAmount: input.creditAmount } : {},
+        status: BillingRefundStatus.pending,
+        metadataJson: {},
       },
     });
-    if (input.refundAsCredit) {
-      await addCredits({
-        userId: membership.userId,
-        amount: input.creditAmount,
-        type: CreditEntryType.admin_adjustment,
-        description: `Membership refund credit: ${reason}`,
-        sourceRef: `membership_refund:${id}`,
-        stripeInvoiceId: membership.latestInvoiceId,
-        createdByUserId: input.actorUserId,
-        tx,
-      });
-    }
-    if (input.source !== "cooling_off") await createAdminActionLog(
+    await createAdminActionLog(
       {
         actorUserId: input.actorUserId,
-        actionType: input.refundAsCredit
-          ? "membership_refund_credit_issued"
-          : "membership_refund_reserved",
+        actionType: "membership_refund_reserved",
         targetType: "membership",
         targetId: input.membershipId,
         reason,
@@ -201,7 +172,7 @@ export async function createMembershipRefund(input: {
         kind: "refund_issued",
         status: stripeRefund.status || "pending",
         channel: "stripe",
-        summary: `${input.source === "cooling_off" ? "Cooling-off" : "Admin"} refund initiated for £${(refund.amountPence / 100).toFixed(2)}.`,
+        summary: `Admin refund initiated for £${(refund.amountPence / 100).toFixed(2)}.`,
         metadataJson: {
           refundId: stripeRefund.id,
           billingRefundId: id,

@@ -42,8 +42,6 @@ import {
   HeartPulse,
   Shield,
   UserCheck,
-  Plus,
-  Minus,
   Clock,
   Send,
   Download,
@@ -72,9 +70,6 @@ export function AdminMemberDetail() {
   >([]);
   const [isCoachingClient, setIsCoachingClient] = useState(false);
   const [creditBalance, setCreditBalance] = useState(0);
-  const [creditAmount, setCreditAmount] = useState("");
-  const [creditReason, setCreditReason] = useState("");
-  const [creditAction, setCreditAction] = useState<"add" | "remove">("add");
   const [creditHistory, setCreditHistory] = useState<
     { date: string; action: "add" | "remove"; amount: number; reason: string; by: string }[]
   >([]);
@@ -246,44 +241,6 @@ export function AdminMemberDetail() {
           : `Coaching Client role removed from ${member.firstName}`
       );
     }
-  };
-
-  const handleCreditSubmit = () => {
-    const amount = parseInt(creditAmount);
-    if (!amount || amount <= 0) {
-      toast.error("Please enter a valid number of credits.");
-      return;
-    }
-    if (!creditReason.trim()) {
-      toast.error("Please provide a reason for this adjustment.");
-      return;
-    }
-    if (creditAction === "remove" && amount > creditBalance) {
-      toast.error(`Cannot remove ${amount} credits — only ${creditBalance} available.`);
-      return;
-    }
-
-    void (async () => {
-      const delta = creditAction === "add" ? amount : -amount;
-      const res = await fetch(`/api/admin/members/${member.id}/credits/adjust`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ delta, reason: creditReason.trim() }),
-      });
-      if (!res.ok) {
-        const payload = (await res.json().catch(() => ({}))) as { message?: string };
-        toast.error(payload.message || "Failed to adjust credits.");
-        return;
-      }
-      const updated = (await res.json()) as typeof member;
-      if (!updated) return;
-      applyMemberState(updated);
-      toast.success(
-        `${creditAction === "add" ? "Added" : "Removed"} ${amount} credit${amount !== 1 ? "s" : ""}`
-      );
-      setCreditAmount("");
-      setCreditReason("");
-    })();
   };
 
   const handleAdminHealthSave = async (profile: HealthProfile) => {
@@ -707,7 +664,7 @@ export function AdminMemberDetail() {
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-lg">
                   <CreditCard className="text-brand-accent h-5 w-5" />
-                  Manage Credits
+                  Class credits
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-5">
@@ -719,81 +676,6 @@ export function AdminMemberDetail() {
                   </span>
                 </div>
 
-                {/* Add/Remove form */}
-                <div className="space-y-3">
-                  <div className="flex gap-2">
-                    <div className="w-32">
-                      <Label htmlFor="credit-action" className="sr-only">
-                        Action
-                      </Label>
-                      <Select
-                        value={creditAction}
-                        onValueChange={(v) => setCreditAction(v as "add" | "remove")}
-                      >
-                        <SelectTrigger id="credit-action">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="add">
-                            <span className="flex items-center gap-1.5">
-                              <Plus className="text-brand-accent h-3.5 w-3.5" /> Add
-                            </span>
-                          </SelectItem>
-                          <SelectItem value="remove">
-                            <span className="flex items-center gap-1.5">
-                              <Minus className="h-3.5 w-3.5 text-red-500" /> Remove
-                            </span>
-                          </SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="w-24">
-                      <Label htmlFor="credit-amount" className="sr-only">
-                        Amount
-                      </Label>
-                      <Input
-                        id="credit-amount"
-                        type="number"
-                        min="1"
-                        placeholder="Qty"
-                        value={creditAmount}
-                        onChange={(e) => setCreditAmount(e.target.value)}
-                      />
-                    </div>
-                  </div>
-                  <div>
-                    <Label htmlFor="credit-reason" className="sr-only">
-                      Reason
-                    </Label>
-                    <Input
-                      id="credit-reason"
-                      placeholder="Reason (e.g. Goodwill credit, Bundle purchase)"
-                      value={creditReason}
-                      onChange={(e) => setCreditReason(e.target.value)}
-                    />
-                  </div>
-                  <Button
-                    onClick={handleCreditSubmit}
-                    size="sm"
-                    className={
-                      creditAction === "add"
-                        ? "bg-brand-accent hover:bg-brand-accent/90 text-white"
-                        : "bg-red-600 text-white hover:bg-red-700"
-                    }
-                  >
-                    {creditAction === "add" ? (
-                      <>
-                        <Plus className="h-4 w-4" /> Add Credits
-                      </>
-                    ) : (
-                      <>
-                        <Minus className="h-4 w-4" /> Remove Credits
-                      </>
-                    )}
-                  </Button>
-                </div>
-
-                {/* Recent history */}
                 {creditHistory.length > 0 && (
                   <div className="border-border/50 border-t pt-4">
                     <p className="text-muted-foreground mb-3 flex items-center gap-1.5 text-xs">

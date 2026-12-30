@@ -1,11 +1,6 @@
 import { buildAbsoluteUrl } from "@/lib/app-url";
 import { getPostAuthors } from "@/lib/blog/view-model";
-import type {
-  BlogPostContent,
-  ClassDefinitionContent,
-  FaqItemContent,
-  RetreatCombinedContent,
-} from "@/lib/content/types";
+import type { BlogPostContent, FaqItemContent, RetreatCombinedContent } from "@/lib/content/types";
 import type { JsonLdData } from "@/components/json-ld";
 import { getRetreatStartingPrice } from "@/lib/retreats/presentation";
 
@@ -81,23 +76,6 @@ export function createServiceSchema(input: {
         url: buildAbsoluteUrl(input.path),
       },
     },
-  };
-}
-
-export function createClassCourseSchema(classDefinition: ClassDefinitionContent): JsonLdData {
-  return {
-    "@context": "https://schema.org",
-    "@type": "Course",
-    name: classDefinition.name,
-    description: classDefinition.shortDescription,
-    url: buildAbsoluteUrl(`/classes/${classDefinition.slug}`),
-    provider: {
-      "@type": "Organization",
-      name: ORGANIZATION_NAME,
-      sameAs: buildAbsoluteUrl("/"),
-    },
-    courseMode: "online",
-    educationalLevel: classDefinition.level,
   };
 }
 

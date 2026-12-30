@@ -1,4 +1,4 @@
-import { BillingEventStatus, CreditEntryType, MembershipStatus } from "@prisma/client";
+import { BillingEventStatus } from "@prisma/client";
 import type Stripe from "stripe";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -36,23 +36,13 @@ const stripeSubscriptionRetrieveMock = vi.fn();
 const stripeSubscriptionListMock = vi.fn();
 const stripeSubscriptionUpdateMock = vi.fn();
 const getActiveCatalogItemMock = vi.fn();
-const resolvePromotionCodeDiscountMock = vi.fn();
 const computeReferralDiscountPenceMock = vi.fn();
 const consumeReferralDiscountMock = vi.fn();
-const addCreditsMock = vi.fn();
-const bookClassSessionMock = vi.fn();
-const startOrSwitchMembershipMock = vi.fn();
-const qualifyReferralMock = vi.fn();
 const processGiftPurchaseCheckoutCompletedMock = vi.fn();
 const processRetreatCheckoutCompletedMock = vi.fn();
 const processGiftPurchaseCheckoutFailedMock = vi.fn();
 const processRetreatCheckoutFailedMock = vi.fn();
-const processSmallGroupCheckoutCompletedMock = vi.fn();
-const sendMembershipCheckoutConfirmationNoticeMock = vi.fn();
-const sendRenewalCoolingOffNoticeMock = vi.fn();
 const processStripeDisputeEventMock = vi.fn();
-const openMembershipDunningFromInvoiceMock = vi.fn();
-const recoverMembershipDunningCaseMock = vi.fn();
 const sendPostmarkReactEmailMock = vi.fn();
 const upsertCoachingSubscriptionProjectionMock = vi.fn();
 const assertCurrentAcceptancesMock = vi.fn();
@@ -143,7 +133,6 @@ vi.mock("@/lib/billing/stripe-client", () => ({
 
 vi.mock("@/lib/billing/catalog-service", () => ({
   getActiveCatalogItem: getActiveCatalogItemMock,
-  resolvePromotionCodeDiscount: resolvePromotionCodeDiscountMock,
 }));
 
 vi.mock("@/lib/postmark/client", () => ({
@@ -156,22 +145,6 @@ vi.mock("@/lib/referrals/referral-discount-service", () => ({
   consumeReferralDiscount: consumeReferralDiscountMock,
 }));
 
-vi.mock("@/lib/credits/credit-service", () => ({
-  addCredits: addCreditsMock,
-}));
-
-vi.mock("@/lib/classes/booking-service", () => ({
-  bookClassSession: bookClassSessionMock,
-}));
-
-vi.mock("@/lib/membership/membership-service", () => ({
-  startOrSwitchMembership: startOrSwitchMembershipMock,
-}));
-
-vi.mock("@/lib/referrals/referral-service", () => ({
-  qualifyReferral: qualifyReferralMock,
-}));
-
 vi.mock("@/lib/gifts/service", () => ({
   processGiftPurchaseCheckoutCompleted: processGiftPurchaseCheckoutCompletedMock,
   processGiftPurchaseCheckoutFailed: processGiftPurchaseCheckoutFailedMock,
@@ -182,22 +155,8 @@ vi.mock("@/lib/retreats/service", () => ({
   processRetreatCheckoutFailed: processRetreatCheckoutFailedMock,
 }));
 
-vi.mock("@/lib/small-groups/service", () => ({
-  processSmallGroupCheckoutCompleted: processSmallGroupCheckoutCompletedMock,
-}));
-
-vi.mock("@/lib/billing/subscription-compliance", () => ({
-  sendMembershipCheckoutConfirmationNotice: sendMembershipCheckoutConfirmationNoticeMock,
-  sendRenewalCoolingOffNotice: sendRenewalCoolingOffNoticeMock,
-}));
-
 vi.mock("@/lib/billing/dispute-service", () => ({
   processStripeDisputeEvent: processStripeDisputeEventMock,
-}));
-
-vi.mock("@/lib/billing/dunning-service", () => ({
-  openMembershipDunningFromInvoice: openMembershipDunningFromInvoiceMock,
-  recoverMembershipDunningCase: recoverMembershipDunningCaseMock,
 }));
 
 vi.mock("@/lib/billing/coaching-subscription-projection", () => ({
@@ -206,7 +165,6 @@ vi.mock("@/lib/billing/coaching-subscription-projection", () => ({
 
 const {
   createCoachingCheckoutSession,
-  createMembershipCheckoutSession,
   confirmCoachingPackageChangeRequest,
   processStripeWebhookEvent,
   scheduleCoachingCancellationAfterNextPayment,
@@ -241,7 +199,6 @@ describe("billing-service Stripe integration", () => {
       unitAmountPence: 3500,
       currency: "GBP",
     });
-    resolvePromotionCodeDiscountMock.mockResolvedValue(null);
     computeReferralDiscountPenceMock.mockResolvedValue(0);
     emailDeliveryFindFirstMock.mockResolvedValue(null);
     stripeCustomerCreateMock.mockResolvedValue({ id: "cus_new" });
@@ -277,12 +234,7 @@ describe("billing-service Stripe integration", () => {
     referralLedgerEntryFindFirstMock.mockResolvedValue(null);
     processGiftPurchaseCheckoutCompletedMock.mockResolvedValue(false);
     processRetreatCheckoutCompletedMock.mockResolvedValue(false);
-    processSmallGroupCheckoutCompletedMock.mockResolvedValue(false);
-    qualifyReferralMock.mockResolvedValue(undefined);
     consumeReferralDiscountMock.mockResolvedValue(undefined);
-    addCreditsMock.mockResolvedValue(undefined);
-    bookClassSessionMock.mockResolvedValue({ status: "booked", bookingId: "booking_123" });
-    startOrSwitchMembershipMock.mockResolvedValue({ id: "membership_123" });
     membershipSubscriptionUpdateMock.mockResolvedValue({ id: "membership_123" });
     membershipSubscriptionCreateMock.mockResolvedValue({ id: "membership_123" });
     coachingApplicationFindFirstMock.mockResolvedValue({
@@ -323,87 +275,9 @@ describe("billing-service Stripe integration", () => {
         user: { update: userUpdateMock },
       })
     );
-    openMembershipDunningFromInvoiceMock.mockResolvedValue({ id: "dunning_123" });
-    recoverMembershipDunningCaseMock.mockResolvedValue(null);
     upsertCoachingSubscriptionProjectionMock.mockResolvedValue(true);
     billingCatalogItemFindFirstMock.mockResolvedValue({ key: "membership_movewell_monthly" });
     mockMetricRecomputeDefaults();
-  });
-
-  it("creates recurring membership checkout server-side and links a Stripe customer to the user", async () => {
-    const result = await createMembershipCheckoutSession(
-      "user_123",
-      "movewell",
-      "monthly",
-      undefined,
-      "movewell",
-      {
-        successPath: "/dashboard/membership?checkout=success",
-        cancelPath: "/dashboard/membership",
-        disclosureVersion: "2026-04-03",
-        disclosureAcceptedAt: new Date("2026-04-03T10:00:00.000Z"),
-        immediateStartSummary: "Access starts immediately.",
-        complianceSnapshot: {
-          acceptanceStates: [
-            {
-              type: "terms",
-              policyVersionId: "policy_terms_v1",
-              acceptanceEventId: "acceptance_terms_v1",
-              version: "terms.v1",
-              surface: "membership_checkout",
-            },
-            {
-              type: "health_waiver",
-              policyVersionId: "policy_health_v1",
-              acceptanceEventId: "acceptance_health_v1",
-              version: "health.v1",
-              surface: "membership_checkout",
-            },
-          ],
-          immediateStartAcceptanceEventId: "acceptance_immediate_start_v1",
-          subscriptionDisclosure: {
-            version: "2026-04-03",
-            billingInterval: "monthly",
-            sections: "x".repeat(1800),
-          },
-        },
-      }
-    );
-
-    expect(result.checkoutUrl).toBe("https://checkout.stripe.com/session");
-    expect(stripeCustomerCreateMock).toHaveBeenCalledWith({
-      email: "taylor@example.com",
-      name: "Taylor Member",
-      metadata: { userId: "user_123" },
-    });
-    expect(userUpdateMock).toHaveBeenCalledWith({
-      where: { id: "user_123" },
-      data: { stripeCustomerId: "cus_new" },
-    });
-    expect(stripeCheckoutSessionCreateMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        mode: "subscription",
-        customer: "cus_new",
-        success_url: "http://localhost:3000/dashboard/membership?checkout=success",
-        cancel_url: "http://localhost:3000/dashboard/membership",
-        metadata: expect.objectContaining({
-          userId: "user_123",
-          kind: "membership",
-          plan: "movewell",
-          billingInterval: "monthly",
-          disclosureVersion: "2026-04-03",
-          immediateStartSummary: "Access starts immediately.",
-        }),
-      })
-    );
-    const checkoutPayload = stripeCheckoutSessionCreateMock.mock.calls[0]?.[0] as {
-      metadata?: Record<string, string>;
-    };
-    expect(checkoutPayload.metadata?.complianceSnapshotJson.length).toBeLessThanOrEqual(500);
-    expect(checkoutPayload.metadata?.complianceSnapshotJson).toContain(
-      "acceptance_immediate_start_v1"
-    );
-    expect(checkoutPayload.metadata?.complianceSnapshotJson).not.toContain("sections");
   });
 
   it("creates coaching checkout for an approved linked application", async () => {
@@ -697,112 +571,6 @@ describe("billing-service Stripe integration", () => {
     });
   });
 
-  it("marks the member past due from a verified invoice payment failure webhook", async () => {
-    billingEventFindUniqueMock.mockResolvedValue(null);
-    userFindUniqueMock.mockResolvedValue({ id: "user_123" });
-    membershipSubscriptionFindFirstMock.mockResolvedValue({ id: "membership_123" });
-
-    await processStripeWebhookEvent(
-      event({
-        id: "evt_failed",
-        type: "invoice.payment_failed",
-        object: {
-          id: "in_failed",
-          customer: "cus_123",
-          amount_due: 3500,
-        },
-      })
-    );
-
-    expect(billingEventCreateMock).toHaveBeenCalledWith({
-      data: expect.objectContaining({
-        provider: "stripe",
-        providerEventId: "evt_failed",
-        type: "invoice.payment_failed",
-        status: BillingEventStatus.received,
-        userId: "user_123",
-      }),
-    });
-    expect(openMembershipDunningFromInvoiceMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        id: "in_failed",
-        customer: "cus_123",
-        amount_due: 3500,
-      })
-    );
-    expect(billingEventUpdateMock).toHaveBeenLastCalledWith({
-      where: { id: "billing_event_123" },
-      data: { status: BillingEventStatus.processed, processedAt: expect.any(Date) },
-    });
-  });
-
-  it("syncs recurring membership entitlement from a paid invoice webhook", async () => {
-    billingEventFindUniqueMock.mockResolvedValue(null);
-    userFindUniqueMock.mockResolvedValue({ id: "user_123" });
-    membershipSubscriptionFindFirstMock.mockResolvedValue({
-      id: "membership_123",
-      trialEndsAt: null,
-      latestInvoicePaidAt: null,
-      billingInterval: "monthly",
-    });
-    membershipSubscriptionUpdateMock.mockResolvedValue({
-      id: "membership_123",
-      user: { email: "taylor@example.com", firstName: "Taylor", name: "Taylor Member" },
-    });
-
-    await processStripeWebhookEvent(
-      event({
-        id: "evt_paid",
-        type: "invoice.paid",
-        object: {
-          id: "in_paid",
-          customer: "cus_123",
-          amount_paid: 3500,
-          metadata: {},
-          lines: {
-            data: [
-              {
-                price: { id: "price_membership_monthly" },
-                period: { end: 1770000000 },
-              },
-            ],
-          },
-          subscription: "sub_123",
-        },
-      })
-    );
-
-    expect(startOrSwitchMembershipMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        userId: "user_123",
-        plan: "movewell",
-        billingInterval: "monthly",
-        stripeSubscriptionId: "sub_123",
-        stripePriceId: "price_membership_monthly",
-        nextPeriodEnd: expect.any(Date),
-      })
-    );
-    expect(membershipSubscriptionUpdateMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { id: "membership_123" },
-        data: expect.objectContaining({
-          latestInvoiceId: "in_paid",
-          latestInvoiceAmountPence: 3500,
-          latestInvoicePaidAt: expect.any(Date),
-        }),
-      })
-    );
-    expect(qualifyReferralMock).toHaveBeenCalledWith({
-      referredUserId: "user_123",
-      notes: "Auto-qualified on first paid subscription invoice.",
-    });
-    expect(recoverMembershipDunningCaseMock).toHaveBeenCalledWith({
-      userId: "user_123",
-      membershipId: "membership_123",
-      stripeInvoiceId: "in_paid",
-    });
-  });
-
   it("keeps a future paid-start checkout pro bono until its first paid invoice", async () => {
     const billingStartsAt = new Date("2027-01-15T00:00:00.000Z");
     billingEventFindUniqueMock.mockResolvedValue(null);
@@ -949,185 +717,26 @@ describe("billing-service Stripe integration", () => {
     );
   });
 
-  it("syncs subscription cancellation status from a subscription deleted webhook", async () => {
+  it.each([
+    [
+      "checkout.session.completed",
+      { id: "cs_old", metadata: { userId: "user_123", kind: "credits" } },
+    ],
+    ["invoice.payment_failed", { id: "in_old", customer: "cus_123" }],
+    ["customer.subscription.deleted", { id: "sub_old", customer: "cus_123", items: { data: [] } }],
+  ])("records %s for a retired class offer without changing anything", async (type, object) => {
     billingEventFindUniqueMock.mockResolvedValue(null);
-    userFindUniqueMock.mockResolvedValue({ id: "user_123" });
-    membershipSubscriptionFindFirstMock.mockResolvedValue({
-      id: "membership_123",
-      billingInterval: "monthly",
-      pricePence: 3500,
-      stripePriceId: "price_membership_monthly",
-    });
 
-    await processStripeWebhookEvent(
-      event({
-        id: "evt_subscription_deleted",
-        type: "customer.subscription.deleted",
-        object: {
-          id: "sub_123",
-          customer: "cus_123",
-          status: "canceled",
-          cancel_at_period_end: false,
-          cancel_at: 1770000000,
-          items: {
-            data: [{ price: { id: "price_membership_monthly" } }],
-          },
-        },
-      })
-    );
+    await processStripeWebhookEvent(event({ id: "evt_old", type, object }));
 
-    expect(membershipSubscriptionUpdateMock).toHaveBeenCalledWith({
-      where: { id: "membership_123" },
-      data: expect.objectContaining({
-        status: MembershipStatus.cancelled,
-        billingInterval: "monthly",
-        pricePence: 3500,
-        stripePriceId: "price_membership_monthly",
-        cancelAtPeriodEnd: false,
-        endsAt: expect.any(Date),
-      }),
-    });
-  });
-
-  it("syncs membership entitlement from a subscription created webhook", async () => {
-    billingEventFindUniqueMock.mockResolvedValue(null);
-    userFindUniqueMock.mockResolvedValue({ id: "user_123" });
-    membershipSubscriptionFindFirstMock.mockResolvedValue({
-      id: "membership_123",
-      billingInterval: "monthly",
-      pricePence: 3500,
-      stripePriceId: "price_membership_monthly",
-    });
-
-    await processStripeWebhookEvent(
-      event({
-        id: "evt_subscription_created",
-        type: "customer.subscription.created",
-        object: {
-          id: "sub_123",
-          customer: "cus_123",
-          status: "active",
-          cancel_at_period_end: false,
-          current_period_end: 1770000000,
-          items: {
-            data: [{ price: { id: "price_membership_monthly" } }],
-          },
-        },
-      })
-    );
-
-    expect(membershipSubscriptionUpdateMock).toHaveBeenCalledWith({
-      where: { id: "membership_123" },
-      data: expect.objectContaining({
-        status: MembershipStatus.active,
-        billingInterval: "monthly",
-        pricePence: 3500,
-        stripePriceId: "price_membership_monthly",
-        cancelAtPeriodEnd: false,
-        stripeCurrentPeriodEnd: expect.any(Date),
-        renewsAt: expect.any(Date),
-        endsAt: null,
-      }),
-    });
-  });
-
-  it("creates membership entitlement from a completed subscription checkout webhook", async () => {
-    billingEventFindUniqueMock.mockResolvedValue(null);
-    billingCatalogItemFindFirstMock.mockResolvedValue({ key: "membership_movewell_annual" });
-    stripeSubscriptionRetrieveMock.mockResolvedValue({
-      id: "sub_annual",
-      status: "active",
-      current_period_end: 1800000000,
-      cancel_at: null,
-      cancel_at_period_end: false,
-      items: {
-        data: [{ price: { id: "price_membership_annual" } }],
-      },
-    });
-    const trialEndsAt = new Date("2026-04-17T10:00:00.000Z");
-    startOrSwitchMembershipMock.mockResolvedValue({
-      id: "membership_annual",
-      pricePence: 35000,
-      trialEndsAt,
-    });
-    userFindUniqueMock.mockResolvedValue({
-      email: "taylor@example.com",
-      firstName: "Taylor",
-      name: "Taylor Member",
-    });
-
-    await processStripeWebhookEvent(
-      event({
-        id: "evt_membership_checkout",
-        type: "checkout.session.completed",
-        object: {
-          id: "cs_membership",
-          created: 1770000000,
-          subscription: "sub_annual",
-          metadata: {
-            userId: "user_123",
-            kind: "membership",
-            plan: "movewell",
-            billingInterval: "annual",
-            disclosureVersion: "2026-04-03",
-            disclosureAcceptedAt: "2026-04-03T10:00:00.000Z",
-            complianceSnapshotJson: '{"source":"test"}',
-          },
-        },
-      })
-    );
-
-    expect(stripeSubscriptionRetrieveMock).toHaveBeenCalledWith("sub_annual");
-    expect(startOrSwitchMembershipMock).toHaveBeenCalledWith(
+    expect(billingEventUpdateMock).toHaveBeenCalledWith(
       expect.objectContaining({
-        userId: "user_123",
-        plan: "movewell",
-        billingInterval: "annual",
-        stripeSubscriptionId: "sub_annual",
-        stripePriceId: "price_membership_annual",
-        disclosureVersion: "2026-04-03",
-        disclosureAcceptedAt: new Date("2026-04-03T10:00:00.000Z"),
-        complianceSnapshotJson: { source: "test" },
-        startedAt: new Date(1770000000 * 1000),
+        data: expect.objectContaining({ status: BillingEventStatus.processed }),
       })
     );
-    expect(sendMembershipCheckoutConfirmationNoticeMock).toHaveBeenCalledWith({
-      membershipId: "membership_annual",
-      userId: "user_123",
-      email: "taylor@example.com",
-      firstName: "Taylor",
-      billingInterval: "annual",
-      pricePence: 35000,
-      trialEndsAt,
-      immediateStartSummary: null,
-    });
-  });
-
-  it("does not grant duplicate credit entitlements for an already fulfilled checkout", async () => {
-    billingEventFindUniqueMock.mockResolvedValue(null);
-    creditLedgerEntryFindFirstMock.mockResolvedValue({ id: "credit_existing" });
-    referralLedgerEntryFindFirstMock.mockResolvedValue({ id: "referral_existing" });
-
-    await processStripeWebhookEvent(
-      event({
-        id: "evt_checkout_duplicate",
-        type: "checkout.session.completed",
-        object: {
-          id: "cs_credits",
-          amount_total: 2400,
-          payment_intent: "pi_123",
-          metadata: {
-            userId: "user_123",
-            kind: "credits",
-            bundleSize: "3",
-            referralDiscountPence: "1000",
-          },
-        },
-      })
-    );
-
-    expect(addCreditsMock).not.toHaveBeenCalled();
-    expect(consumeReferralDiscountMock).not.toHaveBeenCalled();
+    expect(membershipSubscriptionUpdateMock).not.toHaveBeenCalled();
+    expect(coachingClientProfileUpdateMock).not.toHaveBeenCalled();
+    expect(coachingClientProfileUpsertMock).not.toHaveBeenCalled();
   });
 
   it("waits for a delayed payment before giving anything", async () => {
@@ -1141,99 +750,18 @@ describe("billing-service Stripe integration", () => {
             id: "cs_delayed",
             mode: "payment",
             payment_status,
-            metadata: { userId: "user_123", kind: "credits", bundleSize: "3" },
+            metadata: { userId: "user_123", kind: "retreat" },
           },
         })
       );
     await send("checkout.session.completed", "unpaid");
     expect(processRetreatCheckoutCompletedMock).not.toHaveBeenCalled();
-    expect(addCreditsMock).not.toHaveBeenCalled();
     await send("checkout.session.async_payment_failed", "unpaid");
     expect(processRetreatCheckoutFailedMock).toHaveBeenCalledTimes(1);
     expect(processGiftPurchaseCheckoutFailedMock).toHaveBeenCalledTimes(1);
-    expect(addCreditsMock).not.toHaveBeenCalled();
     await send("checkout.session.async_payment_succeeded", "paid");
     expect(processRetreatCheckoutCompletedMock).toHaveBeenCalledTimes(1);
     expect(processGiftPurchaseCheckoutCompletedMock).toHaveBeenCalledTimes(1);
-    expect(addCreditsMock).toHaveBeenCalledTimes(1);
-  });
-
-  it("grants credit entitlements from a completed one-off checkout webhook only once", async () => {
-    billingEventFindUniqueMock.mockResolvedValue(null);
-    computeReferralDiscountPenceMock.mockResolvedValue(1000);
-
-    await processStripeWebhookEvent(
-      event({
-        id: "evt_checkout",
-        type: "checkout.session.completed",
-        object: {
-          id: "cs_credits",
-          amount_total: 2400,
-          payment_intent: "pi_123",
-          metadata: {
-            userId: "user_123",
-            kind: "credits",
-            bundleSize: "3",
-            referralDiscountPence: "1000",
-          },
-        },
-      })
-    );
-
-    expect(addCreditsMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        userId: "user_123",
-        amount: 3,
-        type: CreditEntryType.purchase,
-        description: "3-class bundle",
-        sourceRef: "stripe:checkout:cs_credits",
-        stripeCheckoutSessionId: "cs_credits",
-        stripePaymentIntentId: "pi_123",
-        expiresAt: expect.any(Date),
-      })
-    );
-    expect(consumeReferralDiscountMock).toHaveBeenCalledWith({
-      userId: "user_123",
-      amountPence: 1000,
-      description: "Referral credit applied to stripe:checkout:cs_credits",
-      stripeCheckoutSessionId: "cs_credits",
-    });
-    expect(qualifyReferralMock).toHaveBeenCalledWith({
-      referredUserId: "user_123",
-      notes: "Auto-qualified on first paid purchase.",
-    });
-  });
-
-  it("books the intended class after a credit checkout webhook grants credits", async () => {
-    billingEventFindUniqueMock.mockResolvedValue(null);
-
-    await processStripeWebhookEvent(
-      event({
-        id: "evt_checkout_booking_intent",
-        type: "checkout.session.completed",
-        object: {
-          id: "cs_credits_booking",
-          amount_total: 900,
-          payment_intent: "pi_booking",
-          metadata: {
-            userId: "user_123",
-            kind: "credits",
-            bundleSize: "1",
-            bookingClassSlug: "adaptive-hiit",
-            bookingSessionId: "session_123",
-          },
-        },
-      })
-    );
-
-    expect(addCreditsMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        userId: "user_123",
-        amount: 1,
-        stripeCheckoutSessionId: "cs_credits_booking",
-      })
-    );
-    expect(bookClassSessionMock).not.toHaveBeenCalled();
   });
 
   it("converts an approved coaching application after coaching checkout payment", async () => {

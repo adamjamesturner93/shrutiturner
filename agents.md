@@ -37,7 +37,7 @@ This is the Strength and Yoga Coaching web application. It includes the public m
 
 - Follow the existing pattern of route handlers in `src/app/api/**` for HTTP endpoints and webhooks.
 - Keep database and third-party service access in server-only modules under `src/lib/**`.
-- Prefer extending existing modules such as `src/lib/content`, `src/lib/billing`, `src/lib/newsletter`, `src/lib/classes`, `src/lib/retreats`, and `src/lib/coaching` instead of creating duplicate access layers.
+- Prefer extending existing modules such as `src/lib/content`, `src/lib/billing`, `src/lib/newsletter`, `src/lib/retreats`, and `src/lib/coaching` instead of creating duplicate access layers.
 - Use `revalidatePath` after successful writes where needed.
 
 ## UI

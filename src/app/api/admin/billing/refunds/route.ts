@@ -40,8 +40,7 @@ export const POST = handleApiRoute(
       membershipId?: string;
       amountPence?: number;
       reason?: string;
-      refundAsCredit?: boolean;
-      creditAmount?: number;
+      refundAsCredit?: unknown;
       idempotencyKey?: string;
       expectedInvoiceId?: string;
     }>(request);
@@ -55,11 +54,9 @@ export const POST = handleApiRoute(
     if (!/^[\w-]{16,100}$/.test(body.idempotencyKey || "") || !body.expectedInvoiceId) {
       throw badRequest("Review the selected invoice before confirming the refund.");
     }
-    if (
-      body.refundAsCredit &&
-      (!Number.isInteger(body.creditAmount) || body.creditAmount <= 0)
-    ) {
-      throw badRequest("Credit amount must be a positive whole number.");
+    // An admin page opened before class credits were removed can still ask for this.
+    if (body.refundAsCredit) {
+      throw badRequest("Class credits are no longer available. Reload the page and try again.");
     }
 
     try {
@@ -69,8 +66,6 @@ export const POST = handleApiRoute(
         expectedInvoiceId: body.expectedInvoiceId,
         amountPence: body.amountPence,
         reason: body.reason,
-        refundAsCredit: body.refundAsCredit,
-        creditAmount: body.creditAmount,
         actorUserId: sessionUser!.id,
         requestId,
         requestPath: path,

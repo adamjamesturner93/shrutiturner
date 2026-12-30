@@ -11,15 +11,6 @@ export async function isAssignedInstructorForSession(userId: string, sessionId: 
   return session?.instructorUserId === userId;
 }
 
-export async function canManageSession(userId: string, sessionId: string) {
-  const user = await db.user.findUnique({ where: { id: userId }, select: { role: true } });
-
-  if (!user) return false;
-  if (isStaffAdminRole(user.role)) return true;
-
-  return isAssignedInstructorForSession(userId, sessionId);
-}
-
 export async function isAssignedInstructorForRetreatDate(userId: string, retreatDateId: string) {
   const assignment = await db.retreatDateInstructorAssignment.findUnique({
     where: {
@@ -85,10 +76,6 @@ export async function canManageProgrammeRun(userId: string, programmeId: string)
   return isAssignedInstructorForProgrammeRun(userId, programmeId);
 }
 
-export async function canModerateLiveSession(userId: string, sessionId: string) {
-  return canManageSession(userId, sessionId);
-}
-
 export async function canViewReplayAsset(userId: string, replayAssetId: string) {
   const user = await db.user.findUnique({ where: { id: userId }, select: { role: true } });
   if (!user) return false;
@@ -123,29 +110,4 @@ export async function canViewReplayAsset(userId: string, replayAssetId: string) 
     return isAssignedInstructorForProgrammeRun(userId, asset.smallGroupProgrammeId);
   }
   return false;
-}
-
-export async function getSessionAccessScope(userId: string | undefined, sessionId: string) {
-  if (!userId) {
-    return "public" as const;
-  }
-
-  const user = await db.user.findUnique({
-    where: { id: userId },
-    select: { role: true },
-  });
-
-  if (!user) {
-    return "public" as const;
-  }
-
-  if (isOwnerAdminRole(user.role)) {
-    return "owner_admin" as const;
-  }
-
-  if (await isAssignedInstructorForSession(userId, sessionId)) {
-    return "assigned_instructor" as const;
-  }
-
-  return "member" as const;
 }

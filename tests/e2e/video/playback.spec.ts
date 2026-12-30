@@ -57,7 +57,7 @@ test("workshop playback, layout, mute notification and disconnection", async ({ 
               <ParticipantView instructor={host} selfParticipant={{...guest,isCameraOn:true}} participants={[]} showSelfView={true} communityMode={false} />
               {chat ? <aside style={{width:320,flexShrink:0}}>Chat</aside> : null}
             </div> : <div style={{display:"flex",height:600}}><InstructorView instructor={null} participants={gallery ? [1,2,3,4].map(id => ({...guest, id:String(id), name:'Guest '+id, isCameraOn:true})) : [{...guest, isCameraOn:on}]}
-              communityMode={false} considerations={[]} onMute={() => {}} onRemove={() => {}} /></div>}
+              communityMode={false} onMute={() => {}} onRemove={() => {}} /></div>}
           </>;
         }
         createRoot(document.getElementById('root')).render(<App />);
