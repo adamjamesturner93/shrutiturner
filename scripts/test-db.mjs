@@ -13,9 +13,14 @@ export function testDatabaseUrl() {
   return url.href;
 }
 
-/** Points this process, and anything it starts, at the test database. */
+/**
+ * Points this process, and anything it starts, at the test database. Also blanks the Daily key, so
+ * tests cannot create or change rooms in a real account. Blank, not deleted: Next.js would otherwise
+ * read it from .env again.
+ */
 export function pointAtTestDatabase() {
   process.env.DATABASE_URL = process.env.DIRECT_URL = testDatabaseUrl();
+  process.env.DAILY_API_KEY = "";
 }
 
 const run = (command, ...args) => execFileSync(command, args, { stdio: "inherit" });

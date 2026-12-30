@@ -31,13 +31,15 @@ test("workshop playback, layout, mute notification and disconnection", async ({ 
           audioTrack:null, videoTrack:track };
         const handlers = {};
         window.subscriptionUpdates = [];
-        let audio = true;
         const local = {session_id:'local', user_id:'guest', user_name:'Test attendee', local:true, tracks:{}};
         const owner = {session_id:'host', user_id:'host', user_name:'Host', owner:true, tracks:{}};
+        let audio = true;
+        window.roomParticipants = {local, host:owner};
+        window.testTrack = track;
         window.DailyIframe = {createCallObject: () => ({
           on: (name, handler) => { (handlers[name] ||= []).push(handler); }, off: () => {},
-          join: async () => {}, leave: async () => {}, destroy: async () => {},
-          participants: () => ({local, host:owner}), localAudio: () => audio,
+          join: async (options) => { (window.joinOptions ||= []).push(options); }, leave: async () => {}, destroy: async () => {},
+          participants: () => window.roomParticipants, localAudio: () => audio,
           setLocalAudio: (value) => { audio = value; }, setLocalVideo: () => {},
           updateParticipants: (updates) => { window.subscriptionUpdates.push(updates); },
           updateReceiveSettings: async () => ({}),
@@ -197,9 +199,62 @@ test("workshop playback, layout, mute notification and disconnection", async ({ 
   await page.getByRole("button", { name: "Unmute", exact: true }).click();
   await expect(page.getByRole("button", { name: "Mute", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Dismiss", exact: true }).click();
-  await page.evaluate(() =>
-    (window as unknown as { emitCallEvent: (name: string) => void }).emitCallEvent("left-meeting")
-  );
+  // Only a host's screen is shown, even if an attendee's somehow reached the room.
+  const share = (id: "host" | "local2", owner: boolean) =>
+    page.evaluate(
+      ([sessionId, isOwner]) => {
+        const room = window as unknown as {
+          roomParticipants: Record<string, unknown>;
+          testTrack: MediaStreamTrack;
+          emitCallEvent: (name: string) => void;
+        };
+        room.roomParticipants = {
+          ...room.roomParticipants,
+          [String(sessionId)]: {
+            session_id: sessionId,
+            user_id: sessionId,
+            user_name: isOwner ? "Host" : "Another attendee",
+            owner: isOwner,
+            tracks: { screenVideo: { state: "playable", persistentTrack: room.testTrack } },
+          },
+        };
+        room.emitCallEvent("participant-updated");
+      },
+      [id, owner] as const
+    );
+  await share("local2", false);
+  await expect(page.getByLabel("Another attendee’s shared screen")).toHaveCount(0);
+  await share("host", true);
+  await expect(page.getByLabel("Host’s shared screen")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Share screen" })).toHaveCount(0);
+
+  const network = (networkState: string) =>
+    page.evaluate(
+      (state) =>
+        (
+          window as unknown as { emitCallEvent: (name: string, data: unknown) => void }
+        ).emitCallEvent("network-quality-change", { networkState: state }),
+      networkState
+    );
+  await network("bad");
+  await expect(page.getByText("Your connection is weak.", { exact: false })).toBeVisible();
+  await network("good");
+  await expect(page.getByText("Your connection is weak.", { exact: false })).toHaveCount(0);
+
+  const drop = () =>
+    page.evaluate(() =>
+      (window as unknown as { emitCallEvent: (name: string) => void }).emitCallEvent("left-meeting")
+    );
+  await page.getByRole("button", { name: "Mute", exact: true }).click();
+  await drop();
+  await page.getByRole("button", { name: "Rejoin", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Leave", exact: true })).toBeVisible();
+  expect(
+    await page.evaluate(() =>
+      (window as unknown as { joinOptions: { startAudioOff: boolean }[] }).joinOptions.at(-1)
+    )
+  ).toMatchObject({ startAudioOff: true });
+  await drop();
   await expect(
     page.getByRole("heading", { name: "You’re no longer in the workshop" })
   ).toBeVisible();

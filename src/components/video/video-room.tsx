@@ -71,6 +71,10 @@ type ParticipantTileModel = {
   isCameraOn: boolean;
   audioTrack: MediaStreamTrack | null;
   videoTrack: MediaStreamTrack | null;
+  /** Set only for hosts, because only hosts may present. */
+  isSharingScreen?: boolean;
+  screenVideoTrack?: MediaStreamTrack | null;
+  screenAudioTrack?: MediaStreamTrack | null;
 };
 
 type AcceptanceRequirementState = {
@@ -169,6 +173,10 @@ export function VideoRoom({
   const [moderationNotice, setModerationNotice] = useState("");
   const [visibleTiles, setVisibleTiles] = useState<VisibleTiles>(null);
   const [speakerId, setSpeakerId] = useState("");
+  const [presenterUserId, setPresenterUserId] = useState<string | null>(null);
+  const [connectionNotice, setConnectionNotice] = useState("");
+  // Someone who muted during the call must not come back unmuted.
+  const rejoinWithRef = useRef<{ muted: boolean; cameraOn: boolean } | null>(null);
   const appliedVideoRef = useRef<ReadonlyMap<string, string>>(new Map());
   const leavingCallsRef = useRef(new WeakSet<DailyCallObject>());
   const [statusText, setStatusText] = useState("Connecting to the live room...");
@@ -236,7 +244,7 @@ export function VideoRoom({
     return () => {
       active = false;
     };
-  }, [chatEnabled, chatEndpoint]);
+  }, [chatEnabled, chatEndpoint, joinAttempt]);
 
   const mapParticipants = useCallback((nextCallObject: DailyCallObject) => {
     const nextParticipants = Object.values(nextCallObject.participants() || {}).map((participant) =>
@@ -332,6 +340,7 @@ export function VideoRoom({
       alwaysVisibleIds: communityMode
         ? []
         : remote.filter((participant) => participant.isInstructor).map(({ id }) => id),
+      sharingIds: remote.filter((participant) => participant.isSharingScreen).map(({ id }) => id),
       visible: visibleTiles,
       pixelRatio: window.devicePixelRatio,
       applied: appliedVideoRef.current,
@@ -349,10 +358,18 @@ export function VideoRoom({
 
   const localParticipant = participants.find((participant) => participant.isLocal);
   const instructorParticipant =
-    participants.find((participant) => participant.isInstructor) || null;
+    participants.find(
+      (participant) => participant.isInstructor && participant.userId === presenterUserId
+    ) ||
+    participants.find((participant) => participant.isInstructor) ||
+    null;
   const otherParticipants = participants.filter(
-    (participant) => !participant.isInstructor && !participant.isLocal
+    (participant) =>
+      !participant.isLocal && (isInstructor || participant.id !== instructorParticipant?.id)
   );
+  const screenSharer =
+    participants.find((participant) => !participant.isLocal && participant.screenVideoTrack) ||
+    null;
   const joinedCount = Math.max(1, participants.length);
 
   const leaveRoom = useCallback(
@@ -400,6 +417,7 @@ export function VideoRoom({
 
   useEffect(() => {
     setDisconnected(false);
+    rejoinWithRef.current = null;
     setModerationNotice("");
     setJoinAttempt(0);
     setRoomError("");
@@ -431,6 +449,7 @@ export function VideoRoom({
           token?: string;
           roomUrl?: string;
           communityModeEnabled?: boolean;
+          focusedPresenterUserId?: string | null;
           defaultMicMuted?: boolean;
           defaultCameraOff?: boolean;
           code?: string;
@@ -457,14 +476,20 @@ export function VideoRoom({
 
         if (cancelled) return;
 
-        const startAudioOff =
-          mode === "retreat" && !isInstructor
+        const rejoinWith = rejoinWithRef.current;
+        const startAudioOff = rejoinWith
+          ? rejoinWith.muted
+          : mode === "retreat" && !isInstructor
             ? initialMuted
             : (payload.defaultMicMuted ?? initialMuted);
-        const startVideoOff =
-          mode === "retreat" && !isInstructor
+        const startVideoOff = rejoinWith
+          ? !rejoinWith.cameraOn
+          : mode === "retreat" && !isInstructor
             ? !initialCameraOn
             : (payload.defaultCameraOff ?? !initialCameraOn);
+        setPresenterUserId(payload.focusedPresenterUserId || null);
+        setConnectionNotice("");
+        setIsScreenSharing(false);
         setIsMuted(startAudioOff);
         setIsCameraOn(!startVideoOff);
 
@@ -494,6 +519,16 @@ export function VideoRoom({
         nextCallObject.on("error", () => {
           if (joined) handleDisconnected();
         });
+        nextCallObject.on("network-quality-change", ({ networkState }) => {
+          if (cancelled) return;
+          if (networkState === "bad")
+            setConnectionNotice("Your connection is weak. Turning your camera off may help.");
+          else if (networkState === "good") setConnectionNotice("");
+        });
+        // Browsers have their own "Stop sharing" button and a picker that can be cancelled.
+        nextCallObject.on("local-screen-share-started", () => setIsScreenSharing(true));
+        nextCallObject.on("local-screen-share-stopped", () => setIsScreenSharing(false));
+        nextCallObject.on("local-screen-share-canceled", () => setIsScreenSharing(false));
         const handleRoomMessage = (event?: unknown) => {
           if (cancelled) return;
           const { data: payloadData, fromId } = (event || {}) as {
@@ -511,6 +546,10 @@ export function VideoRoom({
 
           if (payloadData.type === "display-mode") {
             setCommunityMode(payloadData.mode === "gallery");
+            if ("presenterUserId" in payloadData)
+              setPresenterUserId(
+                payloadData.presenterUserId ? String(payloadData.presenterUserId) : null
+              );
           }
 
           if (payloadData.type === "raise-hand") {
@@ -770,6 +809,7 @@ export function VideoRoom({
       });
       const payload = (await response.json().catch(() => null)) as {
         dailySyncStatus?: string;
+        focusedPresenterUserId?: string | null;
         message?: string;
       } | null;
       if (!response.ok) {
@@ -789,7 +829,11 @@ export function VideoRoom({
       try {
         await callObject?.sendAppMessage?.(
           displayModeEndpoint
-            ? { type: "display-mode", mode: nextValue ? "gallery" : "presenter" }
+            ? {
+                type: "display-mode",
+                mode: nextValue ? "gallery" : "presenter",
+                presenterUserId: payload?.focusedPresenterUserId || null,
+              }
             : { type: "community-mode", enabled: nextValue },
           "*"
         );
@@ -812,9 +856,9 @@ export function VideoRoom({
 
   const toggleScreenShare = async () => {
     if (!isInstructor || !callObject) return;
-    if (isScreenSharing) await callObject.stopScreenShare?.();
-    else await callObject.startScreenShare?.();
-    setIsScreenSharing((value) => !value);
+    if (isScreenSharing) callObject.stopScreenShare();
+    // Slides and documents need sharp text more than smooth motion.
+    else callObject.startScreenShare({ screenVideoSendSettings: "detail-optimized" });
   };
 
   const toggleRaisedHand = async () => {
@@ -925,8 +969,20 @@ export function VideoRoom({
           </p>
           <button
             type="button"
-            onClick={() => onLeaveRef.current("left")}
+            onClick={() => {
+              rejoinWithRef.current = { muted: isMuted, cameraOn: isCameraOn };
+              setDisconnected(false);
+              setStatusText("Rejoining the workshop...");
+              setJoinAttempt((attempt) => attempt + 1);
+            }}
             className="rounded-md bg-white px-4 py-2 text-sm text-black"
+          >
+            Rejoin
+          </button>
+          <button
+            type="button"
+            onClick={() => onLeaveRef.current("left")}
+            className="ml-3 rounded-md border border-white/15 px-4 py-2 text-sm text-white transition-colors hover:bg-white/10"
           >
             Back to workshop
           </button>
@@ -1157,6 +1213,21 @@ export function VideoRoom({
               </button>
             </div>
           ) : null}
+          {connectionNotice && isReady ? (
+            <div
+              role="status"
+              className="flex items-center justify-between gap-3 rounded-lg bg-amber-300/15 px-3 py-2 text-sm text-amber-100"
+            >
+              <span>{connectionNotice}</span>
+              <button
+                type="button"
+                className="rounded border border-current px-2 py-1"
+                onClick={() => setConnectionNotice("")}
+              >
+                Dismiss
+              </button>
+            </div>
+          ) : null}
           {raisedHands.length > 0 ? (
             <div
               role="status"
@@ -1192,6 +1263,7 @@ export function VideoRoom({
               raisedHands={raisedHands}
               participants={otherParticipants}
               communityMode={communityMode}
+              screenSharer={screenSharer}
               onVisibleChange={setVisibleTiles}
               onMute={(participant) =>
                 void broadcastModeration("mute", participant.id, participant.userId)
@@ -1207,6 +1279,7 @@ export function VideoRoom({
               participants={otherParticipants}
               showSelfView={showSelfView}
               communityMode={communityMode}
+              screenSharer={screenSharer}
               onVisibleChange={setVisibleTiles}
             />
           )}
@@ -1222,6 +1295,12 @@ export function VideoRoom({
                   speakerId={speakerId}
                 />
               ))}
+            {screenSharer?.screenAudioTrack ? (
+              <ParticipantAudio
+                participant={{ ...screenSharer, audioTrack: screenSharer.screenAudioTrack }}
+                speakerId={speakerId}
+              />
+            ) : null}
           </div>
         </div>
 
@@ -1466,6 +1545,7 @@ export function InstructorView({
   onMute,
   onRemove,
   onVisibleChange,
+  screenSharer = null,
 }: {
   raisedHands?: Array<{ userId: string; name: string }>;
   instructor: ParticipantTileModel | null;
@@ -1474,8 +1554,9 @@ export function InstructorView({
   onMute: (participant: ParticipantTileModel) => void;
   onRemove: (participant: ParticipantTileModel) => void;
   onVisibleChange?: (visible: VisibleTiles) => void;
+  screenSharer?: ParticipantTileModel | null;
 }) {
-  return (
+  const people = (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
       {instructor ? (
         <div className="w-40 shrink-0 self-end sm:w-48">
@@ -1502,30 +1583,70 @@ export function InstructorView({
                     <Hand className="h-3 w-3" />
                   </span>
                 ) : null}
-                <button
-                  type="button"
-                  onClick={() => onMute(participant)}
-                  className="rounded-full bg-black/40 p-1.5 text-white transition-colors hover:bg-red-500/50"
-                  title={`Mute ${participant.name}`}
-                  aria-label={`Mute ${participant.name}`}
-                >
-                  <VolumeX className="h-3 w-3" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onRemove(participant)}
-                  className="rounded-full bg-black/40 p-1.5 text-white transition-colors hover:bg-red-500/50"
-                  title={`Remove ${participant.name}`}
-                  aria-label={`Remove ${participant.name}`}
-                >
-                  <Phone className="h-3 w-3 rotate-135" />
-                </button>
+                {participant.isInstructor ? null : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => onMute(participant)}
+                      className="rounded-full bg-black/40 p-1.5 text-white transition-colors hover:bg-red-500/50"
+                      title={`Mute ${participant.name}`}
+                      aria-label={`Mute ${participant.name}`}
+                    >
+                      <VolumeX className="h-3 w-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onRemove(participant)}
+                      className="rounded-full bg-black/40 p-1.5 text-white transition-colors hover:bg-red-500/50"
+                      title={`Remove ${participant.name}`}
+                      aria-label={`Remove ${participant.name}`}
+                    >
+                      <Phone className="h-3 w-3 rotate-135" />
+                    </button>
+                  </>
+                )}
               </div>
             }
           />
         ))}
       </ResponsiveGallery>
       {participants.length === 0 && <p role="status">Waiting for participants…</p>}
+    </div>
+  );
+  return screenSharer ? (
+    <ScreenShareStage sharer={screenSharer}>{people}</ScreenShareStage>
+  ) : (
+    people
+  );
+}
+
+/** The shared screen takes the main area, with people beside it, or below it on a phone. */
+function ScreenShareStage({
+  sharer,
+  children,
+}: {
+  sharer: ParticipantTileModel;
+  children: ReactNode;
+}) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  useEffect(() => {
+    const element = videoRef.current;
+    attachTrack(element, sharer.screenVideoTrack || null, true);
+    return () => {
+      if (element) element.srcObject = null;
+    };
+  }, [sharer.screenVideoTrack]);
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-3 lg:flex-row">
+      <video
+        ref={videoRef}
+        autoPlay
+        playsInline
+        muted
+        aria-label={`${sharer.name}’s shared screen`}
+        className="bg-video-canvas aspect-video max-h-[60%] w-full shrink-0 rounded-lg object-contain lg:aspect-auto lg:h-full lg:max-h-none lg:w-auto lg:min-w-0 lg:flex-1 lg:shrink"
+      />
+      <div className="flex min-h-0 flex-1 flex-col lg:w-60 lg:flex-none">{children}</div>
     </div>
   );
 }
@@ -1537,6 +1658,7 @@ export function ParticipantView({
   showSelfView,
   communityMode,
   onVisibleChange,
+  screenSharer = null,
 }: {
   instructor: ParticipantTileModel | null;
   selfParticipant: ParticipantTileModel | null;
@@ -1544,6 +1666,7 @@ export function ParticipantView({
   showSelfView: boolean;
   communityMode: boolean;
   onVisibleChange?: (visible: VisibleTiles) => void;
+  screenSharer?: ParticipantTileModel | null;
 }) {
   if (!instructor)
     return (
@@ -1563,6 +1686,17 @@ export function ParticipantView({
           </div>
         ) : null}
       </div>
+    );
+  if (screenSharer)
+    return (
+      <ScreenShareStage sharer={screenSharer}>
+        <CommunityView
+          instructor={instructor}
+          selfParticipant={showSelfView ? localParticipant : null}
+          participants={communityMode ? participants : []}
+          onVisibleChange={onVisibleChange}
+        />
+      </ScreenShareStage>
     );
   return communityMode ? (
     <CommunityView
@@ -1764,6 +1898,18 @@ function toParticipantModel(participant: DailyParticipant): ParticipantTileModel
     isCameraOn: participant.tracks?.video?.state === "playable",
     audioTrack: participant.local ? null : participant.tracks?.audio?.persistentTrack || null,
     videoTrack: participant.tracks?.video?.persistentTrack || null,
+    isSharingScreen:
+      Boolean(participant.owner) &&
+      Boolean(participant.tracks?.screenVideo) &&
+      participant.tracks.screenVideo.state !== "off",
+    screenVideoTrack:
+      participant.owner && participant.tracks?.screenVideo?.state === "playable"
+        ? participant.tracks.screenVideo.persistentTrack || null
+        : null,
+    screenAudioTrack:
+      participant.owner && participant.tracks?.screenAudio?.state === "playable"
+        ? participant.tracks.screenAudio.persistentTrack || null
+        : null,
   };
 }
 

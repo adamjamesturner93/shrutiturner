@@ -40,6 +40,17 @@ describe("video subscriptions", () => {
     expect(next.layers).toEqual({ a: { video: { layer: 2 } } });
   });
 
+  it("receives a host's screen only while it is shared", () => {
+    const first = plan({ visible: null });
+    const sharing = plan({ visible: null, applied: first.applied, sharingIds: ["a"] });
+    expect(sharing.tracks).toEqual({
+      a: {
+        setSubscribedTracks: { audio: true, video: true, screenVideo: true, screenAudio: true },
+      },
+    });
+    expect(plan({ visible: null, applied: sharing.applied }).tracks).toEqual({ a: tracks(true) });
+  });
+
   it("matches quality to the pixels shown", () => {
     expect(videoLayerForWidth(320)).toBe(0);
     expect(videoLayerForWidth(320, 2)).toBe(1);

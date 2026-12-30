@@ -544,10 +544,11 @@ export async function listRetreatChatMessages(retreatDateId: string, userId: str
     include: {
       sender: { select: { firstName: true, lastName: true, name: true, email: true } },
     },
-    orderBy: { createdAt: "asc" },
+    // The newest messages, so people joining late can follow the current discussion.
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: 250,
   });
-  return messages.map(serializeMessage);
+  return messages.reverse().map(serializeMessage);
 }
 
 export async function createRetreatChatMessage(input: {

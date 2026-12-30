@@ -20,12 +20,15 @@ export function videoLayerForWidth(width: number, pixelRatio = 1): VideoLayer {
 export function planVideoSubscriptions(input: {
   participantIds: string[];
   alwaysVisibleIds: string[];
+  /** Hosts sharing their screen. Nobody else's screen is ever received. */
+  sharingIds?: string[];
   visible: VisibleTiles;
   pixelRatio?: number;
   applied: ReadonlyMap<string, string>;
 }) {
   const visibleIds = input.visible && new Set(input.visible.ids);
   const alwaysVisible = new Set(input.alwaysVisibleIds);
+  const sharing = new Set(input.sharingIds);
   const tileLayer = input.visible
     ? videoLayerForWidth(input.visible.tileWidth, input.pixelRatio)
     : 2;
@@ -37,16 +40,17 @@ export function planVideoSubscriptions(input: {
     const inGallery = !visibleIds || visibleIds.has(id);
     const video: VideoState = alwaysVisible.has(id) || inGallery ? true : "staged";
     const layer: VideoLayer = inGallery && !alwaysVisible.has(id) ? tileLayer : 2;
-    const [appliedVideo, appliedLayer] = (input.applied.get(id) || "").split(":");
+    const screen = sharing.has(id);
+    const [appliedVideo, appliedLayer, appliedScreen] = (input.applied.get(id) || "").split(":");
     // Off-page tiles keep their last layer because no video is flowing.
     const nextLayer = video === "staged" ? appliedLayer || "2" : String(layer);
-    if (appliedVideo !== String(video)) {
+    if (appliedVideo !== String(video) || appliedScreen !== String(screen)) {
       tracks[id] = {
-        setSubscribedTracks: { audio: true, video, screenVideo: false, screenAudio: false },
+        setSubscribedTracks: { audio: true, video, screenVideo: screen, screenAudio: screen },
       };
     }
     if ((appliedLayer || "2") !== nextLayer) layers[id] = { video: { layer } };
-    next.set(id, `${video}:${nextLayer}`);
+    next.set(id, `${video}:${nextLayer}:${screen}`);
   }
   return { tracks, layers, applied: next };
 }

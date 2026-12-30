@@ -41,3 +41,6 @@ test-results/
 /.next-workspace/
 
 /.next-retreat-review/
+
+# Local review images and other scratch files
+/.tmp/
