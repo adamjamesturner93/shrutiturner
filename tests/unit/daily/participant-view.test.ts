@@ -88,7 +88,6 @@ describe("instructor participant gallery", () => {
         })),
         raisedHands: [{ userId: "2", name: "Guest 2" }],
         communityMode: false,
-        considerations: [],
         onMute: () => {},
         onRemove: () => {},
       })
@@ -105,7 +104,6 @@ describe("instructor participant gallery", () => {
         instructor: null,
         participants: [self],
         communityMode: false,
-        considerations: [],
         onMute: () => {},
         onRemove: () => {},
       })

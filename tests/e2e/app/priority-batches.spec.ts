@@ -6,7 +6,9 @@ import { signInAdminFixture } from "../helpers/admin-login";
 
 test.use({ actionTimeout: 15000, navigationTimeout: 30000 });
 
-test("studio menu is keyboard accessible and account section survives reload", async ({ page }, testInfo) => {
+test("studio menu is keyboard accessible and account section survives reload", async ({
+  page,
+}, testInfo) => {
   test.setTimeout(180000);
   const email = `e2e-batch-studio-${randomUUID()}@example.com`;
   const user = await db.user.create({ data: { email, role: "admin", emailVerified: new Date() } });
@@ -14,11 +16,17 @@ test("studio menu is keyboard accessible and account section survives reload", a
     await signInAdminFixture(page, email, "/dashboard/account");
     await expect(page.getByRole("heading", { name: "Your account" })).toBeVisible();
     await page.getByLabel("What should I call you?").fill("Unsaved fixture name");
-    await page.getByRole("navigation", { name: "Account sections" }).getByRole("link", { name: "Preferences" }).click();
+    await page
+      .getByRole("navigation", { name: "Account sections" })
+      .getByRole("link", { name: "Preferences" })
+      .click();
     await expect(page.getByRole("dialog", { name: "Leave without saving?" })).toBeVisible();
     await page.getByRole("button", { name: "Keep editing", exact: true }).click();
     await expect(page.getByLabel("What should I call you?")).toHaveValue("Unsaved fixture name");
-    await page.getByRole("navigation", { name: "Account sections" }).getByRole("link", { name: "Preferences" }).click();
+    await page
+      .getByRole("navigation", { name: "Account sections" })
+      .getByRole("link", { name: "Preferences" })
+      .click();
     await page.getByRole("button", { name: "Discard and leave", exact: true }).click();
     await expect(page).toHaveURL(/section=preferences/);
     await page.reload();
@@ -28,12 +36,24 @@ test("studio menu is keyboard accessible and account section survives reload", a
     await trigger.click();
     const menu = page.getByRole("dialog", { name: "Studio navigation" });
     await expect(menu).toBeVisible();
-    await expect(menu.getByRole("link", { name: "Account", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(menu.getByRole("link", { name: "Account", exact: true })).toHaveAttribute(
+      "aria-current",
+      "page"
+    );
     await page.keyboard.press("Escape");
     await expect(menu).not.toBeVisible();
     await expect(trigger).toBeFocused();
-    expect((await new AxeBuilder({ page }).include("#studio-main").withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze()).violations).toEqual([]);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(
+      (
+        await new AxeBuilder({ page })
+          .include("#studio-main")
+          .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+          .analyze()
+      ).violations
+    ).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true
+    );
     await page.screenshot({ path: testInfo.outputPath("account-mobile.png"), fullPage: true });
   } finally {
     await db.authChallenge.deleteMany({ where: { email } });
@@ -41,18 +61,32 @@ test("studio menu is keyboard accessible and account section survives reload", a
   }
 });
 
-test("refund preview uses pounds and preserves retry identity after an ambiguous response", async ({ page }) => {
+test("refund preview uses pounds and preserves retry identity after an ambiguous response", async ({
+  page,
+}) => {
   test.setTimeout(180000);
   const email = `e2e-batch-refund-${randomUUID()}@example.com`;
   const user = await db.user.create({ data: { email, role: "admin", emailVerified: new Date() } });
   const requests: Array<{ idempotencyKey: string; amountPence: number }> = [];
-  await page.route("**/api/admin/billing/dunning", (route) => route.fulfill({ json: { success: true, data: [] } }));
   await page.route("**/api/admin/billing/refunds", async (route) => {
-    if (route.request().method() === "GET") return route.fulfill({ json: { success: true, data: [
-      { membershipId: "fixture", invoiceId: "in_fixture", label: "Fixture member", paidPence: 3500, refundablePence: 3500 },
-    ] } });
+    if (route.request().method() === "GET")
+      return route.fulfill({
+        json: {
+          success: true,
+          data: [
+            {
+              membershipId: "fixture",
+              invoiceId: "in_fixture",
+              label: "Fixture member",
+              paidPence: 3500,
+              refundablePence: 3500,
+            },
+          ],
+        },
+      });
     requests.push(route.request().postDataJSON());
-    return requests.length === 1 ? route.fulfill({ status: 503, json: { message: "Outcome not confirmed" } })
+    return requests.length === 1
+      ? route.fulfill({ status: 503, json: { message: "Outcome not confirmed" } })
       : route.fulfill({ json: { success: true, data: { status: "succeeded" } } });
   });
   try {

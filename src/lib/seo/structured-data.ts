@@ -1,11 +1,6 @@
 import { buildAbsoluteUrl } from "@/lib/app-url";
 import { getPostAuthors } from "@/lib/blog/view-model";
-import type {
-  BlogPostContent,
-  ClassDefinitionContent,
-  FaqItemContent,
-  RetreatCombinedContent,
-} from "@/lib/content/types";
+import type { BlogPostContent, FaqItemContent, RetreatCombinedContent } from "@/lib/content/types";
 import type { JsonLdData } from "@/components/json-ld";
 import { getRetreatStartingPrice } from "@/lib/retreats/presentation";
 
@@ -54,21 +49,6 @@ export function createWebPageSchema(input: {
   };
 }
 
-export function createPersonSchema(): JsonLdData {
-  return {
-    "@context": "https://schema.org",
-    "@type": "Person",
-    name: "Shruti Turner",
-    url: buildAbsoluteUrl("/about"),
-    jobTitle: "Personal Trainer and Movement Coach",
-    worksFor: {
-      "@type": "Organization",
-      name: ORGANIZATION_NAME,
-    },
-    sameAs: ["https://instagram.com/shrutiturner"],
-  };
-}
-
 export function createServiceSchema(input: {
   name: string;
   path: string;
@@ -96,37 +76,6 @@ export function createServiceSchema(input: {
         url: buildAbsoluteUrl(input.path),
       },
     },
-  };
-}
-
-export function createClassesItemListSchema(classes: ClassDefinitionContent[]): JsonLdData {
-  return {
-    "@context": "https://schema.org",
-    "@type": "ItemList",
-    name: "Move Well Classes",
-    itemListElement: classes.map((classDefinition, index) => ({
-      "@type": "ListItem",
-      position: index + 1,
-      url: buildAbsoluteUrl(`/classes/${classDefinition.slug}`),
-      name: classDefinition.name,
-    })),
-  };
-}
-
-export function createClassCourseSchema(classDefinition: ClassDefinitionContent): JsonLdData {
-  return {
-    "@context": "https://schema.org",
-    "@type": "Course",
-    name: classDefinition.name,
-    description: classDefinition.shortDescription,
-    url: buildAbsoluteUrl(`/classes/${classDefinition.slug}`),
-    provider: {
-      "@type": "Organization",
-      name: ORGANIZATION_NAME,
-      sameAs: buildAbsoluteUrl("/"),
-    },
-    courseMode: "online",
-    educationalLevel: classDefinition.level,
   };
 }
 

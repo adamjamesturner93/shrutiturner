@@ -107,7 +107,7 @@ export default async function Page({
     <Layout footerVariant="utility">
       <AnalyticsPage path="/retreats/checkout/success" purchase={state.analyticsPurchase} />
       <main className="section-wash flex-1 px-4 py-14 md:py-20">
-        <div className="marketing-panel mx-auto max-w-2xl rounded-[2rem] p-7 text-center md:p-10">
+        <div className="marketing-panel mx-auto max-w-2xl rounded-4xl p-7 text-center md:p-10">
           {state.kind === "gift" ? (
             <Gift className="text-brand-accent mx-auto h-11 w-11" />
           ) : (
@@ -231,7 +231,7 @@ function Notice({
   return (
     <Layout footerVariant="utility">
       <main className="section-wash flex-1 px-4 py-14 md:py-20">
-        <div className="marketing-panel mx-auto max-w-2xl rounded-[2rem] p-7 text-center md:p-10">
+        <div className="marketing-panel mx-auto max-w-2xl rounded-4xl p-7 text-center md:p-10">
           <h1 className="text-3xl md:text-4xl">{heading}</h1>
           {paragraphs.map((text) => (
             <p key={text} className="text-muted-foreground mx-auto mt-4 max-w-xl leading-relaxed">

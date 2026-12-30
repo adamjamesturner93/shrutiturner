@@ -32,18 +32,6 @@ export interface CoachingTierMarketing {
   active: boolean;
 }
 
-export interface JourneyStep {
-  step: number;
-  title: string;
-  description: string;
-}
-
-export interface CoachingFaq {
-  slug: string;
-  question: string;
-  answer: string;
-}
-
 export const coachingTiers: CoachingTierMarketing[] = [
   {
     id: "guided_accountability",
@@ -163,53 +151,3 @@ export const coachingTiers: CoachingTierMarketing[] = [
 
 export const allCoachingTiers = coachingTiers;
 export const activeCoachingTiers = coachingTiers.filter((tier) => tier.active);
-
-export const applicationJourney: JourneyStep[] = [
-  {
-    step: 1,
-    title: "Enquire",
-    description: "Tell us about your body, goals, training history and the support you need.",
-  },
-  {
-    step: 2,
-    title: "Consultation",
-    description: "We review fit, answer questions and recommend the right 1:1 offer.",
-  },
-  {
-    step: 3,
-    title: "Payment invite",
-    description: "Once agreed, your payment link is tied to the right offer and your account.",
-  },
-  {
-    step: 4,
-    title: "Start your support",
-    description: "After verified payment, delivery begins through Everfit.",
-  },
-];
-
-export const coachingFaqs: CoachingFaq[] = [
-  {
-    slug: "which-tier",
-    question: "How do I know which 1:1 offer is right for me?",
-    answer:
-      "You do not need to choose before enquiring. After your consultation, Shruti will recommend Monthly Support, Weekly Support or 1:1 Coaching based on the guidance, feedback and conversation you need.",
-  },
-  {
-    slug: "everfit",
-    question: "Why is Everfit part of the 1:1 offers?",
-    answer:
-      "Everfit keeps your programme, check-ins, habits and support communication in one place so the experience is easier to follow.",
-  },
-  {
-    slug: "commitment",
-    question: "How does monthly billing work if I decide to stop?",
-    answer:
-      "1:1 offers are billed monthly after acceptance and payment. Cancellation requires one month's notice; depending on your billing date, the next payment after notice may be your final payment.",
-  },
-  {
-    slug: "application-led",
-    question: "Can I buy a 1:1 offer instantly?",
-    answer:
-      "No. Start with an enquiry and consultation so Shruti can recommend the appropriate level of support. Payment opens once you have agreed the right next step together.",
-  },
-];

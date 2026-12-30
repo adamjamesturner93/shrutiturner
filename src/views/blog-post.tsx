@@ -139,11 +139,11 @@ export function BlogPostPage({ post, posts, stirlingPath }: BlogPostPageProps) {
               </div>
             </div>
 
-            <div className="border-brand-white/10 bg-brand-white/8 overflow-hidden rounded-[2rem] border p-3 shadow-[0_30px_80px_rgba(0,0,0,0.28)]">
+            <div className="border-brand-white/10 bg-brand-white/8 overflow-hidden rounded-4xl border p-3 shadow-[0_30px_80px_rgba(0,0,0,0.28)]">
               <ImageWithFallback
                 src={post.coverImage}
                 alt={post.coverAlt}
-                className="h-full max-h-[28rem] w-full rounded-[1.45rem] object-cover"
+                className="h-full max-h-112 w-full rounded-[1.45rem] object-cover"
                 preload
                 sizes="(max-width: 1024px) 100vw, 48vw"
               />
@@ -156,7 +156,7 @@ export function BlogPostPage({ post, posts, stirlingPath }: BlogPostPageProps) {
         className="section-wash pt-16 pb-6 md:pt-20 md:pb-8"
         contentClassName="max-w-4xl"
       >
-        <article className="marketing-panel rounded-[2rem] p-6 md:p-8">
+        <article className="marketing-panel rounded-4xl p-6 md:p-8">
           <div className="prose prose-lg max-w-none">
             <div className="space-y-6 leading-relaxed">
               {body.map((block, index) => (

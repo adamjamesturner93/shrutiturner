@@ -65,10 +65,6 @@ export function AppMetricCard({
   );
 }
 
-export function AppPanel({ className, children }: { className?: string; children: ReactNode }) {
-  return <div className={cn("app-panel", className)}>{children}</div>;
-}
-
 export function AppEmptyState({
   title,
   description,

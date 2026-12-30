@@ -1,21 +1,19 @@
 import { Suspense } from "react";
-import { revalidatePath } from "next/cache";
 import { requireAuth } from "@/lib/auth";
 import { getBillingHistory } from "@/lib/billing/history-service";
-import { cancelMembership, getMembershipState } from "@/lib/membership/membership-service";
+import { getCreditBalance } from "@/lib/credits/credit-service";
+import { db } from "@/lib/db";
 import DashboardMembershipLoading from "./loading";
-
-async function cancelClassMembership() {
-  "use server";
-  const { user } = await requireAuth();
-  await cancelMembership(user.id);
-  revalidatePath("/dashboard/membership");
-}
 
 async function ClassAccountHistory() {
   const { user } = await requireAuth();
-  const [{ membership, credits }, history] = await Promise.all([
-    getMembershipState(user.id),
+  const [membership, creditBalance, history] = await Promise.all([
+    db.membershipSubscription.findFirst({
+      where: { userId: user.id, plan: { not: "instructor" } },
+      orderBy: { createdAt: "desc" },
+      select: { status: true, cancelAtPeriodEnd: true },
+    }),
+    getCreditBalance(user.id),
     getBillingHistory(user.id, 100),
   ]);
   return (
@@ -24,25 +22,14 @@ async function ClassAccountHistory() {
       <p>Recurring online classes have ended.</p>
       {membership && (
         <section>
-          <h2 className="text-xl">{membership.label}</h2>
+          <h2 className="text-xl">Move Well Membership</h2>
           <p>
             {membership.status.replaceAll("_", " ")}
             {membership.cancelAtPeriodEnd ? " · Cancellation scheduled" : ""}
           </p>
-          {!membership.cancelAtPeriodEnd &&
-            ["active", "past_due", "paused"].includes(membership.status) && (
-              <details>
-                <summary>Cancel class membership</summary>
-                <form action={cancelClassMembership}>
-                  <button className="underline" type="submit">
-                    Confirm membership cancellation
-                  </button>
-                </form>
-              </details>
-            )}
         </section>
       )}
-      <p>Class credit ledger balance: {credits.balance}</p>
+      <p>Class credit ledger balance: {creditBalance}</p>
       <section>
         <h2 className="text-xl">Billing history</h2>
         {history.length === 0 && <p>No billing records.</p>}

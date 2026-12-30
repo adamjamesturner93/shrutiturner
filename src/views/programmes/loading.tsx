@@ -14,7 +14,7 @@ export function ProgrammeContentLoading({
   kind?: string;
 }) {
   return (
-    <LoadingRegion label={label} className="w-full space-y-6 motion-reduce:[&_*]:animate-none">
+    <LoadingRegion label={label} className="w-full space-y-6 motion-reduce:**:animate-none">
       {header && (
         <div className="bg-brand-dark space-y-5 rounded-[1.75rem] p-8">
           <Skeleton className="h-4 w-40 bg-white/15" />

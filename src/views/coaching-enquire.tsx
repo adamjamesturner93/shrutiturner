@@ -112,9 +112,9 @@ export function CoachingEnquirePage() {
       <MarketingSection id="enquiry-form" className="section-divider" contentClassName="max-w-6xl">
         <div className="grid items-start gap-12 lg:grid-cols-[0.8fr_1.2fr]">
           <EnquiryPhoto caption={false} />
-          <div className="marketing-panel rounded-[2rem] p-6 shadow-[0_24px_60px_rgba(46,31,51,0.08)] md:p-9">
+          <div className="marketing-panel rounded-4xl p-6 shadow-[0_24px_60px_rgba(46,31,51,0.08)] md:p-9">
             {submitted ? (
-              <div className="mt-8 rounded-[1.5rem] border border-emerald-200 bg-emerald-50 p-7 text-center">
+              <div className="mt-8 rounded-3xl border border-emerald-200 bg-emerald-50 p-7 text-center">
                 <CheckCircle2 className="mx-auto h-11 w-11 text-emerald-700" />
                 <p role="status" className="mt-4 text-xl leading-relaxed">
                   Thank you for getting in touch. I'm looking forward to hearing more about what
@@ -248,7 +248,7 @@ export function CoachingEnquirePage() {
                   />
                 </div>
 
-                <div className="pointer-events-none absolute -left-[10000px]" aria-hidden="true">
+                <div className="pointer-events-none absolute left-[-10000px]" aria-hidden="true">
                   <Label htmlFor="enquiry-website">Website</Label>
                   <Input
                     id="enquiry-website"

@@ -79,10 +79,6 @@ function getNextRetryAt(attemptNumber: number) {
   return new Date(Date.now() + delayMinutes * 60 * 1000);
 }
 
-export function getEmailRetryScheduleMinutes() {
-  return [...EMAIL_RETRY_DELAYS_MINUTES];
-}
-
 async function sendPreparedPostmarkEmail(input: {
   to: string;
   subject: string;

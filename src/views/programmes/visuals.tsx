@@ -65,8 +65,8 @@ export function ProgrammeVisual({
           aria-hidden="true"
           className="absolute inset-0 bg-[linear-gradient(135deg,#e9ece3,#d5dfce)]"
         >
-          <div className="absolute -right-12 -bottom-28 h-96 w-72 rotate-[-25deg] rounded-[50%] border-[32px] border-[#b5c5ac]/50" />
-          <div className="absolute -top-20 -left-8 h-80 w-56 rotate-[28deg] rounded-[50%] border-[28px] border-white/40" />
+          <div className="absolute -right-12 -bottom-28 h-96 w-72 rotate-[-25deg] rounded-[50%] border-32 border-[#b5c5ac]/50" />
+          <div className="absolute -top-20 -left-8 h-80 w-56 rotate-28 rounded-[50%] border-28 border-white/40" />
           <div className="absolute inset-0 flex items-center justify-center">
             <Sprout strokeWidth={1} className="h-24 w-24 text-[#56734f]" />
           </div>

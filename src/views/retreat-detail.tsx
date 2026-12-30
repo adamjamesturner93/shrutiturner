@@ -432,7 +432,7 @@ export function RetreatDetailPage({
       return (
         <div
           key={roomOption.id}
-          className={`border-brand-dark/10 rounded-[1rem] border p-4 ${availabilityClassName}`}
+          className={`border-brand-dark/10 rounded-2xl border p-4 ${availabilityClassName}`}
         >
           {content}
         </div>
@@ -449,7 +449,7 @@ export function RetreatDetailPage({
           setSelectedRoomId(roomOption.id);
           setSelectedGuestCount(getDefaultGuestCount(roomOption));
         }}
-        className={`rounded-[1rem] border p-4 text-left transition-colors ${
+        className={`rounded-2xl border p-4 text-left transition-colors ${
           isSelected ? "border-brand-accent bg-brand-accent/5" : "hover:bg-secondary/20"
         } ${availabilityClassName}`}
       >
@@ -497,7 +497,7 @@ export function RetreatDetailPage({
       {invalidInitialDate && !selectedDate ? (
         <div
           role="alert"
-          className="border-destructive/30 bg-destructive/5 text-foreground mt-4 flex gap-3 rounded-[1rem] border p-4 text-sm"
+          className="border-destructive/30 bg-destructive/5 text-foreground mt-4 flex gap-3 rounded-2xl border p-4 text-sm"
         >
           <AlertCircle aria-hidden="true" className="text-destructive mt-0.5 h-5 w-5 shrink-0" />
           <p>
@@ -532,7 +532,7 @@ export function RetreatDetailPage({
                   setBedPreference("double");
                   setSelectedGuestCount(getDefaultGuestCount(nextRoom));
                 }}
-                className={`rounded-[1rem] border p-4 text-left transition-colors ${
+                className={`rounded-2xl border p-4 text-left transition-colors ${
                   isSelected ? "border-brand-accent bg-brand-accent/5" : "hover:bg-secondary/20"
                 }`}
               >
@@ -554,7 +554,7 @@ export function RetreatDetailPage({
             );
           })
         ) : selectedDate ? (
-          <div className="border-brand-dark/10 rounded-[1rem] border p-4">
+          <div className="border-brand-dark/10 rounded-2xl border p-4">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p>
@@ -619,7 +619,7 @@ export function RetreatDetailPage({
               { name: retreat.title, href: `/retreats/${retreat.slug}` },
             ]}
           />
-          <div className="mx-auto flex min-h-[30rem] max-w-5xl flex-col justify-center py-12 text-center md:min-h-[34rem]">
+          <div className="mx-auto flex min-h-120 max-w-5xl flex-col justify-center py-12 text-center md:min-h-136">
             <div className="text-brand-accent-light inline-flex items-center justify-center gap-2 text-sm">
               <MapPin className="h-4 w-4" />
               {stirling && selectedDate.venueName
@@ -737,7 +737,7 @@ export function RetreatDetailPage({
 
       <nav
         aria-label="Retreat sections"
-        className="bg-background/95 sticky top-[4.5rem] z-30 border-b backdrop-blur"
+        className="bg-background/95 sticky top-18 z-30 border-b backdrop-blur"
       >
         <div className="mx-auto flex max-w-7xl gap-6 overflow-x-auto px-4 py-3 text-sm whitespace-nowrap">
           <a className="py-2 underline-offset-4 hover:underline" href="#overview">
@@ -794,7 +794,7 @@ export function RetreatDetailPage({
                 <ul className="mt-6 space-y-4">
                   {bullets(retreat.suitableFor).map((item) => (
                     <li key={item} className="flex items-start gap-3">
-                      <Check className="text-brand-accent mt-0.5 h-5 w-5 flex-shrink-0" />
+                      <Check className="text-brand-accent mt-0.5 h-5 w-5 shrink-0" />
                       <span className="text-muted-foreground leading-relaxed">{item}</span>
                     </li>
                   ))}
@@ -940,7 +940,7 @@ export function RetreatDetailPage({
                           >
                             <span
                               aria-hidden="true"
-                              className="bg-brand-accent mt-[0.55rem] h-1.5 w-1.5 flex-shrink-0 rounded-full"
+                              className="bg-brand-accent mt-[0.55rem] h-1.5 w-1.5 shrink-0 rounded-full"
                             />
                             <span>{activity}</span>
                           </li>
@@ -1021,7 +1021,7 @@ export function RetreatDetailPage({
                 <ul className="mt-5 grid gap-3 sm:grid-cols-2">
                   {bullets(retreat.whatToBring).map((item) => (
                     <li key={item} className="text-muted-foreground flex items-start gap-3">
-                      <Check className="text-brand-accent mt-0.5 h-5 w-5 flex-shrink-0" />
+                      <Check className="text-brand-accent mt-0.5 h-5 w-5 shrink-0" />
                       <span>{item}</span>
                     </li>
                   ))}

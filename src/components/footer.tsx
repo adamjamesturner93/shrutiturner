@@ -201,7 +201,7 @@ function MarketingFooter({ showNewsletter = true }: { showNewsletter?: boolean }
                       />
                       <Button
                         type="submit"
-                        className="bg-brand-accent-light text-brand-dark hover:bg-brand-accent-light/90 flex-shrink-0"
+                        className="bg-brand-accent-light text-brand-dark hover:bg-brand-accent-light/90 shrink-0"
                         disabled={isSubmitting || !consent || !turnstileToken}
                       >
                         {isSubmitting ? "Subscribing..." : signupCopy.buttonLabel}

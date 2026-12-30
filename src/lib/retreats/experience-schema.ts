@@ -50,7 +50,7 @@ const eventPageSchema = z.object({
   faqMarkdown: optionalText.optional(),
   joiningDetails: optionalText.optional(),
 });
-export type EventPageContent = z.infer<typeof eventPageSchema>;
+
 export const retreatExperienceContentSchema = z.object({
   eventPage: eventPageSchema.optional(),
   testimonialIds: z
@@ -112,9 +112,6 @@ export const retreatFormatDefaultsSchema = z.object({
   chatEnabled: z.boolean().default(true),
 });
 
-export type RetreatExperienceContent = z.infer<typeof retreatExperienceContentSchema>;
-export type RetreatFormatDefaults = z.infer<typeof retreatFormatDefaultsSchema>;
-
 export function parseRetreatExperienceContent(value: unknown) {
   return retreatExperienceContentSchema.parse(value);
 }
@@ -147,3 +144,5 @@ export function linesToItems(value: string) {
 export function itemsToLines(items: string[]) {
   return items.join("\n");
 }
+
+export type EventPageContent = z.infer<typeof eventPageSchema>;

@@ -20,28 +20,6 @@ export interface SmallGroupProgrammeWeekContent {
   sessionTitles?: string[];
 }
 
-export interface SmallGroupTemplateContent {
-  id: string;
-  slug: string;
-  title: string;
-  subtitle?: string;
-  shortSummary: string;
-  fullDescription?: string;
-  longDescription?: string;
-  outcomes: string[];
-  durationLabel: string;
-  durationWeeks?: number;
-  cohortSize: number;
-  sessionsPerWeek?: number;
-  defaultPricePence?: number;
-  whoItsFor?: string[];
-  equipment?: string[];
-  inclusions?: string[];
-  weekByWeek?: SmallGroupProgrammeWeekContent[];
-}
-
-export type SmallGroupProgrammeContent = SmallGroupTemplateContent;
-
 export interface RetreatRoomOptionContent {
   bathroomType?: "private" | "shared" | null;
   bedSetup?: string;
@@ -215,30 +193,6 @@ export interface AuthorProfileContent {
   instagramHandle?: string;
   isGuestContributor?: boolean;
   active?: boolean;
-}
-
-export interface ClassDefinitionContent {
-  id: string;
-  slug: string;
-  name: string;
-  type: "Yoga" | "Strength" | "HIIT";
-  classCategory?: "yoga" | "strength" | "small-group";
-  day: string;
-  time: string;
-  duration: string;
-  level: string;
-  maxSpaces: number;
-  shortDescription: string;
-  longDescription: string;
-  whatToExpect: string[];
-  whoItsFor: string[];
-  equipment: string[];
-  benefits: string[];
-  instructor: string;
-  defaultInstructorProfileEntryId?: string;
-  seoTitle: string;
-  seoDescription: string;
-  seoKeywords: string;
 }
 
 export interface InstructorProfileContent {
@@ -430,4 +384,25 @@ export interface RetreatCombinedContent {
   venueSlug?: string;
   venueName?: string;
   venue?: RetreatVenueContent;
+}
+
+/** Shape of the example programmes in src/data/small-group-programmes.ts, used by the seed scripts. */
+export interface SmallGroupTemplateContent {
+  id: string;
+  slug: string;
+  title: string;
+  subtitle?: string;
+  shortSummary: string;
+  fullDescription?: string;
+  longDescription?: string;
+  outcomes: string[];
+  durationLabel: string;
+  durationWeeks?: number;
+  cohortSize: number;
+  sessionsPerWeek?: number;
+  defaultPricePence?: number;
+  whoItsFor?: string[];
+  equipment?: string[];
+  inclusions?: string[];
+  weekByWeek?: SmallGroupProgrammeWeekContent[];
 }

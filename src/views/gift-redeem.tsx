@@ -61,7 +61,7 @@ export function GiftRedeemPage({
         <SEO title="Gift Not Found" noIndex />
         <section className="section-wash min-h-[calc(100dvh-4rem)] px-4 py-10 md:py-14">
           <div className="container mx-auto flex min-h-[calc(100dvh-12rem)] max-w-3xl items-center">
-            <div className="marketing-panel w-full rounded-[2rem] px-6 py-10 text-center md:px-10">
+            <div className="marketing-panel w-full rounded-4xl px-6 py-10 text-center md:px-10">
               <h1 className="text-3xl md:text-4xl">Gift code not found</h1>
               <p className="text-muted-foreground mt-4">
                 This gift code is invalid or no longer available.
@@ -79,7 +79,7 @@ export function GiftRedeemPage({
         <SEO title="Gift Expired" noIndex />
         <section className="section-wash min-h-[calc(100dvh-4rem)] px-4 py-10 md:py-14">
           <div className="container mx-auto flex min-h-[calc(100dvh-12rem)] max-w-3xl items-center">
-            <div className="marketing-panel w-full rounded-[2rem] px-6 py-10 text-center md:px-10">
+            <div className="marketing-panel w-full rounded-4xl px-6 py-10 text-center md:px-10">
               <h1 className="text-3xl md:text-4xl">This gift has expired</h1>
               <p className="text-muted-foreground mt-4">
                 Please contact Shruti if you need help with this gift purchase.
@@ -96,7 +96,7 @@ export function GiftRedeemPage({
       <Layout>
         <SEO title="Gift cancellation pending" noIndex />
         <section className="section-wash px-4 py-20">
-          <div className="marketing-panel mx-auto max-w-2xl rounded-[2rem] p-8 text-center">
+          <div className="marketing-panel mx-auto max-w-2xl rounded-4xl p-8 text-center">
             <h1 className="text-3xl">This gift is not currently available</h1>
             <p className="text-muted-foreground mt-4">
               The purchaser has requested cancellation. Contact Shruti if you need help.
@@ -113,7 +113,7 @@ export function GiftRedeemPage({
         <SEO title="Gift Pending Payment" noIndex />
         <section className="section-wash min-h-[calc(100dvh-4rem)] px-4 py-10 md:py-14">
           <div className="container mx-auto flex min-h-[calc(100dvh-12rem)] max-w-3xl items-center">
-            <div className="marketing-panel w-full rounded-[2rem] px-6 py-10 text-center md:px-10">
+            <div className="marketing-panel w-full rounded-4xl px-6 py-10 text-center md:px-10">
               <h1 className="text-3xl md:text-4xl">This gift is not ready yet</h1>
               <p className="text-muted-foreground mt-4">
                 The purchase has not completed yet, so the gift cannot be redeemed.
@@ -188,7 +188,7 @@ export function GiftRedeemPage({
               </p>
             </div>
 
-            <div className="border-brand-white/10 bg-brand-white/8 overflow-hidden rounded-[2rem] border p-3 shadow-[0_30px_80px_rgba(0,0,0,0.28)]">
+            <div className="border-brand-white/10 bg-brand-white/8 overflow-hidden rounded-4xl border p-3 shadow-[0_30px_80px_rgba(0,0,0,0.28)]">
               <div className="bg-brand-white/8 rounded-[1.45rem] p-6">
                 <p className="text-brand-accent-light text-xs tracking-[0.18em] uppercase">
                   What happens here
@@ -219,7 +219,7 @@ export function GiftRedeemPage({
         <div className="container mx-auto grid max-w-6xl gap-8 px-4 lg:grid-cols-[1.05fr_0.95fr]">
           <div className="space-y-6">
             {gift.recipientMessage ? (
-              <div className="marketing-panel rounded-[1.5rem] p-6">
+              <div className="marketing-panel rounded-3xl p-6">
                 <p className="text-brand-accent text-sm tracking-[0.16em] uppercase">Message</p>
                 <p className="text-muted-foreground mt-3 leading-relaxed">
                   {gift.recipientMessage}
@@ -228,7 +228,7 @@ export function GiftRedeemPage({
             ) : null}
 
             {initialState.state === "redeemed" || submitted ? (
-              <div className="rounded-[1.5rem] border border-emerald-200 bg-emerald-50 p-6">
+              <div className="rounded-3xl border border-emerald-200 bg-emerald-50 p-6">
                 <h2 className="text-2xl">Gift redeemed</h2>
                 <p className="mt-3 text-sm text-emerald-900">
                   {resultType === "retreat" || gift.type === "retreat"
@@ -254,7 +254,7 @@ export function GiftRedeemPage({
                 </div>
               </div>
             ) : !user ? (
-              <div className="marketing-panel rounded-[1.5rem] p-6">
+              <div className="marketing-panel rounded-3xl p-6">
                 <h2 className="text-2xl">Sign in to redeem</h2>
                 <p className="text-muted-foreground mt-3 max-w-xl leading-relaxed">
                   The gift is reserved. Sign in first, then you can finish the redemption details
@@ -268,7 +268,7 @@ export function GiftRedeemPage({
                 </div>
               </div>
             ) : isOnlineWorkshop && initialSetupState && !initialSetupState.complete ? (
-              <div className="marketing-panel rounded-[1.5rem] p-6">
+              <div className="marketing-panel rounded-3xl p-6">
                 <h2 className="text-2xl">Complete your workshop setup</h2>
                 <p className="text-muted-foreground mt-3 leading-relaxed">
                   Add the missing account, date of birth, health profile and agreement details
@@ -289,7 +289,7 @@ export function GiftRedeemPage({
                   </div>
                 ) : null}
 
-                <div className="marketing-panel rounded-[1.5rem] p-6">
+                <div className="marketing-panel rounded-3xl p-6">
                   <h2 className="text-2xl">Your details</h2>
                   <div className="mt-6 grid gap-4 md:grid-cols-2">
                     <div className="space-y-2">
@@ -344,7 +344,7 @@ export function GiftRedeemPage({
 
                 {gift.type === "retreat" && !isOnlineWorkshop ? (
                   <>
-                    <div className="marketing-panel rounded-[1.5rem] p-6">
+                    <div className="marketing-panel rounded-3xl p-6">
                       <h2 className="text-2xl">Retreat details</h2>
                       <div className="mt-6 grid gap-4 md:grid-cols-2">
                         <div className="space-y-2">
@@ -431,7 +431,7 @@ export function GiftRedeemPage({
                     </div>
 
                     {needsSecondGuest ? (
-                      <div className="marketing-panel rounded-[1.5rem] p-6">
+                      <div className="marketing-panel rounded-3xl p-6">
                         <h2 className="text-2xl">Second guest details</h2>
                         <div className="mt-6 grid gap-4 md:grid-cols-2">
                           <div className="space-y-2">
@@ -548,7 +548,7 @@ export function GiftRedeemPage({
 
               <div className="bg-secondary/20 text-muted-foreground mt-6 rounded-xl border p-4 text-sm">
                 <div className="flex items-start gap-3">
-                  <ShieldCheck className="text-brand-accent mt-0.5 h-5 w-5 flex-shrink-0" />
+                  <ShieldCheck className="text-brand-accent mt-0.5 h-5 w-5 shrink-0" />
                   <p>
                     {gift.type === "retreat"
                       ? "Your private health and access details are completed here as the attendee, not by the purchaser."

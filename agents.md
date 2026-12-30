@@ -31,13 +31,13 @@ This is the Strength and Yoga Coaching web application. It includes the public m
 - Remote database migrations are applied manually from a developer machine using the repo's env-specific deploy scripts, not automatically from CI or Vercel.
 - Staging and production migrations must be backward-compatible because the database can be updated shortly before the corresponding code deploy.
 - Never use `prisma db push` against staging or production.
-- Preserve the existing service boundaries around billing, content, newsletter, classes, referrals, retreats, coaching, and admin modules.
+- Preserve the existing service boundaries around billing, content, newsletter, classes, retreats, coaching, and admin modules.
 
 ## API / data access
 
 - Follow the existing pattern of route handlers in `src/app/api/**` for HTTP endpoints and webhooks.
 - Keep database and third-party service access in server-only modules under `src/lib/**`.
-- Prefer extending existing modules such as `src/lib/content`, `src/lib/billing`, `src/lib/newsletter`, `src/lib/classes`, `src/lib/retreats`, and `src/lib/coaching` instead of creating duplicate access layers.
+- Prefer extending existing modules such as `src/lib/content`, `src/lib/billing`, `src/lib/newsletter`, `src/lib/retreats`, and `src/lib/coaching` instead of creating duplicate access layers.
 - Use `revalidatePath` after successful writes where needed.
 
 ## UI

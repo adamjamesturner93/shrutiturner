@@ -6,11 +6,7 @@ import { AdminLayout } from "../../components/admin-layout";
 import { Card, CardContent } from "../../components/ui/card";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
-import type {
-  AdminBusinessMetricDto,
-  ClassOperationalSettingsDto,
-  PlatformSettingsDto,
-} from "@/lib/api/types";
+import type { AdminBusinessMetricDto, PlatformSettingsDto } from "@/lib/api/types";
 import { AppMetricCard, AppMetricGrid, AppPageHeader } from "@/components/app-surface";
 import { getApiErrorMessage, isApiSuccess } from "@/lib/api/client";
 import { InlineLoadingStatus } from "@/components/loading-region";
@@ -20,7 +16,7 @@ export function AdminBusiness() {
   const [summary, setSummary] = useState<AdminBusinessMetricDto | null>(null);
   const [activeTab, setActiveTab] = useAdminSection(
     "section",
-    ["health", "settings", "pricing", "discounts", "class-rules", "billing"] as const,
+    ["health", "settings", "pricing", "discounts", "billing"] as const,
     "health"
   );
   const [catalog, setCatalog] = useState<
@@ -51,45 +47,29 @@ export function AdminBusiness() {
   const [newCode, setNewCode] = useState("");
   const [newCodeType, setNewCodeType] = useState<"percent" | "amount">("percent");
   const [newCodeValue, setNewCodeValue] = useState("10");
-  const [classRules, setClassRules] = useState<ClassOperationalSettingsDto | null>(null);
   const [settings, setSettings] = useState<PlatformSettingsDto | null>(null);
   const [settingsMessage, setSettingsMessage] = useState("");
   const [settingsError, setSettingsError] = useState("");
   const [savingSettings, setSavingSettings] = useState(false);
-  const [savingClassRules, setSavingClassRules] = useState(false);
-  const [classRulesMessage, setClassRulesMessage] = useState("");
-  const [classRulesError, setClassRulesError] = useState("");
   const [loading, setLoading] = useState(true);
-  const [dunningCases, setDunningCases] = useState<
-    Array<{
-      id: string;
-      status: "open" | "suspended";
-      memberName: string;
-      memberEmail: string;
-      membershipId: string;
-      amountDuePence: number;
-      invoiceUrl: string | null;
-      graceEndsAt: string;
-      suspendedAt: string | null;
-    }>
-  >([]);
-  const [billingMessage, setBillingMessage] = useState("");
-  const [billingError, setBillingError] = useState("");
-  const [billingWorking, setBillingWorking] = useState(false);
   const [syncingSubscriptions, setSyncingSubscriptions] = useState(false);
   const [syncMessage, setSyncMessage] = useState("");
 
   const [loadError, setLoadError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
   useEffect(() => {
+    // The billing section loads its own refund data.
+    if (activeTab === "billing") {
+      setLoading(false);
+      setLoadError("");
+      return;
+    }
     const controller = new AbortController();
     const endpoints = {
       health: "/api/admin/business",
       settings: "/api/admin/business/settings",
-      billing: "/api/admin/billing/dunning",
       pricing: "/api/admin/business/catalog",
       discounts: "/api/admin/business/discounts",
-      "class-rules": "/api/admin/business/class-rules",
     };
     setLoading(true);
     setLoadError("");
@@ -112,9 +92,6 @@ export function AdminBusiness() {
         } else if (isApiSuccess<unknown>(payload)) {
           if (activeTab === "health") setSummary(payload.data as AdminBusinessMetricDto);
           if (activeTab === "settings") setSettings(payload.data as PlatformSettingsDto);
-          if (activeTab === "billing") setDunningCases(payload.data as typeof dunningCases);
-          if (activeTab === "class-rules")
-            setClassRules(payload.data as ClassOperationalSettingsDto);
         } else throw new Error("Unexpected response. Please retry.");
       } catch (error) {
         if (!controller.signal.aborted)
@@ -510,94 +487,8 @@ export function AdminBusiness() {
                 <div>
                   <h2 className="text-brand-dark text-lg">Billing Operations</h2>
                   <p className="text-muted-foreground mt-1 text-sm">
-                    Open dunning cases and membership-only refunds.
+                    Refunds for past class memberships.
                   </p>
-                </div>
-
-                {billingError ? (
-                  <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-                    {billingError}
-                  </div>
-                ) : null}
-                {billingMessage ? (
-                  <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
-                    {billingMessage}
-                  </div>
-                ) : null}
-
-                <div className="space-y-3">
-                  <h3 className="text-sm font-medium">Payment recovery</h3>
-                  {dunningCases.length === 0 ? (
-                    <p className="text-muted-foreground text-sm">No open dunning cases.</p>
-                  ) : (
-                    dunningCases.map((item) => (
-                      <div
-                        key={item.id}
-                        className="flex flex-col gap-3 rounded-lg border p-4 text-sm md:flex-row md:items-center md:justify-between"
-                      >
-                        <div>
-                          <p className="font-medium">
-                            {item.memberName} · £{(item.amountDuePence / 100).toFixed(2)}
-                          </p>
-                          <p className="text-muted-foreground">
-                            {item.memberEmail} · {item.status} · grace ends{" "}
-                            {new Date(item.graceEndsAt).toLocaleDateString("en-GB")}
-                          </p>
-                          {item.invoiceUrl ? (
-                            <a
-                              href={item.invoiceUrl}
-                              className="text-primary underline"
-                              target="_blank"
-                              rel="noreferrer"
-                            >
-                              Stripe invoice
-                            </a>
-                          ) : null}
-                        </div>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          disabled={billingWorking}
-                          onClick={async () => {
-                            setBillingWorking(true);
-                            setBillingError("");
-                            setBillingMessage("");
-                            try {
-                              const extension = new Date();
-                              extension.setUTCDate(extension.getUTCDate() + 7);
-                              const response = await fetch("/api/admin/billing/dunning", {
-                                method: "PATCH",
-                                headers: { "Content-Type": "application/json" },
-                                body: JSON.stringify({
-                                  dunningCaseId: item.id,
-                                  graceExtendedUntil: extension.toISOString(),
-                                  reason: "Manual 7-day grace extension from billing ops.",
-                                }),
-                              });
-                              const payload = await response.json().catch(() => null);
-                              if (!response.ok) {
-                                throw new Error(
-                                  getApiErrorMessage(payload, "Failed to extend grace period.")
-                                );
-                              }
-                              setBillingMessage("Grace period extended.");
-                              setReloadKey((value) => value + 1);
-                            } catch (error) {
-                              setBillingError(
-                                error instanceof Error
-                                  ? error.message
-                                  : "Failed to extend grace period."
-                              );
-                            } finally {
-                              setBillingWorking(false);
-                            }
-                          }}
-                        >
-                          Extend 7 days
-                        </Button>
-                      </div>
-                    ))
-                  )}
                 </div>
 
                 <MembershipRefund />
@@ -655,51 +546,19 @@ export function AdminBusiness() {
                   </Button>
                 </div>
                 <div className="space-y-2">
-                  {catalog
-                    .filter(
-                      (row) => !row.key.startsWith("membership_") && !row.key.startsWith("credits_")
-                    )
-                    .map((row) => (
-                      <div
-                        key={row.key}
-                        className="flex items-center justify-between rounded border p-2 text-sm"
-                      >
-                        <span>{row.key}</span>
-                        <span>
-                          {(row.currency || "GBP").toUpperCase()}{" "}
-                          {(row.unitAmountPence / 100).toFixed(2)}
-                        </span>
-                      </div>
-                    ))}
-                </div>
-                {catalog.some(
-                  (row) => row.key.startsWith("membership_") || row.key.startsWith("credits_")
-                ) && (
-                  <details className="rounded-lg border p-4">
-                    <summary className="cursor-pointer font-medium">
-                      Historical membership and credit prices
-                    </summary>
-                    <div className="mt-3 space-y-2">
-                      {catalog
-                        .filter(
-                          (row) =>
-                            row.key.startsWith("membership_") || row.key.startsWith("credits_")
-                        )
-                        .map((row) => (
-                          <div
-                            key={row.key}
-                            className="flex flex-wrap justify-between gap-2 text-sm"
-                          >
-                            <span>{row.key}</span>
-                            <span>
-                              {(row.currency || "GBP").toUpperCase()}{" "}
-                              {(row.unitAmountPence / 100).toFixed(2)}
-                            </span>
-                          </div>
-                        ))}
+                  {catalog.map((row) => (
+                    <div
+                      key={row.key}
+                      className="flex items-center justify-between rounded border p-2 text-sm"
+                    >
+                      <span>{row.key}</span>
+                      <span>
+                        {(row.currency || "GBP").toUpperCase()}{" "}
+                        {(row.unitAmountPence / 100).toFixed(2)}
+                      </span>
                     </div>
-                  </details>
-                )}
+                  ))}
+                </div>
               </CardContent>
             </Card>
           ) : null}
@@ -870,184 +729,8 @@ export function AdminBusiness() {
               </CardContent>
             </Card>
           ) : null}
-
-          {activeTab === "class-rules" && !loading && !loadError ? (
-            <Card>
-              <CardContent className="space-y-4 pt-6">
-                <div>
-                  <h2 className="text-brand-dark text-lg">Class Timing Rules</h2>
-                  <p className="text-muted-foreground mt-1 text-sm">
-                    These settings control when members can join, when credits are refunded and when
-                    empty classes auto-cancel.
-                  </p>
-                </div>
-
-                {classRulesError ? (
-                  <div
-                    role="alert"
-                    className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
-                  >
-                    {classRulesError}
-                  </div>
-                ) : null}
-                {classRulesMessage ? (
-                  <div
-                    role="status"
-                    className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700"
-                  >
-                    {classRulesMessage}
-                  </div>
-                ) : null}
-
-                <div className="grid gap-4 md:grid-cols-2">
-                  <ClassRuleField
-                    label="Pre-join window"
-                    hint="How many minutes before class the join room opens."
-                    value={classRules?.preJoinWindowMinutes ?? 10}
-                    onChange={(value) =>
-                      setClassRules((current) => ({
-                        ...(current || {
-                          preJoinWindowMinutes: 10,
-                          lateJoinCutoffMinutes: 5,
-                          creditRefundWindowMinutes: 180,
-                          emptyClassAutoCancelWindowMinutes: 180,
-                        }),
-                        preJoinWindowMinutes: value,
-                      }))
-                    }
-                  />
-                  <ClassRuleField
-                    label="Late join cutoff"
-                    hint="New joins close this many minutes after class starts."
-                    value={classRules?.lateJoinCutoffMinutes ?? 5}
-                    onChange={(value) =>
-                      setClassRules((current) => ({
-                        ...(current || {
-                          preJoinWindowMinutes: 10,
-                          lateJoinCutoffMinutes: 5,
-                          creditRefundWindowMinutes: 180,
-                          emptyClassAutoCancelWindowMinutes: 180,
-                        }),
-                        lateJoinCutoffMinutes: value,
-                      }))
-                    }
-                  />
-                  <ClassRuleField
-                    label="Credit refund window"
-                    hint="Bookings cancelled before this cutoff refund one credit."
-                    value={classRules?.creditRefundWindowMinutes ?? 180}
-                    onChange={(value) =>
-                      setClassRules((current) => ({
-                        ...(current || {
-                          preJoinWindowMinutes: 10,
-                          lateJoinCutoffMinutes: 5,
-                          creditRefundWindowMinutes: 180,
-                          emptyClassAutoCancelWindowMinutes: 180,
-                        }),
-                        creditRefundWindowMinutes: value,
-                      }))
-                    }
-                  />
-                  <ClassRuleField
-                    label="Empty class auto-cancel window"
-                    hint="If nobody is booked at this point, cancel the class and notify the instructor."
-                    value={classRules?.emptyClassAutoCancelWindowMinutes ?? 180}
-                    onChange={(value) =>
-                      setClassRules((current) => ({
-                        ...(current || {
-                          preJoinWindowMinutes: 10,
-                          lateJoinCutoffMinutes: 5,
-                          creditRefundWindowMinutes: 180,
-                          emptyClassAutoCancelWindowMinutes: 180,
-                        }),
-                        emptyClassAutoCancelWindowMinutes: value,
-                      }))
-                    }
-                  />
-                </div>
-
-                <div className="flex justify-end">
-                  <Button
-                    disabled={!classRules || savingClassRules}
-                    onClick={async () => {
-                      if (!classRules) return;
-                      setSavingClassRules(true);
-                      setClassRulesError("");
-                      setClassRulesMessage("");
-                      try {
-                        const response = await fetch("/api/admin/business/class-rules", {
-                          method: "PATCH",
-                          headers: { "Content-Type": "application/json" },
-                          body: JSON.stringify(classRules),
-                        });
-                        const payload = (await response.json().catch(() => null)) as unknown;
-
-                        if (!response.ok) {
-                          throw new Error(
-                            getApiErrorMessage(
-                              payload,
-                              "Unable to save class timing rules right now."
-                            )
-                          );
-                        }
-
-                        if (!isApiSuccess<ClassOperationalSettingsDto>(payload)) {
-                          throw new Error(
-                            getApiErrorMessage(
-                              payload,
-                              "Unable to save class timing rules right now."
-                            )
-                          );
-                        }
-
-                        setClassRules(payload.data);
-                        setClassRulesMessage("Class timing rules updated.");
-                      } catch (error) {
-                        setClassRulesError(
-                          error instanceof Error
-                            ? error.message
-                            : "Unable to save class timing rules right now."
-                        );
-                      } finally {
-                        setSavingClassRules(false);
-                      }
-                    }}
-                  >
-                    {savingClassRules ? "Saving..." : "Save Class Rules"}
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          ) : null}
         </>
       </div>
     </AdminLayout>
-  );
-}
-
-function ClassRuleField({
-  label,
-  hint,
-  value,
-  onChange,
-}: {
-  label: string;
-  hint: string;
-  value: number;
-  onChange: (value: number) => void;
-}) {
-  return (
-    <label className="space-y-2">
-      <div>
-        <p className="text-sm">{label}</p>
-        <p className="text-muted-foreground text-xs">{hint}</p>
-      </div>
-      <Input
-        type="number"
-        min={0}
-        value={String(value)}
-        onChange={(event) => onChange(Number(event.target.value || 0))}
-      />
-    </label>
   );
 }

@@ -37,7 +37,6 @@ async function LoginContent({
     <LoginPage
       redirectTo={getValue("redirect")}
       intent={getValue("intent")}
-      refCode={getValue("ref")}
       emailHint={getValue("email")}
     />
   );

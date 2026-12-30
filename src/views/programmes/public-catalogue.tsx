@@ -23,8 +23,8 @@ export function PublicProgrammeCatalogue({
         }}
         secondaryCta={{ href: "#how-programmes-work", label: "How programmes work" }}
         aside={
-          <div className="border-brand-white/10 bg-brand-white/8 overflow-hidden rounded-[2rem] border p-3">
-            <div className="relative h-[24rem] w-full overflow-hidden rounded-[1.45rem] sm:h-[30rem]">
+          <div className="border-brand-white/10 bg-brand-white/8 overflow-hidden rounded-4xl border p-3">
+            <div className="relative h-96 w-full overflow-hidden rounded-[1.45rem] sm:h-120">
               <Image
                 src="/images/shruti-coaching.jpeg"
                 alt="Shruti walking beside the sea"
@@ -121,7 +121,7 @@ export function PublicProgrammeCatalogue({
             ))}
           </div>
         ) : (
-          <div className="bg-secondary grid items-center gap-8 rounded-[2rem] p-8 md:grid-cols-[1.2fr_0.8fr] md:p-12">
+          <div className="bg-secondary grid items-center gap-8 rounded-4xl p-8 md:grid-cols-[1.2fr_0.8fr] md:p-12">
             <div>
               <p className="text-primary mb-3 text-sm font-medium">New programmes coming soon</p>
               <h2 className="text-2xl">No programmes are currently open for booking.</h2>

@@ -36,7 +36,6 @@ import {
   assertNoUserCheckoutDisputeHold,
 } from "@/lib/billing/dispute-service";
 import {
-  getRetreatBySlugCombined,
   getRetreatTemplates,
   getRetreatVenues,
   type RetreatCombinedContent,
@@ -145,14 +144,6 @@ function normalizeEmail(value: string) {
 
 function normalizeText(value: string, max: number) {
   return value.trim().slice(0, max);
-}
-
-function parseIsoDate(date: string) {
-  const parsed = new Date(date);
-  if (Number.isNaN(parsed.getTime())) {
-    throw new Error("INVALID_DATE");
-  }
-  return parsed;
 }
 
 function formatCurrency(pence: number, currency = "GBP") {
@@ -306,15 +297,6 @@ export async function ensureRetreatOnlineAccessEntitlement(
     });
   };
   return transaction ? grant(transaction) : db.$transaction(grant);
-}
-
-function getDepositAmountPence(totalPricePence: number) {
-  if (totalPricePence <= 25000) return totalPricePence;
-  return Math.min(totalPricePence, 30000);
-}
-
-function getBalanceDueDate(startDate: Date) {
-  return new Date(startDate.getTime() - 45 * 86400000);
 }
 
 function parseRetreatType(value: string | undefined | null): RetreatType {
@@ -577,14 +559,6 @@ async function getOrCreateStripeCustomer(input: { userId: string; email: string;
   });
 
   return customer.id;
-}
-
-async function getRetreatAndInstance(slug: string, externalDateId: string) {
-  const retreat = await getRetreatBySlugCombined(slug);
-  if (!retreat) throw new Error("RETREAT_NOT_FOUND");
-  const instance = retreat.dates.find((date) => date.id === externalDateId);
-  if (!instance) throw new Error("RETREAT_DATE_NOT_FOUND");
-  return { retreat, instance };
 }
 
 function getActiveRoomInventoryBookingWhere(now: Date): Prisma.RetreatBookingWhereInput {
@@ -1392,216 +1366,6 @@ async function getBookableOperationalDates(slug?: string): Promise<OperationalRe
       venueProfile: true,
     },
     orderBy: { startsAt: "asc" },
-  });
-}
-
-export async function syncRetreatDateFromContent(slug: string, externalDateId: string) {
-  const { retreat, instance } = await getRetreatAndInstance(slug, externalDateId);
-  const startsAt = parseIsoDate(instance.startDate);
-  const endsAt = parseIsoDate(instance.endDate);
-  const retreatType = parseRetreatType(instance.retreatType);
-  const earlyBirdEndsAt = parseIsoDate(retreat.earlyBirdDeadline);
-  const basePricePence = retreat.normalPrice * 100;
-  const depositAmountPence = getDepositAmountPence(basePricePence);
-  const balanceDueAt = getBalanceDueDate(startsAt);
-  const refundPolicySnapshot = getRetreatRefundPolicySnapshot({
-    retreatType,
-    totalPence: basePricePence,
-    depositPence: depositAmountPence,
-    startsAt,
-  });
-
-  const retreatDate = await db.retreatDate.upsert({
-    where: { externalDateId },
-    create: {
-      externalDateId,
-      retreatSlug: retreat.slug,
-      retreatTitleSnapshot: retreat.title,
-      retreatLocationSnapshot: retreat.location,
-      retreatType,
-      timezone: instance.timezone || "Europe/London",
-      startsAt,
-      endsAt,
-      capacity: instance.totalSpaces,
-      status: instance.availableSpaces > 0 ? "open" : "sold_out",
-      currency: retreat.currency,
-      pricePence: basePricePence,
-      depositAmountPence,
-      singleRoomSupplementPence: 0,
-      balanceDueAt,
-      paymentPlanSnapshotJson: toPrismaJson(instance.paymentPlan),
-      refundPolicySnapshotJson: toPrismaJson(refundPolicySnapshot),
-      payInFullDiscountEnabled: instance.payInFullDiscountEnabled !== false,
-    },
-    update: {
-      retreatSlug: retreat.slug,
-      retreatTitleSnapshot: retreat.title,
-      retreatLocationSnapshot: retreat.location,
-      retreatType,
-      timezone: instance.timezone || "Europe/London",
-      startsAt,
-      endsAt,
-      capacity: instance.totalSpaces,
-      status: instance.availableSpaces > 0 ? "open" : "sold_out",
-      currency: retreat.currency,
-      pricePence: basePricePence,
-      depositAmountPence,
-      singleRoomSupplementPence: 0,
-      balanceDueAt,
-      paymentPlanSnapshotJson: toPrismaJson(instance.paymentPlan),
-      refundPolicySnapshotJson: toPrismaJson(refundPolicySnapshot),
-      payInFullDiscountEnabled: instance.payInFullDiscountEnabled !== false,
-    },
-  });
-
-  for (const roomOption of instance.roomOptions) {
-    const roomPricePence = roomOption.normalPricePence;
-    const roomDepositPence = roomOption.depositPence ?? getDepositAmountPence(roomPricePence);
-    const syncedRoomOption = await db.retreatRoomOption.upsert({
-      where: {
-        retreatDateId_externalRoomOptionId: {
-          retreatDateId: retreatDate.id,
-          externalRoomOptionId: roomOption.id,
-        },
-      },
-      create: {
-        retreatDateId: retreatDate.id,
-        externalRoomOptionId: roomOption.id,
-        label: roomOption.label,
-        description: roomOption.description,
-        roomType: roomOption.type,
-        bookingUnit:
-          roomOption.bookingUnit === "whole_room"
-            ? RetreatBookingUnit.whole_room
-            : roomOption.bookingUnit === "online_live_place"
-              ? RetreatBookingUnit.online_live_place
-              : RetreatBookingUnit.bed_space,
-        inventoryUnitsPerBooking: roomOption.inventoryUnitsPerBooking ?? 1,
-        guestsIncluded: roomOption.guestsIncluded,
-        guestCountPerUnit: roomOption.guestCountPerUnit ?? null,
-        physicalRoomCount: undefined,
-        bedsPerPhysicalRoom: undefined,
-        allowedGuestCountsJson: toPrismaJson(roomOption.allowedGuestCounts),
-        capacity: roomOption.capacity,
-        availableSpots: roomOption.availableSpots,
-        pricePence: roomPricePence,
-        pricePerPersonPence: roomOption.pricePerPersonPence,
-        roomCount: roomOption.roomCount || 0,
-        depositAmountPence: roomDepositPence,
-        isWaitlistOnly: roomOption.isWaitlistOnly === true,
-      },
-      update: {
-        label: roomOption.label,
-        description: roomOption.description,
-        roomType: roomOption.type,
-        bookingUnit:
-          roomOption.bookingUnit === "whole_room"
-            ? RetreatBookingUnit.whole_room
-            : roomOption.bookingUnit === "online_live_place"
-              ? RetreatBookingUnit.online_live_place
-              : RetreatBookingUnit.bed_space,
-        inventoryUnitsPerBooking: roomOption.inventoryUnitsPerBooking ?? 1,
-        guestsIncluded: roomOption.guestsIncluded,
-        guestCountPerUnit: roomOption.guestCountPerUnit ?? null,
-        allowedGuestCountsJson: toPrismaJson(roomOption.allowedGuestCounts),
-        capacity: roomOption.capacity,
-        availableSpots: roomOption.availableSpots,
-        pricePence: roomPricePence,
-        pricePerPersonPence: roomOption.pricePerPersonPence,
-        roomCount: roomOption.roomCount || 0,
-        depositAmountPence: roomDepositPence,
-        isWaitlistOnly: roomOption.isWaitlistOnly === true,
-      },
-    });
-
-    const roomRatePlans =
-      roomOption.ratePlans && roomOption.ratePlans.length > 0
-        ? roomOption.ratePlans
-        : [
-            {
-              id: `${roomOption.id}-1`,
-              guestCount: roomOption.guestsIncluded,
-              totalPricePence: roomOption.normalPricePence,
-              earlyBirdPricePence: roomOption.earlyBirdPricePence,
-              earlyBirdEndsAt: retreat.earlyBirdDeadline,
-              currency: retreat.currency,
-            },
-          ];
-
-    for (const ratePlan of roomRatePlans) {
-      await db.retreatRatePlan.upsert({
-        where: {
-          roomOptionId_guestCount: {
-            roomOptionId: syncedRoomOption.id,
-            guestCount: ratePlan.guestCount,
-          },
-        },
-        create: {
-          id: ratePlan.id ? `sync_${retreat.slug}_${instance.id}_${ratePlan.id}` : undefined,
-          roomOptionId: syncedRoomOption.id,
-          guestCount: ratePlan.guestCount,
-          totalPricePence: ratePlan.totalPricePence,
-          earlyBirdPricePence:
-            typeof ratePlan.earlyBirdPricePence === "number" ? ratePlan.earlyBirdPricePence : null,
-          earlyBirdEndsAt:
-            typeof ratePlan.earlyBirdPricePence === "number"
-              ? ratePlan.earlyBirdEndsAt
-                ? parseIsoDate(ratePlan.earlyBirdEndsAt)
-                : earlyBirdEndsAt
-              : null,
-          currency: ratePlan.currency || retreat.currency,
-        },
-        update: {
-          totalPricePence: ratePlan.totalPricePence,
-          earlyBirdPricePence:
-            typeof ratePlan.earlyBirdPricePence === "number" ? ratePlan.earlyBirdPricePence : null,
-          earlyBirdEndsAt:
-            typeof ratePlan.earlyBirdPricePence === "number"
-              ? ratePlan.earlyBirdEndsAt
-                ? parseIsoDate(ratePlan.earlyBirdEndsAt)
-                : earlyBirdEndsAt
-              : null,
-          currency: ratePlan.currency || retreat.currency,
-          active: true,
-        },
-      });
-    }
-
-    if (retreatType === "in_person" && roomOption.roomCount && roomOption.roomCount > 0) {
-      for (let index = 1; index <= roomOption.roomCount; index += 1) {
-        await db.retreatRoomUnit.upsert({
-          where: {
-            retreatDateId_roomOptionId_label: {
-              retreatDateId: retreatDate.id,
-              roomOptionId: syncedRoomOption.id,
-              label: `${roomOption.label} ${index}`,
-            },
-          },
-          create: {
-            retreatDateId: retreatDate.id,
-            roomOptionId: syncedRoomOption.id,
-            label: `${roomOption.label} ${index}`,
-            capacityUnits:
-              syncedRoomOption.bookingUnit === RetreatBookingUnit.bed_space
-                ? Math.max(syncedRoomOption.bedsPerPhysicalRoom || 1, 1)
-                : 1,
-            inventoryPoolId: syncedRoomOption.inventoryPoolId,
-          },
-          update: {
-            inventoryPoolId: syncedRoomOption.inventoryPoolId,
-            capacityUnits:
-              syncedRoomOption.bookingUnit === RetreatBookingUnit.bed_space
-                ? Math.max(syncedRoomOption.bedsPerPhysicalRoom || 1, 1)
-                : 1,
-          },
-        });
-      }
-    }
-  }
-
-  return db.retreatDate.findUniqueOrThrow({
-    where: { id: retreatDate.id },
-    include: { roomOptions: { include: { ratePlans: true } } },
   });
 }
 
@@ -4314,61 +4078,6 @@ async function getRetreatOnlineAccessState(bookingId: string, userId: string) {
     replayAvailableAt: entitlement.replayAvailableAt?.toISOString() || null,
     replayExpiresAt: entitlement.replayExpiresAt?.toISOString() || null,
     replayAssetId: entitlement.replayAccessEnabled ? replayAsset?.id || null : null,
-  };
-}
-
-export async function getRetreatLiveRoomAccess(bookingId: string, userId: string) {
-  const booking = await db.retreatBooking.findFirst({
-    where: {
-      id: bookingId,
-      OR: [{ purchaserUserId: userId }, { attendeeUserId: userId }],
-    },
-    include: { retreatDate: true },
-  });
-  if (!booking) throw new Error("NOT_FOUND");
-  if (booking.retreatDate.retreatType !== "online") throw new Error("NOT_ONLINE_RETREAT");
-  if (!["deposit_paid", "partially_paid", "paid_in_full"].includes(booking.paymentStatus)) {
-    throw new Error("PAYMENT_REQUIRED");
-  }
-
-  await ensureRetreatOnlineAccessEntitlement(booking.id);
-  const entitlement = await db.retreatOnlineAccessEntitlement.findFirst({
-    where: { bookingId: booking.id, userId, liveAccessEnabled: true },
-    orderBy: { createdAt: "asc" },
-  });
-  if (!entitlement) throw new Error("FORBIDDEN");
-
-  const now = new Date();
-  if (entitlement.liveAccessStartsAt && now < entitlement.liveAccessStartsAt) {
-    throw new Error("EARLY_JOIN_WINDOW");
-  }
-  const expiresAt = retreatRoomExpiresAt(booking.retreatDate.endsAt, entitlement.liveAccessEndsAt);
-  if (now >= expiresAt) {
-    throw new Error("ROOM_CLOSED");
-  }
-
-  const retreatDate = booking.retreatDate;
-  if (!retreatDate.dailyRoomName || !retreatDate.dailyRoomUrl) {
-    throw new Error("ROOM_NOT_READY");
-  }
-
-  const user = await db.user.findUnique({
-    where: { id: userId },
-    select: { firstName: true, lastName: true, name: true, email: true },
-  });
-  return {
-    roomName: retreatDate.dailyRoomName,
-    roomUrl: retreatDate.dailyRoomUrl,
-    userName:
-      [user?.firstName, user?.lastName].filter(Boolean).join(" ").trim() ||
-      user?.name ||
-      user?.email ||
-      booking.attendeeEmail,
-    expiresAt,
-    chatEnabled: retreatDate.chatEnabled,
-    defaultMicMuted: retreatDate.participantMicDefaultMuted,
-    defaultCameraOff: retreatDate.participantCameraDefaultOff,
-    isRecorded: retreatDate.isRecorded,
   };
 }
 

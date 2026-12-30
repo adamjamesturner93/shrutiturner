@@ -163,5 +163,3 @@ export function salesOpen(
     )
   );
 }
-export const followUpMessage =
-  "Your five coached weeks are complete. Everything from the programme remains available here until 31 March. You can continue using the workouts, recordings and community during this time, but there are no further live sessions or new weekly workouts.";

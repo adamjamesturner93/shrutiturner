@@ -7,7 +7,3 @@ export function isStaffAdminRole(role: UserRole | string | null | undefined) {
 export function isOwnerAdminRole(role: UserRole | string | null | undefined) {
   return role === "owner_admin";
 }
-
-export function isMemberRole(role: UserRole | string | null | undefined) {
-  return role === "member" || role === "student";
-}

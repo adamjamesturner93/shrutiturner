@@ -3,11 +3,11 @@ import { ImageWithFallback } from "@/components/figma/ImageWithFallback";
 export function EnquiryPhoto({ caption = true }: { caption?: boolean }) {
   return (
     <aside className="hidden lg:sticky lg:top-28 lg:block lg:self-start">
-      <div className="overflow-hidden rounded-[2rem]">
+      <div className="overflow-hidden rounded-4xl">
         <ImageWithFallback
           src="/images/shruti-coaching.jpeg"
           alt="Shruti outdoors beside the water"
-          className="aspect-[4/5] w-full object-cover"
+          className="aspect-4/5 w-full object-cover"
           sizes="40vw"
         />
       </div>

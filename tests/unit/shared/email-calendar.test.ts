@@ -4,28 +4,26 @@ import { buildCalendarInvite } from "@/lib/email";
 describe("buildCalendarInvite", () => {
   it("creates a REQUEST invite with UTC timestamps", () => {
     const invite = buildCalendarInvite({
-      eventName: "Seeded Timetable Strength",
+      eventName: "Online workshop",
       startTime: new Date("2026-03-25T18:00:00.000Z"),
       durationMinutes: 45,
       description: "Join from the private studio dashboard.",
       method: "REQUEST",
       location: "Private Studio (online)",
-      url: "https://shrutiturner.co.uk/dashboard/classes/strength/join?sessionId=session_123",
+      url: "https://shrutiturner.co.uk/dashboard/retreats/booking_123",
     });
 
     expect(invite).toContain("METHOD:REQUEST");
-    expect(invite).toContain("SUMMARY:Seeded Timetable Strength");
+    expect(invite).toContain("SUMMARY:Online workshop");
     expect(invite).toContain("DTSTART:20260325T180000Z");
     expect(invite).toContain("DTEND:20260325T184500Z");
     expect(invite).toContain("LOCATION:Private Studio (online)");
-    expect(invite).toContain(
-      "URL:https://shrutiturner.co.uk/dashboard/classes/strength/join?sessionId=session_123"
-    );
+    expect(invite).toContain("URL:https://shrutiturner.co.uk/dashboard/retreats/booking_123");
   });
 
-  it("creates a CANCEL invite when the class is cancelled", () => {
+  it("creates a CANCEL invite when the event is cancelled", () => {
     const invite = buildCalendarInvite({
-      eventName: "Seeded Auto Cancel Empty Class",
+      eventName: "Cancelled workshop",
       startTime: new Date("2026-03-25T09:00:00.000Z"),
       durationMinutes: 60,
       description: "This calendar event has been cancelled.",

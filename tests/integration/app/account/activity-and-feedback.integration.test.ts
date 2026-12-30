@@ -2,7 +2,6 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { ClassBookingStatus, ClassSessionStatus, PostClassFeeling } from "@prisma/client";
 import { CURRENT_HEALTH_DATA_CONSENT_VERSION } from "@/data/legal-documents";
 import { getAccountActivity } from "@/lib/account/account-activity-service";
-import { saveSessionFeedback } from "@/lib/classes/feedback-service";
 import { db } from "@/lib/db";
 
 const USER_PREFIX = "integration-account-activity-";
@@ -104,7 +103,7 @@ async function createUser(
   return user;
 }
 
-describe("account activity and session feedback", () => {
+describe("account activity", () => {
   beforeEach(async () => {
     await cleanupRows();
   });
@@ -162,70 +161,5 @@ describe("account activity and session feedback", () => {
     expect(nextPage.items).toHaveLength(1);
     expect(nextPage.items[0]?.className).toBe("Class 0");
     expect(nextPage.pageInfo.nextCursor).toBeNull();
-  });
-
-  it("persists pre and post-class feedback onto the member booking", async () => {
-    const user = await createUser("feedback", { flareTracking: true });
-    const session = await db.classSession.create({
-      data: {
-        classDefinitionSlug: `${SESSION_PREFIX}feedback`,
-        titleSnapshot: "Feedback Session",
-        typeSnapshot: "Strength",
-        levelSnapshot: "Adaptive",
-        durationMinutes: 45,
-        startsAtUtc: new Date("2026-03-01T18:00:00.000Z"),
-        endsAtUtc: new Date("2026-03-01T18:45:00.000Z"),
-        timezone: "Europe/London",
-        capacity: 10,
-        status: ClassSessionStatus.completed,
-        instructorUserId: user.id,
-      },
-    });
-
-    const booking = await db.classBooking.create({
-      data: {
-        sessionId: session.id,
-        userId: user.id,
-        status: ClassBookingStatus.attended,
-      },
-    });
-
-    await saveSessionFeedback({
-      sessionId: session.id,
-      userId: user.id,
-      input: {
-        stage: "pre",
-        energyLevel: 2,
-        flareToday: true,
-      },
-    });
-
-    await saveSessionFeedback({
-      sessionId: session.id,
-      userId: user.id,
-      input: {
-        stage: "post",
-        feeling: "tough",
-      },
-    });
-
-    const refreshed = await db.classBooking.findUniqueOrThrow({
-      where: { id: booking.id },
-      select: {
-        preClassEnergyLevel: true,
-        preClassFlareToday: true,
-        preClassSubmittedAt: true,
-        postClassFeeling: true,
-        postClassSubmittedAt: true,
-      },
-    });
-
-    expect(refreshed).toMatchObject({
-      preClassEnergyLevel: 2,
-      preClassFlareToday: true,
-      postClassFeeling: PostClassFeeling.tough,
-    });
-    expect(refreshed.preClassSubmittedAt).not.toBeNull();
-    expect(refreshed.postClassSubmittedAt).not.toBeNull();
   });
 });

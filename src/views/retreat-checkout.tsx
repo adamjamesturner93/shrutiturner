@@ -334,7 +334,7 @@ export function RetreatCheckoutPage({
         <SEO title="Retreat Checkout" noIndex />
         <section className="section-wash min-h-[calc(100dvh-4rem)] px-4 py-10 md:py-14">
           <div className="container mx-auto flex min-h-[calc(100dvh-12rem)] max-w-3xl items-center">
-            <div className="marketing-panel w-full rounded-[2rem] px-6 py-10 text-center md:px-10">
+            <div className="marketing-panel w-full rounded-4xl px-6 py-10 text-center md:px-10">
               <h1 className="text-3xl md:text-4xl">Retreat not found</h1>
               <p className="text-muted-foreground mt-4">This retreat is no longer available.</p>
               <Button asChild className="mt-6">
@@ -669,7 +669,7 @@ export function RetreatCheckoutPage({
                 <ImageWithFallback
                   src={getRetreatCardImageSrc(retreat)}
                   alt={retreat.imageAlt || retreat.title}
-                  className="mt-4 aspect-[16/7] w-full rounded-xl object-cover"
+                  className="mt-4 aspect-16/7 w-full rounded-xl object-cover"
                   preload
                   fetchPriority="high"
                   sizes="(max-width: 1024px) 100vw, 440px"
@@ -685,7 +685,7 @@ export function RetreatCheckoutPage({
                 <div className="mt-6 space-y-4 text-sm">
                   <div className="flex items-start justify-between gap-3">
                     <span className="text-muted-foreground">Date</span>
-                    <span className="max-w-[14rem] text-right">
+                    <span className="max-w-56 text-right">
                       {selectedDate
                         ? formatRetreatDateTimeRange(
                             selectedDate.startDate,
@@ -699,7 +699,7 @@ export function RetreatCheckoutPage({
                     <span className="text-muted-foreground">
                       {optionLabel === "ticket" ? "Ticket" : "Room"}
                     </span>
-                    <span className="max-w-[14rem] text-right">
+                    <span className="max-w-56 text-right">
                       {selectedRoom
                         ? requiresAccommodation
                           ? selectedRoomSummary(selectedRoom, selectedGuestCount, bedPreference)
@@ -847,7 +847,7 @@ export function RetreatCheckoutPage({
 
                     <div className="mt-6 space-y-3 text-sm">
                       <div className="flex items-start gap-3 rounded-xl border p-4">
-                        <ShieldCheck className="text-brand-accent mt-0.5 h-5 w-5 flex-shrink-0" />
+                        <ShieldCheck className="text-brand-accent mt-0.5 h-5 w-5 shrink-0" />
                         <p className="text-muted-foreground leading-relaxed">
                           {purchaseMode === "gift"
                             ? "The recipient completes their own registration details securely when they redeem the gift."
@@ -859,7 +859,7 @@ export function RetreatCheckoutPage({
                         </p>
                       </div>
                       <div className="flex items-start gap-3 rounded-xl border p-4">
-                        <AlertCircle className="text-brand-accent mt-0.5 h-5 w-5 flex-shrink-0" />
+                        <AlertCircle className="text-brand-accent mt-0.5 h-5 w-5 shrink-0" />
                         <p className="text-muted-foreground leading-relaxed">
                           {isOnlineExperience
                             ? "Please contact Shruti before booking if you have accessibility or online access questions."
@@ -927,7 +927,7 @@ export function RetreatCheckoutPage({
               className={
                 isSimpleCheckout
                   ? ""
-                  : "border-brand-dark/10 bg-background rounded-[1.5rem] border p-6 shadow-[0_18px_40px_rgba(46,31,51,0.05)]"
+                  : "border-brand-dark/10 bg-background rounded-3xl border p-6 shadow-[0_18px_40px_rgba(46,31,51,0.05)]"
               }
             >
               <div className="flex flex-wrap gap-3">
@@ -954,13 +954,13 @@ export function RetreatCheckoutPage({
               onSubmit={handleSubmit}
               className={
                 isSimpleCheckout
-                  ? "grid items-start gap-3 lg:grid-cols-[0.85fr_1.15fr] lg:[&>*]:col-start-2 lg:[&>section]:col-start-1 lg:[&>section]:row-span-5 lg:[&>section]:row-start-1"
+                  ? "grid items-start gap-3 lg:grid-cols-[0.85fr_1.15fr] lg:*:col-start-2 lg:[&>section]:col-start-1 lg:[&>section]:row-span-5 lg:[&>section]:row-start-1"
                   : "space-y-4"
               }
             >
               {isSimpleCheckout && selectedDate && selectedRoom ? (
                 <section
-                  className="marketing-panel space-y-3 rounded-[1.5rem] p-4 sm:p-5"
+                  className="marketing-panel space-y-3 rounded-3xl p-4 sm:p-5"
                   aria-labelledby="workshop-booking-summary"
                 >
                   <h2 id="workshop-booking-summary" className="text-2xl">
@@ -1042,7 +1042,7 @@ export function RetreatCheckoutPage({
                 </section>
               ) : null}
               {(!isOnlineExperience && retreat.dates.length > 1) || !selectedDate ? (
-                <div className="marketing-panel rounded-[1.5rem] p-4 sm:p-5">
+                <div className="marketing-panel rounded-3xl p-4 sm:p-5">
                   <h2 className="text-2xl">Choose your date</h2>
                   <div className="mt-4 grid gap-4">
                     {retreat.dates.map((date) => {
@@ -1093,7 +1093,7 @@ export function RetreatCheckoutPage({
                 </div>
               ) : null}
               {showRoomChoices ? (
-                <div className="marketing-panel rounded-[1.5rem] p-4 sm:p-5">
+                <div className="marketing-panel rounded-3xl p-4 sm:p-5">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <h2 className="text-2xl">
                       {selectedRoom && !roomChoicesExpanded
@@ -1290,7 +1290,7 @@ export function RetreatCheckoutPage({
                 </div>
               ) : null}
               {!requiresAccommodation && selectedRoom && selectedRoomRatePlans.length > 1 ? (
-                <div className="marketing-panel rounded-[1.5rem] p-4 sm:p-5">
+                <div className="marketing-panel rounded-3xl p-4 sm:p-5">
                   {isOnlineExperience ? (
                     <RetreatTicketChoices
                       rates={selectedRoomRatePlans}
@@ -1317,7 +1317,7 @@ export function RetreatCheckoutPage({
                             type="button"
                             aria-pressed={selectedGuestCount === ratePlan.guestCount}
                             onClick={() => setSelectedGuestCount(ratePlan.guestCount)}
-                            className={`rounded-[1rem] border p-4 text-left transition-colors ${
+                            className={`rounded-2xl border p-4 text-left transition-colors ${
                               selectedGuestCount === ratePlan.guestCount
                                 ? "border-brand-accent bg-brand-accent/5"
                                 : "hover:bg-secondary/20"
@@ -1352,12 +1352,12 @@ export function RetreatCheckoutPage({
                 </div>
               ) : null}
               {!requiresAccommodation && requiresBedPreference(selectedRoom, selectedGuestCount) ? (
-                <div className="marketing-panel rounded-[1.5rem] p-4 sm:p-5">
+                <div className="marketing-panel rounded-3xl p-4 sm:p-5">
                   <RetreatBedPreference value={bedPreference} onChange={setBedPreference} />
                 </div>
               ) : null}
 
-              <div className="marketing-panel rounded-[1.5rem] p-4 sm:p-5">
+              <div className="marketing-panel rounded-3xl p-4 sm:p-5">
                 <h2 className="text-2xl">
                   {isOnlineExperience ? "Your details" : "Purchaser details"}
                 </h2>
@@ -1411,7 +1411,7 @@ export function RetreatCheckoutPage({
               {purchaseMode === "self" ? (
                 <>
                   {requiresPracticalRegistration ? (
-                    <div className="marketing-panel rounded-[1.5rem] p-4 sm:p-5">
+                    <div className="marketing-panel rounded-3xl p-4 sm:p-5">
                       <div className="flex items-start gap-3 rounded-xl border p-4">
                         <Checkbox
                           id="bookingForAnotherAttendee"
@@ -1490,7 +1490,7 @@ export function RetreatCheckoutPage({
                   {(requiresAccommodation || isOnlineExperience) &&
                   selectedRoom &&
                   selectedGuestCount > 1 ? (
-                    <div className="rounded-[1.5rem] border p-6">
+                    <div className="rounded-3xl border p-6">
                       <h2 className="text-2xl">
                         {isOnlineExperience
                           ? "Your second guest"
@@ -1608,7 +1608,7 @@ export function RetreatCheckoutPage({
               ) : null}
 
               {purchaseMode === "self" && selectableAddons.length > 0 ? (
-                <details className="marketing-panel rounded-[1.5rem] p-4 sm:p-5">
+                <details className="marketing-panel rounded-3xl p-4 sm:p-5">
                   <summary className="cursor-pointer text-2xl">Optional extras</summary>
                   <p className="text-muted-foreground mt-2 text-sm leading-relaxed">
                     Extras are paid today and reserved with your booking.
@@ -1689,7 +1689,7 @@ export function RetreatCheckoutPage({
               ) : null}
 
               {purchaseMode === "self" && selectedRoom && !requiresFullPayment ? (
-                <div className="marketing-panel rounded-[1.5rem] p-4 sm:p-5">
+                <div className="marketing-panel rounded-3xl p-4 sm:p-5">
                   <h2 className="text-2xl">Choose how to pay</h2>
                   {selectedDate?.refundNotes && (
                     <p className="mt-2 text-sm">
@@ -1774,7 +1774,7 @@ export function RetreatCheckoutPage({
                       </p>
                     )}
 
-                  <div className="rounded-[1.5rem] border p-4 [&>div]:mt-3 [&>label]:mt-3">
+                  <div className="rounded-3xl border p-4 [&>div]:mt-3 [&>label]:mt-3">
                     <h2 className="text-2xl">
                       {isOnlineExperience ? "Before you book" : "Agreements"}
                     </h2>
@@ -1783,7 +1783,7 @@ export function RetreatCheckoutPage({
                       termsChecklist
                     ) : termsState?.isCurrent ? (
                       <div className="mt-6 flex items-start gap-3 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
-                        <Check className="mt-0.5 h-4 w-4 flex-shrink-0" />
+                        <Check className="mt-0.5 h-4 w-4 shrink-0" />
                         <span>Terms & Conditions already accepted on your account.</span>
                       </div>
                     ) : (
@@ -1823,7 +1823,7 @@ export function RetreatCheckoutPage({
                   </div>
                 </>
               ) : (
-                <div className="rounded-[1.5rem] border p-6">
+                <div className="rounded-3xl border p-6">
                   <h2 className="flex items-center gap-2 text-2xl">
                     <Gift className="text-brand-accent h-5 w-5" />
                     Gift details

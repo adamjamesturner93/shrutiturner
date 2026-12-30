@@ -11,7 +11,6 @@ import {
   upstreamFailure,
 } from "@/lib/api/route";
 import { db } from "@/lib/db";
-import { claimReferralCode } from "@/lib/referrals/referral-service";
 import { verifyTurnstileToken } from "@/lib/turnstile";
 import { recordUserLifecycleEvent } from "@/lib/user-lifecycle";
 
@@ -22,7 +21,6 @@ type RegisterBody = {
   dob?: string;
   timezone?: string;
   dateFormat?: string;
-  refCode?: string;
   turnstileToken?: string;
   agreeToTerms?: boolean;
   agreeToHealth?: boolean;
@@ -135,10 +133,6 @@ export const POST = handleApiRoute(async ({ request, requestIp }) => {
     });
   }
 
-  if (body.refCode?.trim()) {
-    await claimReferralCode(user.id, body.refCode.trim()).catch(() => null);
-  }
-
   const issued = await issueAuthChallenge({
     email,
     userId: user.id,
@@ -167,6 +161,5 @@ export const POST = handleApiRoute(async ({ request, requestIp }) => {
   return apiOk({
     created: !existingUser,
     expiresAt: issued.expiresAt.toISOString(),
-    refCodeApplied: Boolean(body.refCode?.trim()),
   });
 });

@@ -302,7 +302,7 @@ export function DashboardLobby({ initialData }: { initialData?: DashboardSummary
 
                 {profileError ? (
                   <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-                    <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" />
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                     <p>{profileError}</p>
                   </div>
                 ) : null}
@@ -397,15 +397,15 @@ export function DashboardLobby({ initialData }: { initialData?: DashboardSummary
                 </p>
                 <div className="bg-secondary/30 text-muted-foreground space-y-3 rounded-lg p-4 text-left text-sm">
                   <p className="flex items-start gap-2">
-                    <CheckCircle className="text-primary mt-0.5 h-4 w-4 flex-shrink-0" />
+                    <CheckCircle className="text-primary mt-0.5 h-4 w-4 shrink-0" />
                     <span>Track coaching status and next actions from one dashboard</span>
                   </p>
                   <p className="flex items-start gap-2">
-                    <CheckCircle className="text-primary mt-0.5 h-4 w-4 flex-shrink-0" />
+                    <CheckCircle className="text-primary mt-0.5 h-4 w-4 shrink-0" />
                     <span>Keep your health profile and account details up to date</span>
                   </p>
                   <p className="flex items-start gap-2">
-                    <CheckCircle className="text-primary mt-0.5 h-4 w-4 flex-shrink-0" />
+                    <CheckCircle className="text-primary mt-0.5 h-4 w-4 shrink-0" />
                     <span>Use Everfit for coaching delivery once Shruti has set you up</span>
                   </p>
                 </div>
@@ -591,8 +591,6 @@ export function DashboardLobby({ initialData }: { initialData?: DashboardSummary
                       day: "numeric",
                       month: "short",
                       year: "numeric",
-                      hour: item.kind === "class" ? "2-digit" : undefined,
-                      minute: item.kind === "class" ? "2-digit" : undefined,
                     })}
                     {item.amountPence
                       ? ` · ${new Intl.NumberFormat("en-GB", {

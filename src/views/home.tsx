@@ -27,7 +27,7 @@ function ConfirmationMessage() {
       {verifiedState === "success" ? (
         <div className="bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
           <div className="container mx-auto flex max-w-7xl items-center gap-2">
-            <CheckCircle2 className="h-4 w-4 flex-shrink-0" />
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
             Your email is confirmed. Check your inbox for your welcome gift and future updates.
           </div>
         </div>
@@ -35,7 +35,7 @@ function ConfirmationMessage() {
       {verifiedState === "invalid" ? (
         <div className="bg-amber-50 px-4 py-3 text-sm text-amber-950">
           <div className="container mx-auto flex max-w-7xl items-center gap-2">
-            <AlertCircle className="h-4 w-4 flex-shrink-0" />
+            <AlertCircle className="h-4 w-4 shrink-0" />
             That confirmation link has expired or is no longer valid. Subscribe again and we&apos;ll
             send a fresh email.
           </div>
@@ -87,8 +87,8 @@ export function HomePage({ testimonials }: HomePageProps) {
         secondaryCta={{ href: "/about", label: "Meet Shruti" }}
         aside={
           <div className="relative mx-auto max-w-xl">
-            <div className="border-brand-white/10 bg-brand-white/5 relative overflow-hidden rounded-[2rem] border p-3 shadow-[0_30px_80px_rgba(0,0,0,0.28)]">
-              <div className="aspect-[4/3] overflow-hidden rounded-[1.45rem] lg:aspect-[4/4.75]">
+            <div className="border-brand-white/10 bg-brand-white/5 relative overflow-hidden rounded-4xl border p-3 shadow-[0_30px_80px_rgba(0,0,0,0.28)]">
+              <div className="aspect-4/3 overflow-hidden rounded-[1.45rem] lg:aspect-4/4.75">
                 <ImageWithFallback
                   src="/images/shruti-deadlift.jpeg"
                   alt="Shruti Turner deadlifting a barbell in a gym"
@@ -203,7 +203,7 @@ export function HomePage({ testimonials }: HomePageProps) {
               <ImageWithFallback
                 src={pathway.image}
                 alt={pathway.alt}
-                className="aspect-[3/2] w-full object-cover object-[center_20%]"
+                className="aspect-3/2 w-full object-cover object-[center_20%]"
                 sizes="(max-width: 767px) 100vw, 50vw"
               />
               <div className="flex flex-1 flex-col p-6 md:p-8">
@@ -269,7 +269,7 @@ export function HomePage({ testimonials }: HomePageProps) {
       <MarketingSection className="bg-brand-dark text-brand-white">
         <div className="grid items-center gap-10 lg:grid-cols-[0.72fr_1.28fr] lg:gap-14">
           <div className="border-brand-white/10 bg-brand-white/5 mx-auto w-full max-w-sm overflow-hidden rounded-[1.75rem] border p-3 shadow-[0_24px_60px_rgba(0,0,0,0.2)]">
-            <div className="aspect-[4/3] overflow-hidden rounded-[1.25rem] lg:aspect-[4/5]">
+            <div className="aspect-4/3 overflow-hidden rounded-[1.25rem] lg:aspect-4/5">
               <ImageWithFallback
                 src="/images/shruti.jpeg"
                 alt="Shruti Turner hiking in Patagonia"

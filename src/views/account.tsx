@@ -229,9 +229,7 @@ export function AccountPage({ initialAccount }: { initialAccount: AccountDto }) 
         body: JSON.stringify({ nextEmail: newEmail }),
       });
       const payload = (await response.json().catch(() => null)) as
-        | { success: true; data: { pendingEmail: string } }
-        | { error?: { message?: string } }
-        | null;
+        { success: true; data: { pendingEmail: string } } | { error?: { message?: string } } | null;
       if (!response.ok || !payload || !("success" in payload)) {
         throw new Error(
           payload && "error" in payload
@@ -261,9 +259,7 @@ export function AccountPage({ initialAccount }: { initialAccount: AccountDto }) 
         body: JSON.stringify({ nextEmail: newEmail, code: emailChangeCode }),
       });
       const payload = (await response.json().catch(() => null)) as
-        | { success: true; data: { email: string } }
-        | { error?: { message?: string } }
-        | null;
+        { success: true; data: { email: string } } | { error?: { message?: string } } | null;
       if (!response.ok || !payload || !("success" in payload)) {
         throw new Error(
           payload && "error" in payload
@@ -288,9 +284,7 @@ export function AccountPage({ initialAccount }: { initialAccount: AccountDto }) 
     try {
       const response = await fetch("/api/me/privacy/delete", { method: "POST" });
       const payload = (await response.json().catch(() => null)) as
-        | { success: true; data: { deleted: boolean } }
-        | { error?: { message?: string } }
-        | null;
+        { success: true; data: { deleted: boolean } } | { error?: { message?: string } } | null;
 
       if (!response.ok || !payload || !("success" in payload)) {
         throw new Error(
@@ -407,12 +401,15 @@ export function AccountPage({ initialAccount }: { initialAccount: AccountDto }) 
   });
 
   const currentDatePreview = formatDateForDisplay(new Date().toISOString(), dateFormat);
-  const dirty = displayName !== getDisplayName(savedAccount.profile.firstName, savedAccount.profile.lastName) ||
-    dob !== (savedAccount.profile.dob || "") || gender !== toSelectValue(savedAccount.profile.gender) ||
+  const dirty =
+    displayName !== getDisplayName(savedAccount.profile.firstName, savedAccount.profile.lastName) ||
+    dob !== (savedAccount.profile.dob || "") ||
+    gender !== toSelectValue(savedAccount.profile.gender) ||
     ethnicity !== toSelectValue(savedAccount.profile.ethnicity) ||
     timezone !== (savedAccount.profile.timezone || "Europe/London") ||
     dateFormat !== (savedAccount.profile.dateFormat || "DD/MM/YYYY") ||
-    notifications.newsletterSubscribed !== savedAccount.notifications.newsletterSubscribed || Boolean(newEmail || emailChangeCode);
+    notifications.newsletterSubscribed !== savedAccount.notifications.newsletterSubscribed ||
+    Boolean(newEmail || emailChangeCode);
 
   return (
     <DashboardLayout title="Account - Shruti Turner">
@@ -425,10 +422,16 @@ export function AccountPage({ initialAccount }: { initialAccount: AccountDto }) 
         className="mb-6"
       />
       {error ? <p className="mb-6 text-sm text-red-600">{error}</p> : null}
-      {dirty && <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3">
-        <p role="status" className="text-sm">Unsaved changes — save in this section before leaving.</p>
-        <Button variant="outline" onClick={() => applyAccountData(savedAccount)}>Discard changes</Button>
-      </div>}
+      {dirty && (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3">
+          <p role="status" className="text-sm">
+            Unsaved changes — save in this section before leaving.
+          </p>
+          <Button variant="outline" onClick={() => applyAccountData(savedAccount)}>
+            Discard changes
+          </Button>
+        </div>
+      )}
 
       <details className="bg-background mb-4 rounded-lg border p-3">
         <summary className="cursor-pointer font-medium">
@@ -558,7 +561,7 @@ export function AccountPage({ initialAccount }: { initialAccount: AccountDto }) 
                   />
                   {dobError ? (
                     <p className="flex items-start gap-1.5 text-sm text-red-600">
-                      <Info className="mt-0.5 h-4 w-4 flex-shrink-0" />
+                      <Info className="mt-0.5 h-4 w-4 shrink-0" />
                       {dobError}
                     </p>
                   ) : (
@@ -692,13 +695,34 @@ export function AccountPage({ initialAccount }: { initialAccount: AccountDto }) 
                   >
                     {deleteBusy ? "Deleting..." : "Delete account"}
                   </Button>
-                  <Dialog open={deleteConfirmation} onOpenChange={(open) => { if (!deleteBusy) setDeleteConfirmation(open); }}>
+                  <Dialog
+                    open={deleteConfirmation}
+                    onOpenChange={(open) => {
+                      if (!deleteBusy) setDeleteConfirmation(open);
+                    }}
+                  >
                     <DialogContent>
                       <DialogTitle>Delete your account?</DialogTitle>
-                      <DialogDescription>Your personal data will be anonymised and you will be signed out. Records required for finance, disputes and audit are retained. This cannot be undone.</DialogDescription>
+                      <DialogDescription>
+                        Your personal data will be anonymised and you will be signed out. Records
+                        required for finance, disputes and audit are retained. This cannot be
+                        undone.
+                      </DialogDescription>
                       {emailChangeError && <p role="alert">{emailChangeError}</p>}
-                      <Button variant="outline" disabled={deleteBusy} onClick={() => setDeleteConfirmation(false)}>Keep account</Button>
-                      <Button variant="destructive" disabled={deleteBusy} onClick={() => void handleDeleteAccount()}>{deleteBusy ? "Deleting…" : "Permanently delete account"}</Button>
+                      <Button
+                        variant="outline"
+                        disabled={deleteBusy}
+                        onClick={() => setDeleteConfirmation(false)}
+                      >
+                        Keep account
+                      </Button>
+                      <Button
+                        variant="destructive"
+                        disabled={deleteBusy}
+                        onClick={() => void handleDeleteAccount()}
+                      >
+                        {deleteBusy ? "Deleting…" : "Permanently delete account"}
+                      </Button>
                     </DialogContent>
                   </Dialog>
                 </div>

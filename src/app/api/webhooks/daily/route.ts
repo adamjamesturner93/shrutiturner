@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { recordAttendanceEvent } from "@/lib/classes/attendance-service";
 import { verifyDailyWebhookAuthorization } from "@/lib/daily/service";
 import { syncReplayAssetFromDailyWebhook } from "@/lib/replay/service";
 import { recordRetreatAttendanceEvent } from "@/lib/retreats/live-service";
@@ -104,24 +103,6 @@ export async function POST(request: Request) {
 
     if (!roomName || !userId || !type) {
       return NextResponse.json({ ignored: true });
-    }
-
-    const session = await db.classSession.findFirst({
-      where: {
-        dailyRoomName: roomName,
-      },
-      select: { id: true },
-    });
-
-    if (session) {
-      await recordAttendanceEvent({
-        sessionId: session.id,
-        userId,
-        type,
-        dailyParticipantId: getParticipantId(payload),
-        payload: payload as Record<string, unknown>,
-      });
-      return NextResponse.json({ ok: true });
     }
 
     const retreatDate = await db.retreatDate.findFirst({

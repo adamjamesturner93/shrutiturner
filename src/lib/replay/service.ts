@@ -1,9 +1,4 @@
-import {
-  ClassBookingStatus,
-  Prisma,
-  ReplayAssetStatus,
-  ReplayEntitlementAccessType,
-} from "@prisma/client";
+import { Prisma, ReplayAssetStatus, ReplayEntitlementAccessType } from "@prisma/client";
 import { canViewReplayAsset, canManageRetreatDate } from "@/lib/authz/access";
 import { isOwnerAdminRole } from "@/lib/authz/roles";
 import { createAdminActionLog } from "@/lib/admin/action-log-service";
@@ -11,7 +6,6 @@ import type { ReplayAssetSummaryDto, ReplayPlaybackAccessDto } from "@/lib/api/t
 import { deleteRecording } from "@/lib/daily/service";
 import { db } from "@/lib/db";
 import { getReplayDisputeHoldState } from "@/lib/billing/dispute-service";
-import { resolveReplayPolicyForClassSession } from "@/lib/replay/policy-service";
 
 function now() {
   return new Date();
@@ -222,9 +216,6 @@ export async function syncReplayAssetFromDailyWebhook(input: {
     },
   });
 
-  if (updated.resourceType === "class_session" && updated.classSessionId) {
-    await createClassReplayEntitlements(updated.id, updated.classSessionId);
-  }
   return updated;
 }
 
@@ -353,75 +344,6 @@ export async function revokeRetreatReplay(
     metadataJson: { retreatDateId },
   });
   return { replayAssetId, revokedAt };
-}
-
-async function createClassReplayEntitlements(replayAssetId: string, classSessionId: string) {
-  const policy = await resolveReplayPolicyForClassSession(classSessionId);
-  const session = await db.classSession.findUnique({
-    where: { id: classSessionId },
-    select: {
-      instructorUserId: true,
-      bookings: {
-        where: {
-          status: {
-            in: [ClassBookingStatus.booked, ClassBookingStatus.attended],
-          },
-        },
-        select: { userId: true },
-      },
-    },
-  });
-  if (!session) return;
-
-  const participantUserIds = Array.from(new Set(session.bookings.map((booking) => booking.userId)));
-  await db.$transaction([
-    ...participantUserIds.map((userId) =>
-      db.replayEntitlement.upsert({
-        where: {
-          replayAssetId_userId_accessType: {
-            replayAssetId,
-            userId,
-            accessType: ReplayEntitlementAccessType.participant,
-          },
-        },
-        create: {
-          replayAssetId,
-          userId,
-          accessType: ReplayEntitlementAccessType.participant,
-          startsAt: policy.entitlementStartsAt,
-          endsAt: policy.entitlementEndsAt,
-        },
-        update: {
-          startsAt: policy.entitlementStartsAt,
-          endsAt: policy.entitlementEndsAt,
-          revokedAt: null,
-          revokedByUserId: null,
-        },
-      })
-    ),
-    db.replayEntitlement.upsert({
-      where: {
-        replayAssetId_userId_accessType: {
-          replayAssetId,
-          userId: session.instructorUserId,
-          accessType: ReplayEntitlementAccessType.assigned_instructor,
-        },
-      },
-      create: {
-        replayAssetId,
-        userId: session.instructorUserId,
-        accessType: ReplayEntitlementAccessType.assigned_instructor,
-        startsAt: policy.entitlementStartsAt,
-        endsAt: policy.entitlementEndsAt,
-      },
-      update: {
-        startsAt: policy.entitlementStartsAt,
-        endsAt: policy.entitlementEndsAt,
-        revokedAt: null,
-        revokedByUserId: null,
-      },
-    }),
-  ]);
 }
 
 export async function getReplayPlaybackAccess(

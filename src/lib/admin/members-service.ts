@@ -1,8 +1,7 @@
 import { AcceptanceType, ClassBookingStatus, MembershipStatus, UserRole } from "@prisma/client";
 import { createAdminActionLog } from "@/lib/admin/action-log-service";
 import { db } from "@/lib/db";
-import { adjustCredits, getCreditBalance } from "@/lib/credits/credit-service";
-import { getReferralBalancePence } from "@/lib/referrals/referral-discount-service";
+import { getCreditBalance } from "@/lib/credits/credit-service";
 import { HEALTH_CATEGORIES } from "@/data/health-profile-data";
 import { getInstructorProfilesByIds } from "@/lib/content";
 import type { AdminHealthProfileDto, AdminLegalAgreementDto } from "@/lib/api/types";
@@ -252,10 +251,6 @@ export async function listAdminMembers(filters: {
         orderBy: { createdAt: "desc" },
         take: 1,
       },
-      referralEventsCreated: {
-        where: { status: "rewarded" },
-        select: { id: true },
-      },
       creditLedgerEntries: {
         orderBy: { createdAt: "desc" },
         take: 1,
@@ -285,7 +280,6 @@ export async function listAdminMembers(filters: {
     users.map(async (user) => {
       const membership = user.membershipSubscriptions[0] || null;
       const creditBalance = await getCreditBalance(user.id);
-      const referralBalancePence = await getReferralBalancePence(user.id);
       const metrics = bookingMetrics.get(user.id) || { totalBookings: 0, lastClassDate: null };
       const notification = toNotificationSnapshot({
         newsletterSubscriber: user.newsletterSubscriber,
@@ -312,16 +306,8 @@ export async function listAdminMembers(filters: {
         membershipLabel: mapMembershipLabel(membership?.plan || null, membership?.status || null),
         status:
           (membership?.status as
-            | "active"
-            | "paused"
-            | "cancelled"
-            | "expired"
-            | "past_due"
-            | undefined) || "active",
+            "active" | "paused" | "cancelled" | "expired" | "past_due" | undefined) || "active",
         creditBalance,
-        referralCode: user.referralCode || "",
-        referralsCount: user.referralEventsCreated.length,
-        referralBalance: Math.floor(referralBalancePence / 100),
         totalBookings: metrics.totalBookings,
         lastClassDate: metrics.lastClassDate?.toISOString().slice(0, 10) || null,
         notes: user.adminNotes || "",
@@ -366,10 +352,6 @@ export async function getAdminMemberDetail(userId: string) {
       creditLedgerEntries: {
         orderBy: { createdAt: "desc" },
         take: 20,
-      },
-      referralEventsCreated: {
-        where: { status: "rewarded" },
-        select: { id: true },
       },
       newsletterSubscriber: {
         select: {
@@ -420,7 +402,6 @@ export async function getAdminMemberDetail(userId: string) {
 
   const membership = user.membershipSubscriptions[0] || null;
   const creditBalance = await getCreditBalance(user.id);
-  const referralBalancePence = await getReferralBalancePence(user.id);
   const metrics = (await getBookingMetrics([user.id])).get(user.id) || {
     totalBookings: 0,
     lastClassDate: null,
@@ -492,16 +473,8 @@ export async function getAdminMemberDetail(userId: string) {
     membershipLabel: mapMembershipLabel(membership?.plan || null, membership?.status || null),
     status:
       (membership?.status as
-        | "active"
-        | "paused"
-        | "cancelled"
-        | "expired"
-        | "past_due"
-        | undefined) || "active",
+        "active" | "paused" | "cancelled" | "expired" | "past_due" | undefined) || "active",
     creditBalance,
-    referralCode: user.referralCode || "",
-    referralsCount: user.referralEventsCreated.length,
-    referralBalance: Math.floor(referralBalancePence / 100),
     totalBookings: metrics.totalBookings,
     lastClassDate: metrics.lastClassDate?.toISOString().slice(0, 10) || null,
     notes: user.adminNotes || "",
@@ -630,46 +603,4 @@ export async function updateAdminMember(
   }
 
   return detail;
-}
-
-export async function adminAdjustCredits(params: {
-  userId: string;
-  adminUserId: string;
-  delta: number;
-  reason: string;
-  requestId?: string | null;
-  requestPath?: string | null;
-  requestIp?: string | null;
-}) {
-  const beforeBalance = await getCreditBalance(params.userId);
-  await adjustCredits({
-    userId: params.userId,
-    adminUserId: params.adminUserId,
-    delta: params.delta,
-    reason: params.reason,
-  });
-
-  const member = await getAdminMemberDetail(params.userId);
-
-  if (member) {
-    await createAdminActionLog({
-      actorUserId: params.adminUserId,
-      actionType: "member_credits_adjusted",
-      targetType: "user",
-      targetId: params.userId,
-      reason: params.reason,
-      requestId: params.requestId,
-      requestPath: params.requestPath,
-      requestIp: params.requestIp,
-      oldValueJson: {
-        creditBalance: beforeBalance,
-      },
-      newValueJson: {
-        creditBalance: member.creditBalance,
-        delta: params.delta,
-      },
-    });
-  }
-
-  return member;
 }

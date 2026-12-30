@@ -1,37 +1,4 @@
-export type ReferralHistoryItemDto = {
-  id: string;
-  friend: string;
-  friendEmailMasked: string;
-  joinedAt: string;
-  status: string;
-  amountPence: number;
-  qualifiedAt: string | null;
-  rewardedAt: string | null;
-};
-
-export type ReferralSummaryDto = {
-  referralCode: string;
-  referralLink: string;
-  referralCount: number;
-  referralEarnedPence: number;
-  referralBalancePence: number;
-  history: ReferralHistoryItemDto[];
-};
-
 export type HealthDeclarationStatusDto = "incomplete" | "none_declared" | "context_declared";
-
-export type HealthProfileDto = {
-  declarationStatus: HealthDeclarationStatusDto;
-  conditions: Record<string, boolean>;
-  details: Record<string, string>;
-  tracksFlareCheckIns: boolean;
-  additionalNotes: string;
-  lastConfirmedAt: string;
-  lastUpdated: string;
-  needsReview: boolean;
-  reviewRequestedAt?: string | null;
-  reviewReason?: "admin_update" | "periodic" | null;
-};
 
 export type NotificationPreferencesDto = {
   userId: string;
@@ -81,7 +48,6 @@ export type AccountProfileDto = {
 export type AccountDto = {
   profile: AccountProfileDto;
   notifications: NotificationPreferencesDto;
-  referral: ReferralSummaryDto;
 };
 
 export type PostClassFeelingDto = "great" | "good" | "okay" | "tough" | "too-much";
@@ -104,22 +70,6 @@ export type AccountActivityDto = {
   pageInfo: {
     nextCursor: string | null;
   };
-};
-
-export type SessionFeedbackRequestDto =
-  | {
-      stage: "pre";
-      energyLevel: 1 | 2 | 3 | 4 | 5;
-      flareToday?: boolean;
-    }
-  | {
-      stage: "post";
-      feeling: PostClassFeelingDto;
-    };
-
-export type SessionFeedbackResponseDto = {
-  bookingId: string;
-  stage: "pre" | "post";
 };
 
 export type OnboardingStateDto = {
@@ -148,16 +98,6 @@ export type BlogEngagementDto = {
   commentCount: number;
   hasReacted: boolean;
   comments: BlogCommentDto[];
-};
-
-export type ContactSubmissionResponseDto = {
-  ok: boolean;
-  id: string;
-};
-
-export type CoachingApplicationResponseDto = {
-  ok: boolean;
-  id: string;
 };
 
 export type CoachingBillingPhase =
@@ -478,20 +418,6 @@ export type AdminRetreatSummaryDto = {
   normalPricePence: number;
 };
 
-export type AdminRetreatTemplateDto = {
-  previousDate?: { id: string; startsAt: string } | null;
-  slug: string;
-  title: string;
-  location: string;
-  retreatType: "in_person" | "online";
-  venueId: string | null;
-  venueSlug: string | null;
-  venueRoomsConfigured: boolean;
-  capacity: number;
-  pricePence: number;
-  paymentPolicy: "deposit" | "full_payment";
-};
-
 export type AdminRetreatVenueRoomGroupDto = {
   id: string;
   name: string;
@@ -767,101 +693,6 @@ export type AdminBlogCommentDto = {
   replyCount: number;
 };
 
-export type MembershipStateDto = {
-  membership: {
-    id: string;
-    plan: "movewell" | "instructor";
-    billingInterval: "monthly" | "annual";
-    isAnnual: boolean;
-    status: "active" | "paused" | "cancelled" | "expired" | "past_due";
-    label: string;
-    renewalDate: string | null;
-    classesPerWeek: number;
-    classesUsedThisWeek: number;
-    classesRemaining: number;
-    pricePence: number;
-    cancelAtPeriodEnd: boolean;
-    accessActive: boolean;
-    endsAt: string | null;
-    paymentIssue: {
-      status: "open" | "suspended";
-      graceEndsAt: string;
-      amountDuePence: number;
-      invoiceUrl: string | null;
-      suspendedAt: string | null;
-    } | null;
-    compliance: {
-      disclosureVersion: string | null;
-      disclosureAcceptedAt: string | null;
-      inInitialCoolingOff: boolean;
-      inRenewalCoolingOff: boolean;
-      trialEndsAt: string | null;
-      initialCoolingOffEndsAt: string | null;
-      renewalCoolingOffEndsAt: string | null;
-      renewalCoolingOffKind: "trial_conversion" | "annual_renewal" | null;
-    };
-  } | null;
-  credits: {
-    balance: number;
-    summary: Array<{
-      sourceId: string;
-      sourceLabel: string;
-      remaining: number;
-      expiresAt: string | null;
-    }>;
-  };
-  referral: {
-    balancePence: number;
-  };
-  complianceHistory: Array<{
-    id: string;
-    kind:
-      | "disclosure_acknowledged"
-      | "trial_reminder"
-      | "monthly_reminder"
-      | "annual_renewal_reminder"
-      | "renewal_cooling_off_notice"
-      | "end_of_contract_notice"
-      | "membership_cancelled"
-      | "cooling_off_cancellation"
-      | "refund_issued"
-      | "payment_failure_notice"
-      | "payment_recovery_notice";
-    status: string;
-    channel: string;
-    summary: string;
-    eventAt: string;
-  }>;
-};
-
-export type CreditCheckoutResponseDto = {
-  checkoutUrl: string;
-  sessionId: string;
-  discountPence: number;
-  discountSource?: "promo" | "referral" | "none";
-};
-
-export type MembershipCheckoutResponseDto = CreditCheckoutResponseDto;
-
-export type PublicPricingDto = {
-  currency: string;
-  source: "stripe" | "fallback";
-  membership: {
-    movewell: number;
-  };
-  membershipDisplay: {
-    movewellMonthly: number;
-    movewellAnnual?: number | null;
-    trialDays?: number | null;
-  };
-  credits: {
-    1: number;
-    3: number;
-    10: number;
-  };
-  creditsExpiryDays: number;
-};
-
 export type BillingHistoryItemDto = {
   id: string;
   createdAt: string;
@@ -885,39 +716,6 @@ export type DashboardSummaryDto = {
   healthDeclarationStatus: HealthDeclarationStatusDto;
   healthDeclarationLastConfirmedAt: string;
   healthDeclarationNeedsReview: boolean;
-  upcomingClasses: Array<{
-    bookingId: string;
-    sessionId: string;
-    classSlug: string;
-    className: string;
-    classType: string;
-    startsAtUtc: string;
-    durationMinutes: number;
-    entitlementType: "membership" | "credit" | "manual";
-  }>;
-  attendance: {
-    attendedCount: number;
-    thisWeekBookedCount: number;
-    currentStreakWeeks: number;
-    lastAttendedAt: string | null;
-  };
-  favourites: Array<{
-    classSlug: string;
-    className: string;
-    classType: string;
-    startsAtUtc: string | null;
-  }>;
-  suggestedClasses: Array<{
-    sessionId: string;
-    classSlug: string;
-    className: string;
-    classType: string;
-    startsAtUtc: string;
-    durationMinutes: number;
-  }>;
-  membership: MembershipStateDto["membership"];
-  credits: MembershipStateDto["credits"];
-  referral: MembershipStateDto["referral"];
   actions: Array<{
     id: string;
     priority: "action" | "overdue";
@@ -929,7 +727,7 @@ export type DashboardSummaryDto = {
   }>;
   upcoming: Array<{
     id: string;
-    kind: "coaching_payment" | "coaching_end" | "retreat_balance" | "retreat" | "class";
+    kind: "coaching_payment" | "coaching_end" | "retreat_balance" | "retreat";
     title: string;
     detail: string;
     at: string;
@@ -938,7 +736,7 @@ export type DashboardSummaryDto = {
     href: string;
   }>;
   services: Array<{
-    id: "coaching" | "retreats" | "classes" | "membership";
+    id: "coaching" | "retreats";
     title: string;
     status: string;
     href: string;
@@ -947,36 +745,6 @@ export type DashboardSummaryDto = {
 
 export type AdminDashboardSummaryDto = {
   coachingTodos: CoachingAdminTodoDto[];
-  today: {
-    date: string;
-    sessions: number;
-    liveNow: number;
-    booked: number;
-    capacity: number;
-  };
-  upcoming: Array<{
-    id: string;
-    title: string;
-    type: string;
-    startsAtUtc: string;
-    durationMinutes: number;
-    bookedCount: number;
-    capacity: number;
-    status: "draft" | "scheduled" | "live" | "completed" | "cancelled";
-  }>;
-  nearFull: Array<{
-    id: string;
-    title: string;
-    type: string;
-    startsAtUtc: string;
-    bookedCount: number;
-    capacity: number;
-  }>;
-  trends: Array<{
-    date: string;
-    booked: number;
-    attended: number;
-  }>;
 };
 
 export type AdminEmailDeliveryHealthDto = {
@@ -997,89 +765,6 @@ export type AdminEmailDeliveryHealthDto = {
     lastError: string | null;
     updatedAt: string;
   }>;
-};
-
-export type ClassSessionListItemDto = {
-  id: string;
-  classDefinitionSlug: string;
-  title: string;
-  type: string;
-  level: string;
-  localDate: string | null;
-  startsAtUtc: string;
-  endsAtUtc: string;
-  timezone: string;
-  durationMinutes: number;
-  capacity: number;
-  status: "draft" | "scheduled" | "live" | "completed" | "cancelled";
-  instructorProfileEntryId: string | null;
-  instructorName: string | null;
-  instructorBio: string | null;
-  instructorAvatarUrl: string | null;
-  spotsRemaining: number;
-  bookedCount: number;
-  waitlistCount: number;
-  dailyRoomUrl: string | null;
-  roomSetupStatus?: "pending" | "ready" | "failed";
-  roomSetupError?: string | null;
-  communityModeEnabled: boolean;
-  isRecorded?: boolean;
-  recordingScope?: string | null;
-  replayAvailable?: boolean;
-  replayAccessDurationDays?: number | null;
-  chatEnabled?: boolean;
-  participantMicDefaultMuted?: boolean;
-  participantCameraDefaultOff?: boolean;
-  threeHourOutcome?: "pending" | "reminded" | "cancelled_no_attendance";
-  joinWindowOpensAt: string;
-  preJoinWindowMinutes: number;
-  lateJoinCutoffMinutes: number;
-  lateJoinCutoffAt: string;
-  emptyClassAutoCancelWindowMinutes: number;
-  isBookedByCurrentUser: boolean;
-  myBookingStatus: "booked" | "cancelled" | "attended" | "no_show" | null;
-  hasPreviouslyJoinedCurrentUser: boolean;
-  waitlistPosition: number | null;
-  currentUserCheckInMode?: "energy_only" | "energy_and_flare";
-};
-
-export type ClassBookingDto = {
-  id: string;
-  userId: string;
-  firstName: string;
-  lastName: string;
-  email: string;
-  status: "booked" | "cancelled" | "attended" | "no_show";
-  bookedAt: string;
-  firstJoinedAt: string | null;
-  lastJoinedAt: string | null;
-  lastLeftAt: string | null;
-  joinCount: number;
-  attendanceSource: "daily" | "manual" | null;
-  healthConditions: string[];
-  attendedClassesCount: number;
-  preClassEnergyLevel: 1 | 2 | 3 | 4 | 5 | null;
-  preClassFlareToday: boolean;
-  preClassSubmittedAt: string | null;
-};
-
-export type ClassWaitlistDto = {
-  id: string;
-  userId: string;
-  firstName: string;
-  lastName: string;
-  email: string;
-  status: "waiting" | "promoted" | "removed";
-  position: number;
-  createdAt: string;
-};
-
-export type ClassSessionDetailDto = ClassSessionListItemDto & {
-  notes: string;
-  cancelReason: string | null;
-  instructorUserId: string;
-  bookings: ClassBookingDto[];
-  waitlist: ClassWaitlistDto[];
 };
 
 export type AdminNewsletterCampaignDetailDto = {
@@ -1155,13 +840,6 @@ export type PlatformSettingsDto = {
   gaMeasurementId: string | null;
 };
 
-export type ClassOperationalSettingsDto = {
-  preJoinWindowMinutes: number;
-  lateJoinCutoffMinutes: number;
-  creditRefundWindowMinutes: number;
-  emptyClassAutoCancelWindowMinutes: number;
-};
-
 export type AdminMemberListItemDto = {
   hasLegacyServices?: boolean;
   id: string;
@@ -1174,9 +852,6 @@ export type AdminMemberListItemDto = {
   membershipLabel: string;
   status: string;
   creditBalance: number;
-  referralCode: string;
-  referralsCount: number;
-  referralBalance: number;
   totalBookings: number;
   lastClassDate: string | null;
   notes: string;
@@ -1263,18 +938,3 @@ export type AdminMemberDetailDto = AdminMemberListItemDto & {
   legalAgreements: AdminLegalAgreementDto[];
   legalAcceptanceHistory: AdminLegalAcceptanceHistoryDto[];
 };
-
-export type BookSessionResultDto =
-  | {
-      status: "booked";
-      bookingId: string;
-      sessionId: string;
-      bookingMode: "membership" | "credit" | "manual";
-    }
-  | {
-      status: "waitlisted";
-      waitlistEntryId: string;
-      sessionId: string;
-      position: number;
-      bookingMode: "waitlist";
-    };

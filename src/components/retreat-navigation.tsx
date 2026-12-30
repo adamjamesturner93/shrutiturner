@@ -124,7 +124,7 @@ export function RetreatNavigation({ mobile = false }: { mobile?: boolean }) {
                   className="h-12 w-12 shrink-0 rounded-lg object-cover"
                 />
               ) : null}
-              <div className="min-w-0 break-words">
+              <div className="min-w-0 wrap-break-word">
                 <p className="leading-snug font-medium">{entry.title}</p>
                 <p className="text-muted-foreground mt-1 text-sm">
                   {entry.format} · {entry.date}

@@ -4,11 +4,6 @@ import AuthCodeEmail from "@/emails/auth-code";
 import BirthdayEmail from "@/emails/birthday";
 import BlogCommentNotificationEmail from "@/emails/blog-comment-notification";
 import BlogPostEmail from "@/emails/blog-post";
-import ClassBookingEmail from "@/emails/class-booking";
-import ClassCancellationEmail from "@/emails/class-cancellation";
-import ClassReminderEmail from "@/emails/class-reminder";
-import ClassUnbookingEmail from "@/emails/class-unbooking";
-import ClassWaitlistEmail from "@/emails/class-waitlist";
 import CoachingApplicationApprovedEmail from "@/emails/coaching-application-approved";
 import CoachingApplicationConfirmationEmail from "@/emails/coaching-application-confirmation";
 import CoachingApplicationNotificationEmail from "@/emails/coaching-application-notification";
@@ -25,17 +20,14 @@ import CoachingPaymentReminderEmail from "@/emails/coaching-payment-reminder";
 import CoachingWaitlistLeftNotificationEmail from "@/emails/coaching-waitlist-left-notification";
 import ContactConfirmationEmail from "@/emails/contact-confirmation";
 import ContactNotificationEmail from "@/emails/contact-notification";
-import CreditsExpiringEmail from "@/emails/credits-expiring";
 import GiftRedemptionEmail from "@/emails/gift-redemption";
 import HealthProfileReviewRequestedEmail from "@/emails/health-profile-review-requested";
 import HealthProfileUpdatedNotificationEmail from "@/emails/health-profile-updated-notification";
-import InstructorNotificationEmail from "@/emails/instructor-notification";
 import NewsletterVerificationEmail from "@/emails/newsletter-verification";
 import NewsletterEmail from "@/emails/newsletter";
 import OnboardingEmail from "@/emails/onboarding";
 import ProgrammeUpdateEmail from "@/emails/programme-update";
 import PurchaseConfirmationEmail from "@/emails/purchase-confirmation";
-import ReferralRewardEmail from "@/emails/referral-reward";
 import RetreatBalanceDueEmail from "@/emails/retreat-balance-due";
 import RetreatBookingAdminEmail from "@/emails/retreat-booking-admin";
 import RetreatBookingEmail from "@/emails/retreat-booking";
@@ -50,10 +42,8 @@ import { paymentReturnedCopy } from "@/lib/retreats/payment-copy";
 import RetreatRegistrationEmail from "@/emails/retreat-registration";
 import RetreatRemainderEmail from "@/emails/retreat-remainder";
 import SecurityAlertEmail from "@/emails/security-alert";
-import SubscriptionNoticeEmail from "@/emails/subscription-notice";
 import UnsubscribeRequestEmail from "@/emails/unsubscribe-request";
 import WelcomeEmail from "@/emails/welcome";
-import WinBackEmail from "@/emails/win-back";
 import WorkshopCancelledEmail from "@/emails/workshop-cancelled";
 
 export const emailFixtures = [
@@ -77,11 +67,6 @@ export const emailFixtures = [
     }),
   },
   { name: "blog-post", element: createElement(BlogPostEmail, {}) },
-  { name: "class-booking", element: createElement(ClassBookingEmail, {}) },
-  { name: "class-cancellation", element: createElement(ClassCancellationEmail, {}) },
-  { name: "class-reminder", element: createElement(ClassReminderEmail, {}) },
-  { name: "class-unbooking", element: createElement(ClassUnbookingEmail, {}) },
-  { name: "class-waitlist", element: createElement(ClassWaitlistEmail, {}) },
   {
     name: "coaching-application-approved",
     element: createElement(CoachingApplicationApprovedEmail, {
@@ -213,7 +198,6 @@ export const emailFixtures = [
       message: "Your programme begins soon. Review your setup in My Studio.",
     }),
   },
-  { name: "credits-expiring", element: createElement(CreditsExpiringEmail, {}) },
   {
     name: "gift-redemption",
     element: createElement(GiftRedemptionEmail, {
@@ -238,7 +222,6 @@ export const emailFixtures = [
       memberUrl: "https://shrutiturner.co.uk/dashboard",
     }),
   },
-  { name: "instructor-notification", element: createElement(InstructorNotificationEmail, {}) },
   {
     name: "newsletter-verification",
     element: createElement(NewsletterVerificationEmail, {
@@ -259,7 +242,6 @@ export const emailFixtures = [
     }),
   },
   { name: "purchase-confirmation", element: createElement(PurchaseConfirmationEmail, {}) },
-  { name: "referral-reward", element: createElement(ReferralRewardEmail, {}) },
   {
     name: "retreat-balance-due",
     element: createElement(RetreatBalanceDueEmail, {
@@ -366,21 +348,12 @@ export const emailFixtures = [
     }),
   },
   {
-    name: "subscription-notice",
-    element: createElement(SubscriptionNoticeEmail, {
-      preview: "Your update",
-      title: "Your booking update",
-      paragraphs: ["Review this update in My Studio."],
-    }),
-  },
-  {
     name: "unsubscribe-request",
     element: createElement(UnsubscribeRequestEmail, {
       unsubscribeUrl: "https://shrutiturner.co.uk/dashboard",
     }),
   },
   { name: "welcome", element: createElement(WelcomeEmail, {}) },
-  { name: "win-back", element: createElement(WinBackEmail, {}) },
   {
     name: "workshop-cancelled",
     element: createElement(WorkshopCancelledEmail, {
@@ -440,14 +413,6 @@ export const emailVariants = [
       supportUrl: "https://shrutiturner.co.uk/contact",
     }),
   },
-  {
-    name: "class-waitlist-promoted",
-    element: createElement(ClassWaitlistEmail, { variant: "promoted" }),
-  },
-  ...(["last-cancel", "no-attendance-cancelled"] as const).map((type) => ({
-    name: `instructor-${type}`,
-    element: createElement(InstructorNotificationEmail, { type }),
-  })),
   {
     name: "gift-redemption-purchaser",
     element: createElement(GiftRedemptionEmail, {

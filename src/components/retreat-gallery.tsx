@@ -46,7 +46,7 @@ export function RetreatGallery({ images }: { images: GalleryImage[] }) {
               src={item.url}
               alt={item.alt}
               loading="lazy"
-              className="aspect-[4/3] w-full object-cover"
+              className="aspect-4/3 w-full object-cover"
               style={{
                 objectPosition: `${item.focalPoint?.x ?? 50}% ${item.focalPoint?.y ?? 50}%`,
               }}
