@@ -24,6 +24,8 @@ function loadEnvFile(path: string) {
 }
 
 loadEnvFile(".env");
+// Tests must never reach a real Daily account.
+process.env.DAILY_API_KEY = "";
 
 const connectionString = testDatabaseUrl();
 

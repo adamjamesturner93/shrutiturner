@@ -1,4 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const createCallObjectMock = vi.hoisted(() => vi.fn());
+vi.mock("@daily-co/daily-js", () => ({ default: { createCallObject: createCallObjectMock } }));
 
 type MockCallObject = {
   leave: ReturnType<typeof vi.fn>;
@@ -29,10 +32,6 @@ describe("daily client managed call lifecycle", () => {
     vi.resetModules();
   });
 
-  afterEach(() => {
-    delete (globalThis as { window?: unknown }).window;
-  });
-
   it("releases the previous call object before creating a new one", async () => {
     const firstCallObject = createMockCallObject();
     const secondCallObject = createMockCallObject();
@@ -41,11 +40,7 @@ describe("daily client managed call lifecycle", () => {
       .mockReturnValueOnce(firstCallObject)
       .mockReturnValueOnce(secondCallObject);
 
-    (globalThis as { window?: unknown }).window = {
-      DailyIframe: {
-        createCallObject,
-      },
-    };
+    createCallObjectMock.mockImplementation(createCallObject);
 
     const { createManagedCallObject, releaseManagedCallObject } =
       await import("@/lib/daily/client");
@@ -67,9 +62,6 @@ describe("daily client managed call lifecycle", () => {
 });
 
 describe("concurrent Daily creation", () => {
-  afterEach(() => {
-    delete (globalThis as { window?: unknown }).window;
-  });
   it("serializes overlapping creates and waits for asynchronous destroy", async () => {
     vi.resetModules();
     let finishDestroy!: () => void;
@@ -80,7 +72,7 @@ describe("concurrent Daily creation", () => {
     first.destroy.mockReturnValue(destroyed);
     const second = createMockCallObject();
     const factory = vi.fn().mockReturnValueOnce(first).mockReturnValueOnce(second);
-    (globalThis as { window?: unknown }).window = { DailyIframe: { createCallObject: factory } };
+    createCallObjectMock.mockImplementation(factory);
     const { createManagedCallObject, releaseManagedCallObject } =
       await import("@/lib/daily/client");
     const one = createManagedCallObject();

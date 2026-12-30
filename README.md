@@ -79,6 +79,8 @@ Useful commands:
   - Bootstraps the local app with admin users, current legal documents, local member scenarios, example members and retreat inventory.
 - `pnpm run prisma:seed:preview`
   - Creates preview-safe owner/member/instructor accounts using clearly fake `*.preview.invalid` email addresses.
+- `pnpm exec tsx scripts/staging-test-workshop.ts create --email=you@example.com`
+  - Creates one online workshop with made-up paid attendees in staging, replacing the previous one. Use `remove` instead of `create` to delete it.
 - Use `pnpm run db:reset:local` when you want a clean local rebuild from migrations plus the local seed.
 - Use `PREVIEW_FIXTURE_NAMESPACE=<label> pnpm run prisma:seed:preview` to reseed preview/test environments without colliding with other fixture sets.
 
@@ -211,6 +213,7 @@ Email analytics + reconciliation:
 
 - Postmark webhook ingestion:
   - `POST /api/webhooks/postmark`
+  - Postmark does not sign webhooks. Set HTTP authentication on each one, with username `postmark` and the value of `POSTMARK_WEBHOOK_SECRET` as the password.
 - Manual backfill:
   - `pnpm run sync:postmark`
 
@@ -225,11 +228,21 @@ Turnstile environment variables:
 - `NEXT_PUBLIC_TURNSTILE_SITE_KEY`
 - `TURNSTILE_SECRET_KEY`
 
+Daily webhooks (attendance and recording status):
+
+- Daily posts to `POST /api/webhooks/daily` and signs each request.
+- Create a secret with `openssl rand -base64 32`, save it as `DAILY_WEBHOOK_SECRET` and deploy it first. Daily checks the endpoint while registering it and refuses if the signature is not accepted.
+- Register with `POST https://api.daily.co/v1/webhooks`, passing the same value as `hmac`, the endpoint as `url`, and `eventTypes`: `participant.joined`, `participant.left`, `recording.ready-to-download`, `recording.error`.
+- Use a separate webhook and secret for staging and production.
+
 ## Preview-safe jobs and focused E2E
 
 - Scheduled jobs are registered centrally in `src/lib/jobs/registry.ts`.
 - The infra-only cron endpoint is `POST /api/internal/jobs/[jobName]`.
-- Protect cron requests with `INTERNAL_JOB_SECRET` and send it as `Authorization: Bearer <secret>`.
+- `vercel.json` runs `GET /api/internal/jobs/daily` once a day, between 08:00 and 09:00 UTC, in production only. Vercel's Hobby plan does not allow more frequent runs. It runs the jobs in `DAILY_JOBS` and needs `CRON_SECRET`, which Vercel sends itself.
+- That run sends "tomorrow" reminders, prepares rooms, clears old workshop chat, retries refunds for cancelled events, and retries emails less than two days old.
+- Health-data retention and replay clean-up delete data permanently and are not scheduled.
+- Protect other job requests with `INTERNAL_JOB_SECRET` and send it as `Authorization: Bearer <secret>`.
 - Jobs marked `previewSafe: false` are skipped automatically when `VERCEL_ENV=preview`.
 - Add new framework jobs by:
   - implementing a pure infrastructure handler under `src/lib/jobs/**`

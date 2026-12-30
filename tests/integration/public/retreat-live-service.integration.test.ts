@@ -92,6 +92,23 @@ describe("retreat live persistence", () => {
     expect(message.text).toBe("Hello retreat!");
     await expect(listRetreatChatMessages(retreatDate.id, attendee.id)).resolves.toHaveLength(1);
 
+    // Someone joining late sees the latest discussion, oldest first.
+    await db.retreatLiveChatMessage.createMany({
+      data: Array.from({ length: 251 }, (_, index) => ({
+        retreatDateId: retreatDate.id,
+        senderUserId: attendee.id,
+        text: `Later ${index}`,
+        createdAt: new Date(Date.now() + 1000 + index),
+        expiresAt: new Date(Date.now() + 60 * 60_000),
+      })),
+    });
+    const recent = await listRetreatChatMessages(retreatDate.id, attendee.id);
+    expect(recent).toHaveLength(250);
+    expect([recent[0].text, recent.at(-1)?.text]).toEqual(["Later 1", "Later 250"]);
+    await db.retreatLiveChatMessage.deleteMany({
+      where: { retreatDateId: retreatDate.id, text: { startsWith: "Later " } },
+    });
+
     const joinedAt = new Date("2026-08-09T10:00:00.000Z");
     const leftAt = new Date("2026-08-09T10:15:30.000Z");
     await recordRetreatAttendanceEvent({
@@ -118,11 +135,21 @@ describe("retreat live persistence", () => {
       type: "left",
       occurredAt: leftAt,
     });
+    // A repeated, older join must not reopen a finished session.
+    await recordRetreatAttendanceEvent({
+      retreatDateId: retreatDate.id,
+      userId: attendee.id,
+      bookingId: booking.id,
+      dailySessionId: "daily-session-1",
+      type: "joined",
+      occurredAt: joinedAt,
+    });
     const attendance = await db.retreatLiveAttendance.findMany({
       where: { retreatDateId: retreatDate.id },
     });
     expect(attendance).toHaveLength(1);
     expect(attendance[0].durationSeconds).toBe(930);
+    expect(attendance[0].leftAt).toEqual(leftAt);
 
     await updateRetreatLiveLifecycle({
       retreatDateId: retreatDate.id,

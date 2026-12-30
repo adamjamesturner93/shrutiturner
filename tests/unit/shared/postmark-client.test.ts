@@ -249,4 +249,12 @@ describe("postmark delivery dispatcher", () => {
       skipped: 0,
     });
   });
+
+  it("leaves emails older than two days for an admin", async () => {
+    emailDeliveryFindManyMock.mockResolvedValue([]);
+    await processDueEmailDeliveries();
+    const { createdAt } = emailDeliveryFindManyMock.mock.calls[0][0].where;
+    const hours = (Date.now() - createdAt.gte.getTime()) / (60 * 60 * 1000);
+    expect(hours).toBeCloseTo(48, 1);
+  });
 });

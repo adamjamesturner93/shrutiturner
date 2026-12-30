@@ -1,10 +1,6 @@
 import { NextResponse } from "next/server";
 import { ingestPostmarkEvent, verifyPostmarkWebhook } from "@/lib/postmark/webhook-service";
 
-function getSignatureHeader(req: Request) {
-  return req.headers.get("x-postmark-signature") || req.headers.get("x-postmark-webhook-signature");
-}
-
 export async function POST(req: Request) {
   const secret = process.env.POSTMARK_WEBHOOK_SECRET;
   if (!secret) {
@@ -14,15 +10,13 @@ export async function POST(req: Request) {
     );
   }
 
-  const raw = await req.text();
-  const signature = getSignatureHeader(req);
-  if (!verifyPostmarkWebhook(raw, signature, secret)) {
-    return NextResponse.json({ message: "Invalid Postmark webhook signature." }, { status: 401 });
+  if (!verifyPostmarkWebhook(req.headers.get("authorization"), secret)) {
+    return NextResponse.json({ message: "Invalid Postmark webhook credentials." }, { status: 401 });
   }
 
   let parsed: unknown;
   try {
-    parsed = JSON.parse(raw);
+    parsed = await req.json();
   } catch {
     return NextResponse.json({ message: "Invalid JSON payload." }, { status: 400 });
   }
@@ -35,7 +29,8 @@ export async function POST(req: Request) {
     }
     return NextResponse.json({ ok: true, processed: events.length });
   } catch (error) {
+    // Postmark retries server errors but drops the event on any other failure.
     console.error("POST /api/webhooks/postmark failed", error);
-    return NextResponse.json({ message: "Failed to process Postmark webhook." }, { status: 400 });
+    return NextResponse.json({ message: "Failed to process Postmark webhook." }, { status: 500 });
   }
 }

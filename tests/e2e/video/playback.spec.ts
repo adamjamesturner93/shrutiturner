@@ -30,14 +30,19 @@ test("workshop playback, layout, mute notification and disconnection", async ({ 
           isLocal:false, isInstructor:false, isMuted:true, isCameraOn:false,
           audioTrack:null, videoTrack:track };
         const handlers = {};
-        let audio = true;
+        window.subscriptionUpdates = [];
         const local = {session_id:'local', user_id:'guest', user_name:'Test attendee', local:true, tracks:{}};
         const owner = {session_id:'host', user_id:'host', user_name:'Host', owner:true, tracks:{}};
+        let audio = true;
+        window.roomParticipants = {local, host:owner};
+        window.testTrack = track;
         window.DailyIframe = {createCallObject: () => ({
           on: (name, handler) => { (handlers[name] ||= []).push(handler); }, off: () => {},
-          join: async () => {}, leave: async () => {}, destroy: async () => {},
-          participants: () => ({local, host:owner}), localAudio: () => audio,
+          join: async (options) => { (window.joinOptions ||= []).push(options); }, leave: async () => {}, destroy: async () => {},
+          participants: () => window.roomParticipants, localAudio: () => audio,
           setLocalAudio: (value) => { audio = value; }, setLocalVideo: () => {},
+          updateParticipants: (updates) => { window.subscriptionUpdates.push(updates); },
+          updateReceiveSettings: async () => ({}),
         })};
         window.fetch = async () => ({ok:true, json:async () => ({token:'test',roomUrl:'https://test.daily.co/test'})});
         window.emitCallEvent = (name, data) => (handlers[name] || []).forEach(fn => fn(data));
@@ -77,6 +82,14 @@ test("workshop playback, layout, mute notification and disconnection", async ({ 
           onResolve: (options: { filter: RegExp }, handler: () => object) => void;
           onLoad: (options: { filter: RegExp; namespace: string }, handler: () => object) => void;
         }) {
+          plugin.onResolve({ filter: /^@daily-co\/daily-js$/ }, () => ({
+            path: "daily",
+            namespace: "mock-daily",
+          }));
+          plugin.onLoad({ filter: /.*/, namespace: "mock-daily" }, () => ({
+            contents: "export default window.DailyIframe;",
+            loader: "js",
+          }));
           plugin.onResolve({ filter: /auth-context$/ }, () => ({
             path: "auth",
             namespace: "mock-auth",
@@ -152,15 +165,96 @@ test("workshop playback, layout, mute notification and disconnection", async ({ 
       data: { type: "moderation", action: "mute", targetUserId: "guest" },
     });
   });
+  // An attendee cannot end the session or impersonate the host in chat.
+  await page.evaluate(() => {
+    const emit = (window as unknown as { emitCallEvent: (name: string, data?: unknown) => void })
+      .emitCallEvent;
+    emit("app-message", { fromId: "local", data: { type: "room-ended" } });
+    emit("app-message", {
+      fromId: "local",
+      data: {
+        type: "chat-message",
+        message: { id: "m1", text: "Forged", sender: "Host", userId: "host", type: "announcement" },
+      },
+    });
+  });
+  await expect(page.getByRole("button", { name: "Leave", exact: true })).toBeVisible();
+  const chat = page.getByRole("log");
+  await expect(chat).toContainText("Test attendee");
+  await expect(chat).not.toContainText("Host");
+  expect(
+    await page.evaluate(
+      () =>
+        (window as unknown as { subscriptionUpdates: Record<string, unknown>[] })
+          .subscriptionUpdates[0]
+    )
+  ).toEqual({
+    host: {
+      setSubscribedTracks: { audio: true, video: true, screenVideo: false, screenAudio: false },
+    },
+  });
   await expect(page.getByRole("status")).toContainText(
     "Your instructor muted your microphone. You can unmute when you’re ready."
   );
   await page.getByRole("button", { name: "Unmute", exact: true }).click();
   await expect(page.getByRole("button", { name: "Mute", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Dismiss", exact: true }).click();
-  await page.evaluate(() =>
-    (window as unknown as { emitCallEvent: (name: string) => void }).emitCallEvent("left-meeting")
-  );
+  // Only a host's screen is shown, even if an attendee's somehow reached the room.
+  const share = (id: "host" | "local2", owner: boolean) =>
+    page.evaluate(
+      ([sessionId, isOwner]) => {
+        const room = window as unknown as {
+          roomParticipants: Record<string, unknown>;
+          testTrack: MediaStreamTrack;
+          emitCallEvent: (name: string) => void;
+        };
+        room.roomParticipants = {
+          ...room.roomParticipants,
+          [String(sessionId)]: {
+            session_id: sessionId,
+            user_id: sessionId,
+            user_name: isOwner ? "Host" : "Another attendee",
+            owner: isOwner,
+            tracks: { screenVideo: { state: "playable", persistentTrack: room.testTrack } },
+          },
+        };
+        room.emitCallEvent("participant-updated");
+      },
+      [id, owner] as const
+    );
+  await share("local2", false);
+  await expect(page.getByLabel("Another attendee’s shared screen")).toHaveCount(0);
+  await share("host", true);
+  await expect(page.getByLabel("Host’s shared screen")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Share screen" })).toHaveCount(0);
+
+  const network = (networkState: string) =>
+    page.evaluate(
+      (state) =>
+        (
+          window as unknown as { emitCallEvent: (name: string, data: unknown) => void }
+        ).emitCallEvent("network-quality-change", { networkState: state }),
+      networkState
+    );
+  await network("bad");
+  await expect(page.getByText("Your connection is weak.", { exact: false })).toBeVisible();
+  await network("good");
+  await expect(page.getByText("Your connection is weak.", { exact: false })).toHaveCount(0);
+
+  const drop = () =>
+    page.evaluate(() =>
+      (window as unknown as { emitCallEvent: (name: string) => void }).emitCallEvent("left-meeting")
+    );
+  await page.getByRole("button", { name: "Mute", exact: true }).click();
+  await drop();
+  await page.getByRole("button", { name: "Rejoin", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Leave", exact: true })).toBeVisible();
+  expect(
+    await page.evaluate(() =>
+      (window as unknown as { joinOptions: { startAudioOff: boolean }[] }).joinOptions.at(-1)
+    )
+  ).toMatchObject({ startAudioOff: true });
+  await drop();
   await expect(
     page.getByRole("heading", { name: "You’re no longer in the workshop" })
   ).toBeVisible();

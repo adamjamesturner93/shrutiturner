@@ -31,14 +31,14 @@ describe("POST /api/webhooks/postmark", () => {
     });
   });
 
-  it("returns 401 for invalid signatures", async () => {
+  it("returns 401 for invalid credentials", async () => {
     verifyPostmarkWebhookMock.mockReturnValue(false);
 
     const response = await route.POST(
       new Request("http://localhost/api/webhooks/postmark", {
         method: "POST",
         headers: {
-          "x-postmark-signature": "bad",
+          authorization: "Basic bad",
         },
         body: JSON.stringify({ RecordType: "Delivered" }),
       })
@@ -46,7 +46,7 @@ describe("POST /api/webhooks/postmark", () => {
 
     expect(response.status).toBe(401);
     await expect(response.json()).resolves.toEqual({
-      message: "Invalid Postmark webhook signature.",
+      message: "Invalid Postmark webhook credentials.",
     });
   });
 
@@ -57,7 +57,7 @@ describe("POST /api/webhooks/postmark", () => {
       new Request("http://localhost/api/webhooks/postmark", {
         method: "POST",
         headers: {
-          "x-postmark-signature": "sig",
+          authorization: "Basic ok",
         },
         body: JSON.stringify(payload),
       })
@@ -73,7 +73,7 @@ describe("POST /api/webhooks/postmark", () => {
       new Request("http://localhost/api/webhooks/postmark", {
         method: "POST",
         headers: {
-          "x-postmark-signature": "sig",
+          authorization: "Basic ok",
         },
         body: "{not-json}",
       })
@@ -81,5 +81,17 @@ describe("POST /api/webhooks/postmark", () => {
 
     expect(response.status).toBe(400);
     await expect(response.json()).resolves.toEqual({ message: "Invalid JSON payload." });
+  });
+
+  it("asks Postmark to retry when an event cannot be saved", async () => {
+    ingestPostmarkEventMock.mockRejectedValue(new Error("database unavailable"));
+    const response = await route.POST(
+      new Request("http://localhost/api/webhooks/postmark", {
+        method: "POST",
+        headers: { authorization: "Basic ok" },
+        body: JSON.stringify({ RecordType: "Bounce" }),
+      })
+    );
+    expect(response.status).toBe(500);
   });
 });

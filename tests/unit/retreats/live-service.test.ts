@@ -15,12 +15,15 @@ const setUpRetreatOnlineRoomMock = vi.fn();
 const assertCurrentAcceptancesMock = vi.fn();
 const findRetreatAttendancesMock = vi.fn();
 const updateRoomPermissionsMock = vi.fn();
+const listRoomParticipantsMock = vi.fn();
+const findEntitlementsMock = vi.fn();
 
 vi.mock("@/lib/db", () => ({
   db: {
     replayAsset: { findFirst: findReplayMock },
     retreatBooking: { findFirst: findBookingMock },
     retreatDate: { findUnique: findRetreatDateMock, update: updateRetreatDateMock },
+    retreatOnlineAccessEntitlement: { findMany: findEntitlementsMock },
     retreatLiveAttendance: { findMany: findRetreatAttendancesMock },
     user: { findUniqueOrThrow: findUserOrThrowMock },
   },
@@ -46,6 +49,7 @@ vi.mock("@/lib/legal/acceptance-service", () => ({
 
 vi.mock("@/lib/daily/service", () => ({
   updateRoomPermissions: updateRoomPermissionsMock,
+  listRoomParticipants: listRoomParticipantsMock,
 }));
 
 const service = await import("@/lib/retreats/live-service");
@@ -93,6 +97,8 @@ describe("retreat live access boundaries", () => {
     assertCurrentAcceptancesMock.mockResolvedValue([]);
     findRetreatAttendancesMock.mockResolvedValue([]);
     updateRoomPermissionsMock.mockResolvedValue({});
+    listRoomParticipantsMock.mockRejectedValue(new Error("DAILY_ROOM_PRESENCE_FAILED"));
+    findEntitlementsMock.mockResolvedValue([]);
     findUserOrThrowMock.mockResolvedValue({
       firstName: "Asha",
       lastName: "Khan",
@@ -286,6 +292,58 @@ describe("retreat live access boundaries", () => {
       },
     });
     expect(result.dailySyncStatus).toBe("synced");
+  });
+});
+
+describe("who a view change reaches", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    canManageRetreatDateMock.mockImplementation(async (userId: string) =>
+      userId.startsWith("host")
+    );
+    findRetreatDateMock.mockResolvedValue(booking().retreatDate);
+    updateRetreatDateMock.mockResolvedValue(booking().retreatDate);
+    updateRoomPermissionsMock.mockResolvedValue({});
+  });
+  const change = () =>
+    service.updateRetreatDisplayMode({
+      retreatDateId: "retreat_1",
+      userId: "host_1",
+      mode: "presenter",
+    });
+
+  it("uses who Daily says is present, skipping stale sessions and hosts", async () => {
+    findRetreatAttendancesMock.mockResolvedValue([{ dailySessionId: "closed_tab" }]);
+    findEntitlementsMock.mockResolvedValue([{ userId: "guest" }]);
+    const participants = [
+      { sessionId: "guest_session", userId: "guest" },
+      { sessionId: "host_session", userId: "host_1" },
+    ];
+    listRoomParticipantsMock.mockResolvedValue({ participants, complete: true });
+    await change();
+    expect(Object.keys(updateRoomPermissionsMock.mock.calls[0][0].data)).toEqual(["guest_session"]);
+
+    // If Daily lists only some people, recorded sessions fill the gap.
+    listRoomParticipantsMock.mockResolvedValue({ participants, complete: false });
+    await change();
+    expect(Object.keys(updateRoomPermissionsMock.mock.calls[1][0].data)).toEqual([
+      "guest_session",
+      "closed_tab",
+    ]);
+  });
+
+  it("splits large rooms into batches", async () => {
+    const people = Array.from({ length: 150 }, (_, index) => `guest_${index}`);
+    findRetreatAttendancesMock.mockResolvedValue([]);
+    findEntitlementsMock.mockResolvedValue(people.map((userId) => ({ userId })));
+    listRoomParticipantsMock.mockResolvedValue({
+      participants: people.map((userId) => ({ sessionId: `s_${userId}`, userId })),
+      complete: true,
+    });
+    await change();
+    expect(
+      updateRoomPermissionsMock.mock.calls.map(([call]) => Object.keys(call.data).length)
+    ).toEqual([100, 50]);
   });
 });
 

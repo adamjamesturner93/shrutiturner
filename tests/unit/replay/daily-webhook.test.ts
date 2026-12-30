@@ -1,7 +1,7 @@
 import { it, expect, vi } from "vitest";
 const sync = vi.hoisted(() => vi.fn(async () => ({ id: "replay" })));
 vi.mock("@/lib/db", () => ({ db: {} }));
-vi.mock("@/lib/daily/service", () => ({ verifyDailyWebhookAuthorization: () => true }));
+vi.mock("@/lib/daily/service", () => ({ verifyDailyWebhookSignature: () => true }));
 vi.mock("@/lib/replay/service", () => ({ syncReplayAssetFromDailyWebhook: sync }));
 vi.mock("@/lib/retreats/live-service", () => ({ recordRetreatAttendanceEvent: vi.fn() }));
 import { POST } from "@/app/api/webhooks/daily/route";

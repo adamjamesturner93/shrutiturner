@@ -26,6 +26,8 @@ type StoredEmailPayload = {
 };
 
 const EMAIL_RETRY_DELAYS_MINUTES = [5, 30, 120, 720] as const;
+// Older messages are probably out of date, so an admin decides whether to resend them.
+const EMAIL_AUTOMATIC_RETRY_WINDOW_MS = 48 * 60 * 60 * 1000;
 
 export function getPostmarkClient() {
   const token = getPostmarkToken();
@@ -312,6 +314,7 @@ export async function processDueEmailDeliveries(limit = 50) {
         in: [EmailDeliveryStatus.queued, EmailDeliveryStatus.failed],
       },
       resolvedAt: null,
+      createdAt: { gte: new Date(now.getTime() - EMAIL_AUTOMATIC_RETRY_WINDOW_MS) },
       NOT: {
         category: "marketing",
         campaignId: { not: null },

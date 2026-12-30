@@ -1,102 +1,128 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createHmac } from "node:crypto";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const verifyDailyWebhookAuthorizationMock = vi.fn();
-const findRetreatDateMock = vi.fn();
-const recordRetreatAttendanceEventMock = vi.fn();
+const findRetreatDate = vi.hoisted(() => vi.fn());
+const recordAttendance = vi.hoisted(() => vi.fn());
+const syncReplay = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/db", () => ({ db: { retreatDate: { findFirst: findRetreatDate } } }));
+vi.mock("@/lib/retreats/live-service", () => ({ recordRetreatAttendanceEvent: recordAttendance }));
+vi.mock("@/lib/replay/service", () => ({ syncReplayAssetFromDailyWebhook: syncReplay }));
 
-vi.mock("@/lib/daily/service", () => ({
-  verifyDailyWebhookAuthorization: verifyDailyWebhookAuthorizationMock,
-}));
+import { POST } from "@/app/api/webhooks/daily/route";
 
-vi.mock("@/lib/retreats/live-service", () => ({
-  recordRetreatAttendanceEvent: recordRetreatAttendanceEventMock,
-}));
+const secret = Buffer.from("webhook-test-secret").toString("base64");
 
-vi.mock("@/lib/db", () => ({
-  db: {
-    retreatDate: {
-      findFirst: findRetreatDateMock,
-    },
+function send(
+  body: unknown,
+  options: { timestamp?: string; signature?: string; pretty?: boolean } = {}
+) {
+  const timestamp = options.timestamp ?? String(Date.now());
+  const signature =
+    options.signature ??
+    createHmac("sha256", Buffer.from(secret, "base64"))
+      .update(`${timestamp}.${JSON.stringify(body)}`)
+      .digest("base64");
+  return POST(
+    new Request("http://localhost/api/webhooks/daily", {
+      method: "POST",
+      headers: { "X-Webhook-Signature": signature, "X-Webhook-Timestamp": timestamp },
+      body: JSON.stringify(body, null, options.pretty ? 2 : undefined),
+    })
+  );
+}
+
+const joined = {
+  type: "participant.joined",
+  event_ts: 1708972279.961,
+  payload: {
+    joined_at: 1708972279.96,
+    session_id: "session-1",
+    room: "class-retreat-1",
+    user_id: "user-1",
+    owner: false,
   },
-}));
-
-const route = await import("@/app/api/webhooks/daily/route");
+};
 
 describe("POST /api/webhooks/daily", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
-    verifyDailyWebhookAuthorizationMock.mockReturnValue(true);
-    findRetreatDateMock.mockResolvedValue(null);
+    vi.resetAllMocks();
+    vi.stubEnv("DAILY_WEBHOOK_SECRET", secret);
+    findRetreatDate.mockResolvedValue({ id: "date-1" });
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each([
+    ["a wrong signature", { signature: Buffer.from("wrong").toString("base64") }],
+    ["an old timestamp", { timestamp: String(Date.now() - 2 * 60 * 60 * 1000) }],
+  ])("rejects %s", async (_label, options) => {
+    expect((await send(joined, options)).status).toBe(401);
+    expect(recordAttendance).not.toHaveBeenCalled();
   });
 
-  it("returns 401 when authorization fails", async () => {
-    verifyDailyWebhookAuthorizationMock.mockReturnValue(false);
-
-    const response = await route.POST(
-      new Request("http://localhost/api/webhooks/daily", {
-        method: "POST",
-        body: "{}",
-      })
-    );
-
-    expect(response.status).toBe(401);
-    await expect(response.json()).resolves.toEqual({ message: "Unauthorized" });
+  it("rejects everything when no secret is configured", async () => {
+    vi.stubEnv("DAILY_WEBHOOK_SECRET", "");
+    expect((await send(joined)).status).toBe(401);
   });
 
-  it("ignores malformed payloads", async () => {
-    const response = await route.POST(
-      new Request("http://localhost/api/webhooks/daily", {
-        method: "POST",
-        body: JSON.stringify({ event: "participant.joined" }),
-      })
-    );
-
-    expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual({ ignored: true });
-    expect(recordRetreatAttendanceEventMock).not.toHaveBeenCalled();
+  it("accepts Daily's registration check, timestamps in seconds and reformatted bodies", async () => {
+    expect((await send({ test: "test" })).status).toBe(200);
+    expect(
+      (await send(joined, { timestamp: String(Math.floor(Date.now() / 1000)), pretty: true }))
+        .status
+    ).toBe(200);
   });
 
-  it("ignores events for unknown rooms", async () => {
-    const response = await route.POST(
-      new Request("http://localhost/api/webhooks/daily", {
-        method: "POST",
-        body: JSON.stringify({
-          event: "participant.left",
-          room_name: "missing-room",
-          participant: {
-            user_id: "user_123",
-            session_id: "daily-participant",
-          },
-        }),
-      })
-    );
-
-    expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual({ ignored: true });
-    expect(recordRetreatAttendanceEventMock).not.toHaveBeenCalled();
-  });
-
-  it("records join events for retreat rooms", async () => {
-    findRetreatDateMock.mockResolvedValue({ id: "retreat_date_123" });
-    const payload = {
-      event: "participant.joined",
-      room_name: "retreat-room",
-      participant: { user_id: "user_123", session_id: "daily-retreat-session" },
-      occurred_at: "2026-08-09T12:00:00.000Z",
-    };
-    const response = await route.POST(
-      new Request("http://localhost/api/webhooks/daily", {
-        method: "POST",
-        body: JSON.stringify(payload),
-      })
-    );
-    expect(response.status).toBe(200);
-    expect(recordRetreatAttendanceEventMock).toHaveBeenCalledWith({
-      retreatDateId: "retreat_date_123",
-      userId: "user_123",
+  it("records joins and leaves from Daily's documented payload", async () => {
+    await send(joined);
+    expect(recordAttendance).toHaveBeenLastCalledWith({
+      retreatDateId: "date-1",
+      userId: "user-1",
       type: "joined",
-      dailySessionId: "daily-retreat-session",
-      occurredAt: new Date("2026-08-09T12:00:00.000Z"),
+      dailySessionId: "session-1",
+      occurredAt: new Date(1708972279960),
     });
+    await send({ ...joined, type: "participant.left", event_ts: 1708972300 });
+    expect(recordAttendance).toHaveBeenLastCalledWith(
+      expect.objectContaining({ type: "left", occurredAt: new Date(1708972300000) })
+    );
+  });
+
+  it("does not count hosts, and does not fail for people without a booking", async () => {
+    await send({ ...joined, payload: { ...joined.payload, owner: true } });
+    expect(recordAttendance).not.toHaveBeenCalled();
+    recordAttendance.mockRejectedValueOnce(new Error("FORBIDDEN"));
+    expect((await send(joined)).status).toBe(200);
+  });
+
+  it("asks Daily to retry after a temporary failure", async () => {
+    recordAttendance.mockRejectedValueOnce(new Error("database unavailable"));
+    expect((await send(joined)).status).toBe(500);
+  });
+
+  it("passes finished recordings on with their times", async () => {
+    await send({
+      type: "recording.ready-to-download",
+      payload: {
+        recording_id: "recording-1",
+        room_name: "class-retreat-1",
+        status: "finished",
+        start_ts: 1708972279,
+        duration: 60,
+      },
+    });
+    expect(syncReplay).toHaveBeenCalledWith(
+      expect.objectContaining({
+        recordingId: "recording-1",
+        roomName: "class-retreat-1",
+        status: "finished",
+        startedAt: "2024-02-26T18:31:19.000Z",
+        completedAt: "2024-02-26T18:32:19.000Z",
+      })
+    );
+  });
+
+  it("ignores rooms that are not ours", async () => {
+    findRetreatDate.mockResolvedValue(null);
+    await expect((await send(joined)).json()).resolves.toEqual({ ignored: true });
   });
 });

@@ -74,6 +74,23 @@ describe("participant workshop presentation", () => {
   });
 });
 
+describe("workshops with two hosts", () => {
+  it("lets a host see a co-host without offering to mute or remove them", () => {
+    const html = renderToStaticMarkup(
+      createElement(InstructorView, {
+        instructor: null,
+        participants: [host, { ...self, isLocal: false }],
+        communityMode: true,
+        onMute: () => {},
+        onRemove: () => {},
+      })
+    );
+    expect(html).toContain("Shruti");
+    expect(html).not.toContain("Mute Shruti");
+    expect(html).toContain("Mute Adam Turner");
+  });
+});
+
 describe("instructor participant gallery", () => {
   it("shows four attendees in equal tiles and marks raised hands", () => {
     const html = renderToStaticMarkup(
