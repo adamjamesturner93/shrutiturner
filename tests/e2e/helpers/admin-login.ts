@@ -25,5 +25,8 @@ export async function signInAdminFixture(page: Page, email: string, path: string
   await main.getByRole("button", { name: "Send Verification Code" }).click();
   await main.getByLabel("Verification Code").fill("123456");
   await main.getByRole("button", { name: "Continue", exact: true }).click({ noWaitAfter: true });
-  await page.waitForURL((url) => `${url.pathname}${url.search}` === path, { timeout: 30_000, waitUntil: "commit" });
+  await page.waitForURL((url) => `${url.pathname}${url.search}` === path, {
+    timeout: 30_000,
+    waitUntil: "commit",
+  });
 }

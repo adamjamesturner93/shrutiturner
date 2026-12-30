@@ -10,10 +10,7 @@ export async function GET(request: Request) {
     const url = new URL(request.url);
     const data = await listAdminMembers({
       search: url.searchParams.get("search") || undefined,
-      status: url.searchParams.get("status") || undefined,
-      plan: url.searchParams.get("plan") || undefined,
       role: url.searchParams.get("role") || undefined,
-      risk: url.searchParams.get("risk") || undefined,
     });
     return NextResponse.json(data);
   } catch (error) {

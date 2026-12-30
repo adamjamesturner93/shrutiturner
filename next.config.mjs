@@ -6,10 +6,10 @@ const nextConfig = {
   // Preserve existing Link prefetch behaviour during the Next 16.4 upgrade.
   partialPrefetching: false,
   redirects() {
-    // Programme discovery is paused. Keep payment confirmations and member access available.
+    // Programmes are no longer offered; old links lead to coaching.
     return [
       { source: "/programmes", destination: "/coaching", permanent: false },
-      { source: "/programmes/:slug", destination: "/coaching", permanent: false },
+      { source: "/programmes/:path+", destination: "/coaching", permanent: false },
     ];
   },
   async headers() {

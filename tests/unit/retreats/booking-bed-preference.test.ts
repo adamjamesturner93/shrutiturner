@@ -43,7 +43,7 @@ const db = {
 };
 // The Stirling deposit closes on 8 March 2027, so these tests set the time themselves.
 const clock = { now: new Date() };
-vi.mock("@/lib/programmes/clock", () => ({ programmeNow: () => clock.now }));
+vi.mock("@/lib/testing/clock", () => ({ appNow: () => clock.now }));
 const paymentResolve = vi.fn();
 vi.mock("@/lib/retreats/workshop-payment", () => ({
   getWorkshopPayment: (...args: unknown[]) => paymentResolve(...args),

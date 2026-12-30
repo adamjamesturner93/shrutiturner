@@ -224,10 +224,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         try {
           await db.user.update({
             where: { id: String(user.id) },
-            data: { authCode: null, authCodeExpiry: null, emailVerified: new Date() },
+            data: { emailVerified: new Date() },
           });
         } catch (error) {
-          console.error("[auth][signIn] failed to clear auth code", error);
+          console.error("[auth][signIn] failed to record verified email", error);
         }
       }
 

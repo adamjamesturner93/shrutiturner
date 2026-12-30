@@ -3,7 +3,7 @@ import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { PrismaPg } from "@prisma/adapter-pg";
-import { CreditEntryType, MembershipPlan, Prisma, PrismaClient } from "@prisma/client";
+import { Prisma, PrismaClient } from "@prisma/client";
 
 export type LegacyValue = string | null;
 export type LegacyRow = Record<string, LegacyValue>;
@@ -31,8 +31,6 @@ type ImportStats = {
   newsletterSubscribers: number;
   healthProfiles: number;
   healthSelections: number;
-  membershipSubscriptions: number;
-  activeCreditBalances: number;
   billingEvents: number;
   emailCampaigns: number;
   skippedRetiredProductRows: Record<string, number>;
@@ -80,7 +78,6 @@ const DEFAULT_SOURCE = "prisma/legacy.sql";
 const DEFAULT_DATE_FORMAT = "DD/MM/YYYY";
 const DEFAULT_TIMEZONE = "Europe/London";
 const IMPORTED_AT = new Date();
-const ACTIVE_STATUSES = new Set(["active", "trialing", "past_due"]);
 const CURRENT_HEALTH_KEYS = new Set([
   "ankle_pain_injury",
   "knee_pain_injury",
@@ -129,6 +126,7 @@ const DETAIL_FIELDS: Record<string, string> = {
   neuro_other: "neuro_other_details",
 };
 const RETIRED_PRODUCT_TABLES = [
+  "Credit",
   "FavouritedClasses",
   "InPersonClass",
   "InPersonMember",
@@ -139,6 +137,7 @@ const RETIRED_PRODUCT_TABLES = [
   "Retreat",
   "RetreatBooking",
   "Schedule",
+  "Subscriptions",
 ];
 
 function loadEnvFile(filePath: string) {
@@ -250,13 +249,6 @@ function parseDate(value: LegacyValue) {
   if (!normalized) return null;
   const parsed = new Date(normalized);
   return Number.isNaN(parsed.getTime()) ? null : parsed;
-}
-
-function parseNumber(value: LegacyValue) {
-  const normalized = text(value);
-  if (!normalized) return null;
-  const parsed = Number(normalized);
-  return Number.isFinite(parsed) ? parsed : null;
 }
 
 function normalizeEmail(value: LegacyValue) {
@@ -578,137 +570,6 @@ function buildHealthImport(dump: LegacyDump, mapping: UserMapping) {
   });
 }
 
-function priceLookup(rows: LegacyRow[]) {
-  return new Map(
-    rows
-      .map((row) => {
-        const id = text(row.stripe_price_id);
-        if (!id) return null;
-        return [
-          id,
-          {
-            pricePence: Math.round((parseNumber(row.price) || 0) * 100),
-            billingPeriod: text(row.billing_period),
-            title: text(row.title),
-          },
-        ] as const;
-      })
-      .filter(
-        (
-          entry
-        ): entry is readonly [
-          string,
-          { pricePence: number; billingPeriod: string | null; title: string | null },
-        ] => Boolean(entry)
-      )
-  );
-}
-
-function mapMembershipStatus(status: string | null, periodEnd: Date | null) {
-  if (status === "canceled" || status === "cancelled") return "cancelled" as const;
-  if (status === "past_due" || status === "unpaid") return "past_due" as const;
-  if (status === "paused") return "paused" as const;
-  if (status === "active" && periodEnd && periodEnd < IMPORTED_AT) return "expired" as const;
-  return ACTIVE_STATUSES.has(status || "") ? ("active" as const) : ("expired" as const);
-}
-
-function mapBillingInterval(row: LegacyRow, price: { billingPeriod: string | null } | undefined) {
-  const value = `${text(row.stripe_sub_type) || ""} ${price?.billingPeriod || ""}`.toLowerCase();
-  if (value.includes("annual") || value.includes("annually") || value.includes("year")) {
-    return "annual" as const;
-  }
-  return "monthly" as const;
-}
-
-function buildMembershipSubscriptions(
-  subscriptionRows: LegacyRow[],
-  membershipPriceRows: LegacyRow[],
-  mapping: UserMapping
-): Prisma.MembershipSubscriptionCreateManyInput[] {
-  const prices = priceLookup(membershipPriceRows);
-  const entries: Prisma.MembershipSubscriptionCreateManyInput[] = [];
-
-  for (const row of subscriptionRows) {
-    const legacyUserId = text(row.userId);
-    const userId = legacyUserId ? mapping.userIdByLegacyId.get(legacyUserId) : null;
-    const stripeSubscriptionId = text(row.stripe_subscription_id);
-    if (!userId || !stripeSubscriptionId) continue;
-
-    const stripePriceId = text(row.stripe_price_id);
-    const price = stripePriceId ? prices.get(stripePriceId) : undefined;
-    const periodEnd = parseDate(row.stripe_current_period_end);
-    const status = mapMembershipStatus(text(row.status), periodEnd);
-    entries.push({
-      id: `legacy-membership-${stripeSubscriptionId}`.slice(0, 96),
-      userId,
-      plan: MembershipPlan.movewell,
-      billingInterval: mapBillingInterval(row, price),
-      status,
-      pricePence: price?.pricePence || 0,
-      currency: "GBP",
-      classesPerWeek: 99,
-      startsAt: parseDate(row.createdAt) || IMPORTED_AT,
-      renewsAt: status === "active" ? periodEnd : null,
-      endsAt: status === "active" ? null : periodEnd,
-      cancelAtPeriodEnd: status === "cancelled",
-      stripeSubscriptionId,
-      stripePriceId,
-      stripeCurrentPeriodEnd: periodEnd,
-      complianceSnapshotJson: {
-        source: "legacy_import",
-        stripeSubType: text(row.stripe_sub_type),
-        legacyStatus: text(row.status),
-        priceTitle: price?.title || null,
-      },
-      createdAt: parseDate(row.createdAt) || IMPORTED_AT,
-      updatedAt: parseDate(row.updatedAt) || IMPORTED_AT,
-    });
-  }
-
-  return entries;
-}
-
-function buildCreditLedgerEntries(
-  creditRows: LegacyRow[],
-  mapping: UserMapping
-): Prisma.CreditLedgerEntryCreateManyInput[] {
-  const entries: Prisma.CreditLedgerEntryCreateManyInput[] = [];
-
-  for (const row of creditRows) {
-    const legacyUserId = text(row.userId);
-    const userId = legacyUserId ? mapping.userIdByLegacyId.get(legacyUserId) : null;
-    const remaining = parseNumber(row.remainingAmount) || 0;
-    const expiresAt = parseDate(row.expiresAt);
-    if (
-      !userId ||
-      remaining <= 0 ||
-      truthy(row.isExpired) ||
-      (expiresAt && expiresAt < IMPORTED_AT)
-    ) {
-      continue;
-    }
-    entries.push({
-      id: `legacy-credit-${text(row.id) || cryptoSafeKey(userId)}`.slice(0, 96),
-      userId,
-      amount: remaining,
-      type:
-        text(row.reason) === "ADMIN" ? CreditEntryType.admin_adjustment : CreditEntryType.purchase,
-      description: `Legacy remaining class credit balance (${text(row.reason) || "unknown reason"}).`,
-      sourceRef: `legacy:Credit:${text(row.id) || "unknown"}`,
-      expiresAt,
-      stripePaymentIntentId: text(row.stripePaymentId)?.startsWith("pi_")
-        ? text(row.stripePaymentId)
-        : null,
-      stripeCheckoutSessionId: text(row.stripePaymentId)?.startsWith("cs_")
-        ? text(row.stripePaymentId)
-        : null,
-      createdAt: parseDate(row.issuedAt) || IMPORTED_AT,
-    });
-  }
-
-  return entries;
-}
-
 function buildBillingEvents(
   dump: LegacyDump,
   mapping: UserMapping
@@ -790,8 +651,6 @@ export function buildImportPlan(
   newsletterCreates: Prisma.NewsletterSubscriberCreateManyInput[];
   emailCampaignCreates: Prisma.EmailCampaignCreateManyInput[];
   healthImports: ReturnType<typeof buildHealthImport>;
-  membershipCreates: Prisma.MembershipSubscriptionCreateManyInput[];
-  creditCreates: Prisma.CreditLedgerEntryCreateManyInput[];
   billingEventCreates: Prisma.BillingEventCreateManyInput[];
 } {
   const mapping = buildUserMapping(getRows(dump, "User"), getRows(dump, "Subscriptions"));
@@ -799,12 +658,6 @@ export function buildImportPlan(
   const newsletterCreates = buildNewsletterSubscribers(mapping);
   const emailCampaignCreates = buildEmailCampaigns(getRows(dump, "Newsletter"));
   const healthImports = buildHealthImport(dump, mapping);
-  const membershipCreates = buildMembershipSubscriptions(
-    getRows(dump, "Subscriptions"),
-    getRows(dump, "MembershipPrices"),
-    mapping
-  );
-  const creditCreates = buildCreditLedgerEntries(getRows(dump, "Credit"), mapping);
   const billingEventCreates = buildBillingEvents(dump, mapping);
   const healthSelections = healthImports.reduce((sum, item) => sum + item.selected.length, 0);
 
@@ -822,8 +675,6 @@ export function buildImportPlan(
     newsletterSubscribers: newsletterCreates.length,
     healthProfiles: healthImports.length,
     healthSelections,
-    membershipSubscriptions: membershipCreates.length,
-    activeCreditBalances: creditCreates.length,
     billingEvents: billingEventCreates.length,
     emailCampaigns: emailCampaignCreates.length,
     skippedRetiredProductRows: retiredCounts(dump),
@@ -831,8 +682,6 @@ export function buildImportPlan(
     newsletterCreates,
     emailCampaignCreates,
     healthImports,
-    membershipCreates,
-    creditCreates,
     billingEventCreates,
   };
 }
@@ -922,26 +771,6 @@ async function applyPlan(
   }
   results.healthProfiles = plan.healthImports.length;
 
-  results.membershipSubscriptions = (
-    await db.membershipSubscription.createMany({
-      data: plan.membershipCreates.map((entry) => ({
-        ...entry,
-        userId: actualUserIdByPlannedId.get(entry.userId) || entry.userId,
-      })),
-      skipDuplicates: true,
-    })
-  ).count;
-
-  results.creditLedgerEntries = (
-    await db.creditLedgerEntry.createMany({
-      data: plan.creditCreates.map((entry) => ({
-        ...entry,
-        userId: actualUserIdByPlannedId.get(entry.userId) || entry.userId,
-      })),
-      skipDuplicates: true,
-    })
-  ).count;
-
   results.billingEvents = (
     await db.billingEvent.createMany({
       data: plan.billingEventCreates.map((entry) => ({
@@ -1017,8 +846,6 @@ function printablePlan(plan: ReturnType<typeof buildImportPlan>) {
   delete stats.newsletterCreates;
   delete stats.emailCampaignCreates;
   delete stats.healthImports;
-  delete stats.membershipCreates;
-  delete stats.creditCreates;
   delete stats.billingEventCreates;
   return stats;
 }

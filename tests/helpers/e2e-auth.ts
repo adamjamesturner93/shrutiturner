@@ -1,10 +1,8 @@
 import { encode } from "next-auth/jwt";
-import type { UserRole } from "@prisma/client";
 import type { Page } from "@playwright/test";
 import { db } from "./db";
 import { sanitizeSegment, uniqueToken } from "./_shared";
 
-const DEFAULT_AUTH_CODE = "123456";
 const DEFAULT_PLAYWRIGHT_PORT = "3001";
 const SESSION_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 
@@ -31,42 +29,17 @@ export function makeE2eAuthEmail(label: string) {
   return `e2e-auth+${segment}-${uniqueToken(segment)}@example.com`;
 }
 
-export async function preparePasswordlessCode(
-  email: string,
-  options?: {
-    code?: string;
-    role?: UserRole;
-  }
-) {
-  const normalizedEmail = email.trim().toLowerCase();
-  const authCode = options?.code || DEFAULT_AUTH_CODE;
-  const role = options?.role || "member";
-
-  return db.user.upsert({
-    where: { email: normalizedEmail },
-    create: {
-      email: normalizedEmail,
-      role,
-      emailVerified: new Date(),
-      authCode,
-      authCodeExpiry: new Date(Date.now() + 15 * 60 * 1000),
-    },
-    update: {
-      deletedAt: null,
-      authCode,
-      authCodeExpiry: new Date(Date.now() + 15 * 60 * 1000),
-      emailVerified: new Date(),
-    },
-  });
-}
-
 export async function loginWithEmail(
   page: Page,
   email: string,
-  authCode = DEFAULT_AUTH_CODE,
   expectedUrlPattern?: RegExp | string
 ) {
-  const user = await preparePasswordlessCode(email, { code: authCode });
+  const normalizedEmail = email.trim().toLowerCase();
+  const user = await db.user.upsert({
+    where: { email: normalizedEmail },
+    create: { email: normalizedEmail, role: "member", emailVerified: new Date() },
+    update: { deletedAt: null, emailVerified: new Date() },
+  });
   const expires = new Date(Date.now() + SESSION_TTL_MS);
   const baseUrl = getPlaywrightBaseUrl();
   const secret = process.env.AUTH_SECRET;

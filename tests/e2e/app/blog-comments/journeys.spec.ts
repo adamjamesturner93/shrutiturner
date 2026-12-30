@@ -9,7 +9,7 @@ test("admin can hide, restore and delete a blog comment thread", async ({ page }
   const { email } = await seedBlogUser(label, "admin");
   const { topLevelContent } = await seedBlogCommentThread(POST_SLUG, label);
 
-  await loginWithEmail(page, email, "123456", /\/admin(?:\/|$)/);
+  await loginWithEmail(page, email, /\/admin(?:\/|$)/);
 
   const searchComments = async () => {
     await page.goto("/admin/blog-comments");

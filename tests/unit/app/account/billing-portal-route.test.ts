@@ -47,7 +47,7 @@ describe("POST /api/me/billing/portal", () => {
     await route.POST(createRequest({ returnPath: "https://example.com/steal" }));
 
     expect(createBillingPortalSessionMock).toHaveBeenCalledWith("user_123", {
-      returnPath: "/dashboard/membership",
+      returnPath: "/dashboard/coaching",
     });
   });
 

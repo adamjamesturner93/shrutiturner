@@ -54,7 +54,7 @@ export type PublicGiftRedemptionState =
       gift: {
         id: string;
         code: string;
-        type: "retreat" | "small_group";
+        type: "retreat";
         status: GiftPurchaseStatus;
         productTitle: string;
         purchaserName: string;
@@ -70,13 +70,6 @@ export type PublicGiftRedemptionState =
           startDate: string;
           endDate: string;
           guestsIncluded: number;
-        };
-        programme: null | {
-          templateSlug: string;
-          runSlug: string;
-          programmeTitle: string;
-          startDate: string | null;
-          scheduleLabel: string | null;
         };
       };
     };
@@ -301,7 +294,7 @@ async function refundGiftPaymentReceivedAfterEventCancellation(giftPurchaseId: s
 
 export async function processGiftPurchaseCheckoutCompleted(session: Stripe.Checkout.Session) {
   const kind = session.metadata?.kind;
-  if (kind !== "retreat_gift" && kind !== "small_group_gift") {
+  if (kind !== "retreat_gift") {
     return false;
   }
 
@@ -491,7 +484,7 @@ export async function processGiftPurchaseCheckoutCompleted(session: Stripe.Check
 export async function processGiftPurchaseCheckoutFailed(session: Stripe.Checkout.Session) {
   const kind = session.metadata?.kind;
   const giftPurchaseId = session.metadata?.giftPurchaseId;
-  if (!giftPurchaseId || (kind !== "retreat_gift" && kind !== "small_group_gift")) return false;
+  if (!giftPurchaseId || kind !== "retreat_gift") return false;
   const gift = await db.giftPurchase.findUnique({
     where: { id: giftPurchaseId },
     include: { retreatDate: true },
@@ -523,14 +516,13 @@ export async function getGiftRedemptionState(code: string): Promise<PublicGiftRe
     include: {
       retreatDate: true,
       retreatRoomOption: true,
-      smallGroupProgramme: true,
       retreatBooking: true,
-      enrolment: true,
       cancellationRequests: { orderBy: { requestedAt: "desc" }, take: 1 },
     },
   });
 
-  if (!gift) return { state: "invalid", gift: null };
+  // Gifts of retired small-group programmes can no longer be redeemed.
+  if (!gift || gift.type !== "retreat") return { state: "invalid", gift: null };
 
   if (
     gift.cancellationRequests[0] &&
@@ -570,7 +562,7 @@ export async function getGiftRedemptionState(code: string): Promise<PublicGiftRe
       redemptionUrl: buildAbsoluteUrl(`/gift/redeem/${gift.code}`),
       redeemedAt: gift.redeemedAt?.toISOString() || null,
       retreat:
-        gift.type === "retreat" && gift.retreatDate && gift.retreatRoomOption
+        gift.retreatDate && gift.retreatRoomOption
           ? {
               retreatSlug: gift.retreatDate.retreatSlug,
               retreatTitle: gift.retreatDate.retreatTitleSnapshot,
@@ -579,16 +571,6 @@ export async function getGiftRedemptionState(code: string): Promise<PublicGiftRe
               startDate: gift.retreatDate.startsAt.toISOString(),
               endDate: gift.retreatDate.endsAt.toISOString(),
               guestsIncluded: gift.retreatGuestCount ?? gift.retreatRoomOption.guestsIncluded,
-            }
-          : null,
-      programme:
-        gift.type === "small_group" && gift.smallGroupProgramme
-          ? {
-              templateSlug: gift.smallGroupProgramme.templateSlug,
-              runSlug: gift.smallGroupProgramme.runSlug,
-              programmeTitle: gift.smallGroupProgramme.title,
-              startDate: gift.smallGroupProgramme.startDate?.toISOString() || null,
-              scheduleLabel: gift.smallGroupProgramme.scheduleLabel,
             }
           : null,
     },
@@ -1085,12 +1067,10 @@ export async function redeemGiftPurchase(input: {
     include: {
       retreatDate: true,
       retreatRoomOption: true,
-      smallGroupProgramme: true,
       retreatBooking: true,
-      enrolment: true,
     },
   });
-  if (!gift) throw new Error("INVALID_GIFT");
+  if (!gift || gift.type !== "retreat") throw new Error("INVALID_GIFT");
   if (gift.status === GiftPurchaseStatus.redeemed) throw new Error("ALREADY_REDEEMED");
   if (gift.status !== GiftPurchaseStatus.purchased) throw new Error("GIFT_NOT_READY");
   if (gift.expiresAt && gift.expiresAt < new Date()) throw new Error("GIFT_EXPIRED");
@@ -1114,192 +1094,41 @@ export async function redeemGiftPurchase(input: {
     throw new Error("ATTENDEE_REQUIRED");
   }
 
-  if (gift.type === "retreat") {
-    if (!gift.retreatDate || !gift.retreatRoomOption) {
-      throw new Error("INVALID_GIFT");
-    }
-    if (gift.retreatDate.retreatType === "online") {
-      const setup = await getWorkshopSetupState(user.id);
-      if (!setup.complete) throw new Error("WORKSHOP_SETUP_REQUIRED");
-    }
-    const giftTerms = stirlingGiftTerms(gift.code, gift.retreatDate);
-    const retreatGuestCount = Math.max(
-      gift.retreatGuestCount ?? gift.retreatRoomOption.guestsIncluded,
-      1
-    );
-    if (
-      retreatGuestCount > 1 &&
-      input.guestTwoEmail &&
-      normalizeEmail(input.guestTwoEmail) === attendeeEmail
-    )
-      throw new Error("SECOND_GUEST_EMAIL_MUST_DIFFER");
-    await assertCurrentAcceptances(user.id, [
-      { type: AcceptanceType.terms, surface: "retreat_gift_redemption" },
-      { type: AcceptanceType.health_waiver, surface: "retreat_gift_redemption" },
-      { type: AcceptanceType.health_data, surface: "retreat_gift_redemption" },
-    ]);
-
-    const booking = await db.$transaction(async (tx) => {
-      await lockGiftPurchase(tx, gift.id);
-      const currentGift = await tx.giftPurchase.findUnique({
-        where: { id: gift.id },
-        select: {
-          status: true,
-          cancellationRequests: {
-            where: { status: { in: ["requested", "approved", "processing", "failed"] } },
-            take: 1,
-          },
-        },
-      });
-      if (!currentGift) throw new Error("INVALID_GIFT");
-      if (currentGift.status === GiftPurchaseStatus.redeemed) {
-        throw new Error("ALREADY_REDEEMED");
-      }
-      if (currentGift.status !== GiftPurchaseStatus.purchased) {
-        throw new Error("GIFT_NOT_READY");
-      }
-      if (currentGift.cancellationRequests.length > 0) throw new Error("GIFT_NOT_READY");
-      const created = await tx.retreatBooking.create({
-        data: {
-          retreatDateId: gift.retreatDateId!,
-          roomOptionId: gift.retreatRoomOptionId!,
-          purchaserUserId: gift.purchaserUserId || undefined,
-          attendeeUserId: user.id,
-          purchaserFirstName: gift.purchaserFirstName,
-          purchaserLastName: gift.purchaserLastName,
-          purchaserEmail: gift.purchaserEmail,
-          attendeeFirstName,
-          attendeeLastName,
-          attendeeEmail,
-          phone: normalizeText(input.phone || "", 40),
-          emergencyContactName: normalizeText(input.emergencyContactName || "", 120),
-          emergencyContactPhone: normalizeText(input.emergencyContactPhone || "", 40),
-          dietaryRequirements: normalizeText(input.dietaryRequirements || "", 1000) || null,
-          medicalConditions: normalizeText(input.medicalConditions || "", 2000) || null,
-          mobilityNeeds: normalizeText(input.mobilityNeeds || "", 1000) || null,
-          guestTwoFirstName: normalizeText(input.guestTwoFirstName || "", 80) || null,
-          guestTwoLastName: normalizeText(input.guestTwoLastName || "", 80) || null,
-          guestTwoEmail: input.guestTwoEmail ? normalizeEmail(input.guestTwoEmail) : null,
-          singleRoomRequested:
-            gift.retreatRoomOption.bookingUnit === "whole_room" && retreatGuestCount === 1,
-          roomType: gift.retreatRoomOption.label,
-          roomOptionLabelSnapshot: gift.retreatRoomOption.label,
-          roomOptionTypeSnapshot: gift.retreatRoomOption.roomType,
-          bedPreference: gift.retreatBedPreference,
-          attendeeCount: retreatGuestCount,
-          guestsIncluded: retreatGuestCount,
-          giftPurchaseId: gift.id,
-          refundPolicySnapshotJson: giftTerms,
-          promotionCodeSnapshot: gift.promotionCodeSnapshot,
-          stripePromotionCodeId: gift.stripePromotionCodeId,
-          originalTotalPence: gift.originalTotalPence,
-          promotionDiscountPence: gift.promotionDiscountPence,
-          totalPricePence: gift.totalPaidPence,
-          depositAmountPence: gift.totalPaidPence,
-          balanceAmountPence: 0,
-          depositPaidPence: gift.totalPaidPence,
-          balancePaidPence: 0,
-          currency: gift.currency,
-          paymentStatus: RetreatPaymentStatus.paid_in_full,
-          bookingStatus: RetreatBookingStatus.paid_in_full,
-          bookedAt: gift.purchasedAt || new Date(),
-          depositPaidAt: gift.purchasedAt || new Date(),
-          attendees: {
-            create: [
-              {
-                userId: user.id,
-                email: attendeeEmail,
-                firstName: attendeeFirstName,
-                lastName: attendeeLastName,
-                displayName: `${attendeeFirstName} ${attendeeLastName}`.trim(),
-                isPrimary: true,
-                isPurchaser: attendeeEmail === normalizeEmail(gift.purchaserEmail),
-                status: "claimed",
-                claimedAt: new Date(),
-              },
-              ...(retreatGuestCount > 1 && input.guestTwoEmail
-                ? [
-                    {
-                      email: normalizeEmail(input.guestTwoEmail),
-                      firstName: normalizeText(input.guestTwoFirstName || "", 80),
-                      lastName: normalizeText(input.guestTwoLastName || "", 80),
-                      displayName: `${normalizeText(
-                        input.guestTwoFirstName || "",
-                        80
-                      )} ${normalizeText(input.guestTwoLastName || "", 80)}`.trim(),
-                      isPrimary: false,
-                      isPurchaser:
-                        normalizeEmail(input.guestTwoEmail) === normalizeEmail(gift.purchaserEmail),
-                    },
-                  ]
-                : []),
-            ],
-          },
-          items: {
-            create: {
-              itemType:
-                gift.retreatDate.retreatType === "online" ? "online_live_place" : "accommodation",
-              inventoryPoolId: gift.retreatRoomOption.inventoryPoolId,
-              roomOptionId: gift.retreatRoomOption.id,
-              ratePlanId: gift.retreatRatePlanId,
-              quantity: Math.max(gift.retreatRoomOption.inventoryUnitsPerBooking, 1),
-              guestCount: retreatGuestCount,
-              unitPricePence: gift.totalPaidPence,
-              totalPricePence: gift.totalPaidPence,
-              currency: gift.currency,
-            },
-          },
-        },
-      });
-
-      await tx.giftPurchase.update({
-        where: { id: gift.id },
-        data: {
-          status: GiftPurchaseStatus.redeemed,
-          redeemedByUserId: user.id,
-          redeemedAt: new Date(),
-        },
-      });
-
-      return created;
-    });
-
-    await assignRoomUnitAfterPayment(booking.id);
-    await inviteRetreatBookingAttendees(booking.id);
-    await ensureRetreatOnlineAccessEntitlement(booking.id);
-    const nextUrl = `/dashboard/retreats/${booking.id}${
-      gift.retreatDate.retreatType === "online" ? "/live" : ""
-    }`;
-    await sendPostmarkReactEmail({
-      to: attendeeEmail,
-      subject: `${gift.retreatDate.retreatTitleSnapshot}: your retreat access is ready`,
-      react: GiftRedemptionEmail({
-        recipientName: `${attendeeFirstName} ${attendeeLastName}`.trim(),
-        purchaserName: `${gift.purchaserFirstName} ${gift.purchaserLastName}`.trim(),
-        productTitle: gift.retreatDate.retreatTitleSnapshot,
-        giftMessage: null,
-        refundNotes: giftTerms?.notice,
-        redemptionUrl: buildAbsoluteUrl(nextUrl),
-        sendToBuyer: false,
-      }),
-      textBody: `Your retreat place is linked to your account. Open it here: ${buildAbsoluteUrl(nextUrl)}${giftTerms ? `\n${giftTerms.notice}` : ""}`,
-      tag: "retreat-gift-claimed",
-      templateKey: "retreat-gift-claimed",
-      metadata: { giftPurchaseId: gift.id, bookingId: booking.id },
-      dispatchMode: "immediate_best_effort",
-    });
-    return { type: "retreat" as const, bookingId: booking.id, nextUrl };
-  }
-
-  if (!gift.smallGroupProgrammeId || !gift.smallGroupProgramme) {
+  if (!gift.retreatDate || !gift.retreatRoomOption) {
     throw new Error("INVALID_GIFT");
   }
+  if (gift.retreatDate.retreatType === "online") {
+    const setup = await getWorkshopSetupState(user.id);
+    if (!setup.complete) throw new Error("WORKSHOP_SETUP_REQUIRED");
+  }
+  const giftTerms = stirlingGiftTerms(gift.code, gift.retreatDate);
+  const retreatGuestCount = Math.max(
+    gift.retreatGuestCount ?? gift.retreatRoomOption.guestsIncluded,
+    1
+  );
+  if (
+    retreatGuestCount > 1 &&
+    input.guestTwoEmail &&
+    normalizeEmail(input.guestTwoEmail) === attendeeEmail
+  )
+    throw new Error("SECOND_GUEST_EMAIL_MUST_DIFFER");
+  await assertCurrentAcceptances(user.id, [
+    { type: AcceptanceType.terms, surface: "retreat_gift_redemption" },
+    { type: AcceptanceType.health_waiver, surface: "retreat_gift_redemption" },
+    { type: AcceptanceType.health_data, surface: "retreat_gift_redemption" },
+  ]);
 
-  const enrolment = await db.$transaction(async (tx) => {
+  const booking = await db.$transaction(async (tx) => {
     await lockGiftPurchase(tx, gift.id);
     const currentGift = await tx.giftPurchase.findUnique({
       where: { id: gift.id },
-      select: { status: true },
+      select: {
+        status: true,
+        cancellationRequests: {
+          where: { status: { in: ["requested", "approved", "processing", "failed"] } },
+          take: 1,
+        },
+      },
     });
     if (!currentGift) throw new Error("INVALID_GIFT");
     if (currentGift.status === GiftPurchaseStatus.redeemed) {
@@ -1308,16 +1137,97 @@ export async function redeemGiftPurchase(input: {
     if (currentGift.status !== GiftPurchaseStatus.purchased) {
       throw new Error("GIFT_NOT_READY");
     }
-    const created = await tx.smallGroupProgrammeEnrollment.create({
+    if (currentGift.cancellationRequests.length > 0) throw new Error("GIFT_NOT_READY");
+    const created = await tx.retreatBooking.create({
       data: {
-        programmeId: gift.smallGroupProgrammeId,
-        userId: user.id,
-        attendeeName: `${attendeeFirstName} ${attendeeLastName}`.trim(),
+        retreatDateId: gift.retreatDateId!,
+        roomOptionId: gift.retreatRoomOptionId!,
+        purchaserUserId: gift.purchaserUserId || undefined,
+        attendeeUserId: user.id,
+        purchaserFirstName: gift.purchaserFirstName,
+        purchaserLastName: gift.purchaserLastName,
+        purchaserEmail: gift.purchaserEmail,
+        attendeeFirstName,
+        attendeeLastName,
         attendeeEmail,
-        status: "active",
-        pricePaidPence: gift.totalPaidPence,
-        currency: gift.currency,
+        phone: normalizeText(input.phone || "", 40),
+        emergencyContactName: normalizeText(input.emergencyContactName || "", 120),
+        emergencyContactPhone: normalizeText(input.emergencyContactPhone || "", 40),
+        dietaryRequirements: normalizeText(input.dietaryRequirements || "", 1000) || null,
+        medicalConditions: normalizeText(input.medicalConditions || "", 2000) || null,
+        mobilityNeeds: normalizeText(input.mobilityNeeds || "", 1000) || null,
+        guestTwoFirstName: normalizeText(input.guestTwoFirstName || "", 80) || null,
+        guestTwoLastName: normalizeText(input.guestTwoLastName || "", 80) || null,
+        guestTwoEmail: input.guestTwoEmail ? normalizeEmail(input.guestTwoEmail) : null,
+        singleRoomRequested:
+          gift.retreatRoomOption.bookingUnit === "whole_room" && retreatGuestCount === 1,
+        roomType: gift.retreatRoomOption.label,
+        roomOptionLabelSnapshot: gift.retreatRoomOption.label,
+        roomOptionTypeSnapshot: gift.retreatRoomOption.roomType,
+        bedPreference: gift.retreatBedPreference,
+        attendeeCount: retreatGuestCount,
+        guestsIncluded: retreatGuestCount,
         giftPurchaseId: gift.id,
+        refundPolicySnapshotJson: giftTerms,
+        promotionCodeSnapshot: gift.promotionCodeSnapshot,
+        stripePromotionCodeId: gift.stripePromotionCodeId,
+        originalTotalPence: gift.originalTotalPence,
+        promotionDiscountPence: gift.promotionDiscountPence,
+        totalPricePence: gift.totalPaidPence,
+        depositAmountPence: gift.totalPaidPence,
+        balanceAmountPence: 0,
+        depositPaidPence: gift.totalPaidPence,
+        balancePaidPence: 0,
+        currency: gift.currency,
+        paymentStatus: RetreatPaymentStatus.paid_in_full,
+        bookingStatus: RetreatBookingStatus.paid_in_full,
+        bookedAt: gift.purchasedAt || new Date(),
+        depositPaidAt: gift.purchasedAt || new Date(),
+        attendees: {
+          create: [
+            {
+              userId: user.id,
+              email: attendeeEmail,
+              firstName: attendeeFirstName,
+              lastName: attendeeLastName,
+              displayName: `${attendeeFirstName} ${attendeeLastName}`.trim(),
+              isPrimary: true,
+              isPurchaser: attendeeEmail === normalizeEmail(gift.purchaserEmail),
+              status: "claimed",
+              claimedAt: new Date(),
+            },
+            ...(retreatGuestCount > 1 && input.guestTwoEmail
+              ? [
+                  {
+                    email: normalizeEmail(input.guestTwoEmail),
+                    firstName: normalizeText(input.guestTwoFirstName || "", 80),
+                    lastName: normalizeText(input.guestTwoLastName || "", 80),
+                    displayName: `${normalizeText(
+                      input.guestTwoFirstName || "",
+                      80
+                    )} ${normalizeText(input.guestTwoLastName || "", 80)}`.trim(),
+                    isPrimary: false,
+                    isPurchaser:
+                      normalizeEmail(input.guestTwoEmail) === normalizeEmail(gift.purchaserEmail),
+                  },
+                ]
+              : []),
+          ],
+        },
+        items: {
+          create: {
+            itemType:
+              gift.retreatDate.retreatType === "online" ? "online_live_place" : "accommodation",
+            inventoryPoolId: gift.retreatRoomOption.inventoryPoolId,
+            roomOptionId: gift.retreatRoomOption.id,
+            ratePlanId: gift.retreatRatePlanId,
+            quantity: Math.max(gift.retreatRoomOption.inventoryUnitsPerBooking, 1),
+            guestCount: retreatGuestCount,
+            unitPricePence: gift.totalPaidPence,
+            totalPricePence: gift.totalPaidPence,
+            currency: gift.currency,
+          },
+        },
       },
     });
 
@@ -1333,9 +1243,29 @@ export async function redeemGiftPurchase(input: {
     return created;
   });
 
-  return {
-    type: "small_group" as const,
-    enrolmentId: enrolment.id,
-    nextUrl: "/dashboard/small-groups",
-  };
+  await assignRoomUnitAfterPayment(booking.id);
+  await inviteRetreatBookingAttendees(booking.id);
+  await ensureRetreatOnlineAccessEntitlement(booking.id);
+  const nextUrl = `/dashboard/retreats/${booking.id}${
+    gift.retreatDate.retreatType === "online" ? "/live" : ""
+  }`;
+  await sendPostmarkReactEmail({
+    to: attendeeEmail,
+    subject: `${gift.retreatDate.retreatTitleSnapshot}: your retreat access is ready`,
+    react: GiftRedemptionEmail({
+      recipientName: `${attendeeFirstName} ${attendeeLastName}`.trim(),
+      purchaserName: `${gift.purchaserFirstName} ${gift.purchaserLastName}`.trim(),
+      productTitle: gift.retreatDate.retreatTitleSnapshot,
+      giftMessage: null,
+      refundNotes: giftTerms?.notice,
+      redemptionUrl: buildAbsoluteUrl(nextUrl),
+      sendToBuyer: false,
+    }),
+    textBody: `Your retreat place is linked to your account. Open it here: ${buildAbsoluteUrl(nextUrl)}${giftTerms ? `\n${giftTerms.notice}` : ""}`,
+    tag: "retreat-gift-claimed",
+    templateKey: "retreat-gift-claimed",
+    metadata: { giftPurchaseId: gift.id, bookingId: booking.id },
+    dispatchMode: "immediate_best_effort",
+  });
+  return { type: "retreat" as const, bookingId: booking.id, nextUrl };
 }

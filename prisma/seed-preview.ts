@@ -1,15 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { PrismaPg } from "@prisma/adapter-pg";
-import {
-  AcceptanceType,
-  BookingEntitlementType,
-  MembershipBillingInterval,
-  MembershipPlan,
-  MembershipStatus,
-  PrismaClient,
-  UserRole,
-} from "@prisma/client";
+import { AcceptanceType, PrismaClient, UserRole } from "@prisma/client";
 
 function readEnvValue(key: "DIRECT_URL" | "DATABASE_URL"): string | undefined {
   const envPath = resolve(process.cwd(), ".env");
@@ -50,10 +42,6 @@ const prisma = new PrismaClient({
 });
 
 const namespace = (process.env.PREVIEW_FIXTURE_NAMESPACE || "preview").trim().toLowerCase();
-const authCode = (process.env.PREVIEW_FIXTURE_AUTH_CODE || "123456").trim();
-const authCodeExpiry = new Date(Date.now() + 1000 * 60 * 60 * 24 * 30);
-const startsAtUtc = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
-const endsAtUtc = new Date(startsAtUtc.getTime() + 45 * 60 * 1000);
 
 function fixtureEmail(label: string) {
   return `${namespace}.${label}@shrutiturner.preview.invalid`;
@@ -67,8 +55,6 @@ async function main() {
       firstName: "Preview",
       lastName: "Owner",
       name: "Preview Owner",
-      authCode,
-      authCodeExpiry,
       emailVerified: new Date(),
     },
     create: {
@@ -77,8 +63,6 @@ async function main() {
       firstName: "Preview",
       lastName: "Owner",
       name: "Preview Owner",
-      authCode,
-      authCodeExpiry,
       emailVerified: new Date(),
     },
   });
@@ -91,8 +75,6 @@ async function main() {
       lastName: "Instructor",
       name: "Preview Instructor",
       instructorProfileEntryId: "preview-instructor-profile",
-      authCode,
-      authCodeExpiry,
       emailVerified: new Date(),
     },
     create: {
@@ -102,8 +84,6 @@ async function main() {
       lastName: "Instructor",
       name: "Preview Instructor",
       instructorProfileEntryId: "preview-instructor-profile",
-      authCode,
-      authCodeExpiry,
       emailVerified: new Date(),
     },
   });
@@ -115,8 +95,6 @@ async function main() {
       firstName: "Preview",
       lastName: "Member",
       name: "Preview Member",
-      authCode,
-      authCodeExpiry,
       emailVerified: new Date(),
       hasAgreedToTerms: true,
       hasAgreedToHealth: true,
@@ -127,23 +105,9 @@ async function main() {
       firstName: "Preview",
       lastName: "Member",
       name: "Preview Member",
-      authCode,
-      authCodeExpiry,
       emailVerified: new Date(),
       hasAgreedToTerms: true,
       hasAgreedToHealth: true,
-    },
-  });
-
-  await prisma.userNotificationPreference.upsert({
-    where: { userId: member.id },
-    update: {},
-    create: {
-      userId: member.id,
-      marketingEmails: true,
-      classReminders: true,
-      scheduleUpdates: true,
-      programAnnouncements: true,
     },
   });
 
@@ -171,82 +135,10 @@ async function main() {
     });
   }
 
-  const session = await prisma.classSession.upsert({
-    where: { generationKey: `${namespace}:preview-dashboard-session` },
-    update: {
-      startsAtUtc,
-      endsAtUtc,
-      instructorUserId: instructor.id,
-      instructorProfileEntryId: instructor.instructorProfileEntryId,
-      instructorNameSnapshot: instructor.name,
-    },
-    create: {
-      classDefinitionSlug: "preview-strength-foundations",
-      generationKey: `${namespace}:preview-dashboard-session`,
-      titleSnapshot: "Preview Strength Foundations",
-      typeSnapshot: "strength",
-      durationMinutes: 45,
-      levelSnapshot: "open-level",
-      startsAtUtc,
-      endsAtUtc,
-      timezone: "Europe/London",
-      capacity: 12,
-      instructorUserId: instructor.id,
-      instructorProfileEntryId: instructor.instructorProfileEntryId,
-      instructorNameSnapshot: instructor.name,
-    },
-  });
-
-  await prisma.membershipSubscription.upsert({
-    where: { stripeSubscriptionId: `${namespace}-preview-membership` },
-    update: {
-      userId: member.id,
-      status: MembershipStatus.active,
-      plan: MembershipPlan.movewell,
-      billingInterval: MembershipBillingInterval.monthly,
-      pricePence: 3500,
-      classesPerWeek: 99,
-      classesUsedThisWeek: 1,
-      startsAt: new Date(),
-      renewsAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
-    },
-    create: {
-      userId: member.id,
-      stripeSubscriptionId: `${namespace}-preview-membership`,
-      plan: MembershipPlan.movewell,
-      status: MembershipStatus.active,
-      billingInterval: MembershipBillingInterval.monthly,
-      pricePence: 3500,
-      currency: "GBP",
-      classesPerWeek: 99,
-      classesUsedThisWeek: 1,
-      startsAt: new Date(),
-      renewsAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
-    },
-  });
-
-  await prisma.classBooking.upsert({
-    where: {
-      sessionId_userId: {
-        sessionId: session.id,
-        userId: member.id,
-      },
-    },
-    update: {
-      entitlementType: BookingEntitlementType.membership,
-    },
-    create: {
-      sessionId: session.id,
-      userId: member.id,
-      entitlementType: BookingEntitlementType.membership,
-    },
-  });
-
   console.log("Preview fixtures seeded.");
   console.log(`Owner: ${owner.email}`);
   console.log(`Member: ${member.email}`);
   console.log(`Instructor: ${instructor.email}`);
-  console.log(`Auth code: ${authCode}`);
 }
 
 main()

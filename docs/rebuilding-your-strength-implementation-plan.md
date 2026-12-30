@@ -1,6 +1,6 @@
 # Rebuilding Your Strength — corrected v1 implementation plan
 
-Status: implemented on `feat/rebuilding-strength-cohorts`; final verification recorded below. This document retains corrected v1 and the final independent-workout and batch-clearance amendments.
+Status: removed in December 2026, before any cohort ran; kept as a record. Originally implemented on `feat/rebuilding-strength-cohorts`; final verification recorded below. This document retains corrected v1 and the final independent-workout and batch-clearance amendments.
 
 ## Scope and architecture
 

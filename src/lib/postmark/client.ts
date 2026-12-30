@@ -1,4 +1,4 @@
-import { programmeTestRuntime } from "@/lib/programmes/test-runtime";
+import { isIsolatedTestRuntime } from "@/lib/testing/runtime";
 import "server-only";
 
 import { render } from "@react-email/render";
@@ -91,7 +91,7 @@ async function sendPreparedPostmarkEmail(input: {
   metadata?: Record<string, string>;
   attachments?: EmailAttachment[];
 }) {
-  if (programmeTestRuntime())
+  if (isIsolatedTestRuntime())
     return {
       MessageID: `captured-${crypto.randomUUID()}`,
       ErrorCode: 0,
@@ -180,29 +180,6 @@ export async function attemptEmailDelivery(deliveryId: string) {
         },
       });
       return { skipped: true as const, reason: "recipient_not_subscribed" };
-    }
-  }
-
-  if (existing.tag === "programme") {
-    const metadata = existing.metadataJson as {
-      programmeMessageId?: string;
-      scheduleRevision?: string;
-    } | null;
-    const { programmeMessageMaySend } = await import("@/lib/programmes/message-guard");
-    if (
-      !metadata?.programmeMessageId ||
-      !(await programmeMessageMaySend(metadata.programmeMessageId, metadata.scheduleRevision))
-    ) {
-      await db.emailDelivery.update({
-        where: { id: deliveryId },
-        data: {
-          retryable: false,
-          nextRetryAt: null,
-          resolvedAt: new Date(),
-          resolutionCode: "obsolete_programme_message",
-        },
-      });
-      return { skipped: true as const, reason: "obsolete_programme_message" };
     }
   }
 

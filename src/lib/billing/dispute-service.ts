@@ -42,7 +42,7 @@ async function resolveDisputedResource(paymentIntentId: string | null) {
     return { resourceType: null, resourceId: null, userId: null, purchaserEmail: null };
   }
 
-  const [retreatBooking, programmeEnrollment, giftPurchase] = await Promise.all([
+  const [retreatBooking, giftPurchase] = await Promise.all([
     db.retreatBooking.findFirst({
       where: {
         OR: [
@@ -58,10 +58,6 @@ async function resolveDisputedResource(paymentIntentId: string | null) {
         attendeeEmail: true,
       },
     }),
-    db.smallGroupProgrammeEnrollment.findFirst({
-      where: { stripePaymentIntentId: paymentIntentId },
-      select: { id: true, userId: true, attendeeEmail: true },
-    }),
     db.giftPurchase.findFirst({
       where: { stripePaymentIntentId: paymentIntentId },
       select: { id: true, purchaserUserId: true, purchaserEmail: true },
@@ -74,14 +70,6 @@ async function resolveDisputedResource(paymentIntentId: string | null) {
       resourceId: retreatBooking.id,
       userId: retreatBooking.purchaserUserId || retreatBooking.attendeeUserId || null,
       purchaserEmail: retreatBooking.purchaserEmail || retreatBooking.attendeeEmail || null,
-    };
-  }
-  if (programmeEnrollment) {
-    return {
-      resourceType: "small_group_enrollment",
-      resourceId: programmeEnrollment.id,
-      userId: programmeEnrollment.userId || null,
-      purchaserEmail: programmeEnrollment.attendeeEmail || null,
     };
   }
   if (giftPurchase) {
@@ -205,17 +193,6 @@ export async function assertNoResourceDisputeHold(resourceType: string, resource
   if (state.resourceBlocked) {
     throw new Error("DISPUTE_HOLD");
   }
-}
-
-export async function getReplayDisputeHoldState(input: {
-  enrollmentId: string;
-  userId?: string | null;
-}) {
-  return getDisputeHoldState({
-    resourceType: "small_group_enrollment",
-    resourceId: input.enrollmentId,
-    userId: input.userId || null,
-  });
 }
 
 export async function listBillingDisputeCases() {

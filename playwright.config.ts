@@ -42,7 +42,6 @@ export const contentful = process.env.CONTENTFUL_DELIVERY_TOKEN
 export default defineConfig({
   testDir: "./tests/e2e",
   testIgnore: [
-    "**/programmes/**",
     "**/emails/**",
     "**/video/**",
     "**/retreat-ux/**",

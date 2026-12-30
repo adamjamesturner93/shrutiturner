@@ -1273,10 +1273,7 @@ export function AdminCoaching({
                                             void updateProfileStatus(
                                               application,
                                               value as
-                                                | "onboarding"
-                                                | "active"
-                                                | "paused"
-                                                | "completed"
+                                                "onboarding" | "active" | "paused" | "completed"
                                             )
                                           }
                                         >

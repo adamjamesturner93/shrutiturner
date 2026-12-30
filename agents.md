@@ -2,7 +2,7 @@
 
 ## Project purpose
 
-This is the Strength and Yoga Coaching web application. It includes the public marketing site, Auth.js login/signup flows, member dashboard, admin tools, class and small-group booking, retreat checkout, coaching applications, blog/newsletter features, and supporting integrations for billing, email, CMS, and live sessions.
+This is the Strength and Yoga Coaching web application. It includes the public marketing site, Auth.js login/signup flows, member dashboard, admin tools, workshop and retreat booking, coaching applications, blog/newsletter features, and supporting integrations for billing, email, CMS, and live sessions.
 
 ## Stack
 
@@ -29,9 +29,9 @@ This is the Strength and Yoga Coaching web application. It includes the public m
 - Do not introduce `any`.
 - Do not edit Prisma schema unless the task explicitly requires it.
 - Remote database migrations are applied manually from a developer machine using the repo's env-specific deploy scripts, not automatically from CI or Vercel.
-- Staging and production migrations must be backward-compatible because the database can be updated shortly before the corresponding code deploy.
+- Staging and production migrations must be backward-compatible because the database can be updated shortly before the corresponding code deploy. Migrations that drop tables or columns are the exception: they run after the code that stops using them is live.
 - Never use `prisma db push` against staging or production.
-- Preserve the existing service boundaries around billing, content, newsletter, classes, retreats, coaching, and admin modules.
+- Preserve the existing service boundaries around billing, content, newsletter, retreats, coaching, and admin modules.
 
 ## API / data access
 

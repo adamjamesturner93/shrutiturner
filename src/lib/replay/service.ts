@@ -1,171 +1,20 @@
-import { Prisma, ReplayAssetStatus, ReplayEntitlementAccessType } from "@prisma/client";
+import { ReplayAssetStatus, ReplayEntitlementAccessType } from "@prisma/client";
 import { canViewReplayAsset, canManageRetreatDate } from "@/lib/authz/access";
 import { isOwnerAdminRole } from "@/lib/authz/roles";
 import { createAdminActionLog } from "@/lib/admin/action-log-service";
-import type { ReplayAssetSummaryDto, ReplayPlaybackAccessDto } from "@/lib/api/types";
+import type { ReplayPlaybackAccessDto } from "@/lib/api/types";
 import { deleteRecording } from "@/lib/daily/service";
 import { db } from "@/lib/db";
-import { getReplayDisputeHoldState } from "@/lib/billing/dispute-service";
 
 function now() {
   return new Date();
 }
 
-const REPLAY_RESOURCE_TYPES = [
-  "small_group_programme_session",
-  "class_session",
-  "retreat_date",
-] as const;
+const REPLAY_RESOURCE_TYPE = "retreat_date";
 
-type ReplayResourceType = (typeof REPLAY_RESOURCE_TYPES)[number];
-
-const replayAssetInclude = {
-  classSession: true,
-  retreatDate: true,
-  smallGroupProgrammeSession: {
-    include: {
-      programme: {
-        select: {
-          id: true,
-          title: true,
-          runSlug: true,
-        },
-      },
-    },
-  },
-} satisfies Prisma.ReplayAssetInclude;
-
-type ReplayAssetWithResource = Prisma.ReplayAssetGetPayload<{
-  include: typeof replayAssetInclude;
-}>;
-
-function assertSupportedReplayAsset(
-  resourceType: string
-): asserts resourceType is ReplayResourceType {
-  if (!REPLAY_RESOURCE_TYPES.includes(resourceType as ReplayResourceType)) {
+function assertSupportedReplayAsset(resourceType: string) {
+  if (resourceType !== REPLAY_RESOURCE_TYPE) {
     throw new Error("REPLAY_NOT_AVAILABLE");
-  }
-}
-
-async function getReplayAssetOrThrow(replayAssetId: string) {
-  const asset = await db.replayAsset.findUniqueOrThrow({
-    where: { id: replayAssetId },
-    include: replayAssetInclude,
-  });
-  assertSupportedReplayAsset(asset.resourceType);
-  return asset;
-}
-
-function getReplayTitle(asset: {
-  classSession?: {
-    titleSnapshot: string;
-    startsAtUtc: Date;
-    endsAtUtc: Date;
-  } | null;
-  smallGroupProgrammeSession?: {
-    title: string;
-    sequenceNumber: number;
-    startsAt: Date;
-    endsAt: Date | null;
-    programme: {
-      title: string;
-    };
-  } | null;
-  retreatDate?: {
-    retreatTitleSnapshot: string;
-    startsAt: Date;
-    endsAt: Date;
-  } | null;
-}) {
-  if (asset.classSession) {
-    return {
-      title: asset.classSession.titleSnapshot,
-      subtitle: "Class replay",
-      startsAt: asset.classSession.startsAtUtc.toISOString(),
-      endsAt: asset.classSession.endsAtUtc.toISOString(),
-    };
-  }
-
-  if (asset.retreatDate) {
-    return {
-      title: asset.retreatDate.retreatTitleSnapshot,
-      subtitle: "Workshop replay",
-      startsAt: asset.retreatDate.startsAt.toISOString(),
-      endsAt: asset.retreatDate.endsAt.toISOString(),
-    };
-  }
-
-  if (!asset.smallGroupProgrammeSession) {
-    return { title: "Replay", subtitle: null, startsAt: null, endsAt: null };
-  }
-
-  const session = asset.smallGroupProgrammeSession;
-  return {
-    title: session.programme.title,
-    subtitle: `Week ${session.sequenceNumber}: ${session.title}`,
-    startsAt: session.startsAt.toISOString(),
-    endsAt: session.endsAt?.toISOString() || null,
-  };
-}
-
-function toReplaySummaryDto(input: {
-  asset: ReplayAssetWithResource;
-  accessType: ReplayEntitlementAccessType | "owner_admin";
-  entitlementEndsAt?: Date | null;
-}): ReplayAssetSummaryDto {
-  const titleData = getReplayTitle(input.asset);
-  const isExpired = input.entitlementEndsAt ? input.entitlementEndsAt <= now() : false;
-
-  return {
-    id: input.asset.id,
-    resourceType: input.asset.resourceType,
-    title: titleData.title,
-    subtitle: titleData.subtitle,
-    startsAt: titleData.startsAt,
-    endsAt: titleData.endsAt,
-    status: input.asset.status,
-    entitlementEndsAt: input.entitlementEndsAt ? input.entitlementEndsAt.toISOString() : null,
-    deleteAfterAt: input.asset.deleteAfterAt ? input.asset.deleteAfterAt.toISOString() : null,
-    deletedAt: input.asset.deletedAt ? input.asset.deletedAt.toISOString() : null,
-    accessType: input.accessType,
-    isExpired,
-    canPlay:
-      input.asset.status === ReplayAssetStatus.ready &&
-      Boolean(input.asset.playbackUrl) &&
-      !isExpired &&
-      input.asset.deletedAt === null,
-  };
-}
-
-async function assertReplayEntitlementNotBlockedForDispute(userId: string, replayAssetId: string) {
-  const asset = await getReplayAssetOrThrow(replayAssetId);
-  if (asset.resourceType !== "small_group_programme_session") {
-    return;
-  }
-  const programmeId = asset.smallGroupProgrammeSession?.programmeId;
-  if (!programmeId) {
-    return;
-  }
-
-  const enrollment = await db.smallGroupProgrammeEnrollment.findFirst({
-    where: {
-      programmeId,
-      userId,
-    },
-    orderBy: { createdAt: "desc" },
-    select: { id: true },
-  });
-
-  if (!enrollment) {
-    return;
-  }
-
-  const disputeState = await getReplayDisputeHoldState({
-    enrollmentId: enrollment.id,
-    userId,
-  });
-  if (disputeState.resourceBlocked) {
-    throw new Error("DISPUTE_HOLD");
   }
 }
 
@@ -187,7 +36,7 @@ export async function syncReplayAssetFromDailyWebhook(input: {
       where: {
         dailyRoomName: input.roomName,
         status: { in: ["processing", "sync_failed"] },
-        resourceType: { in: [...REPLAY_RESOURCE_TYPES] },
+        resourceType: REPLAY_RESOURCE_TYPE,
       },
       orderBy: { createdAt: "desc" },
     }));
@@ -370,21 +219,6 @@ export async function getReplayPlaybackAccess(
     }),
   ]);
 
-  if (asset.smallGroupProgrammeId) {
-    const cohort = await db.smallGroupProgramme.findUnique({
-      where: { id: asset.smallGroupProgrammeId },
-      select: { cohortState: true },
-    });
-    if (cohort?.cohortState) {
-      const { programmeReplayAccess } = await import("@/lib/programmes/live-service");
-      const playback = await programmeReplayAccess(
-        userId,
-        asset.smallGroupProgrammeId,
-        replayAssetId
-      );
-      return { replayAssetId, playbackUrl: playback.url, status: "ready" };
-    }
-  }
   const accessAllowed = await canViewReplayAsset(userId, replayAssetId);
   if (!accessAllowed) {
     throw new Error("FORBIDDEN");
@@ -426,7 +260,6 @@ export async function getReplayPlaybackAccess(
     if (entitlement.endsAt <= now()) {
       throw new Error("REPLAY_EXPIRED");
     }
-    await assertReplayEntitlementNotBlockedForDispute(userId, asset.id);
   }
 
   if (asset.status !== ReplayAssetStatus.ready || !asset.playbackUrl) {
@@ -547,9 +380,9 @@ export async function deleteReplayAssetNow(replayAssetId: string, actorUserId: s
 }
 
 export async function cleanupExpiredReplayAssets() {
+  // No resource type filter: recordings of retired classes and programmes must still be deleted.
   const assets = await db.replayAsset.findMany({
     where: {
-      resourceType: { in: [...REPLAY_RESOURCE_TYPES] },
       deleteAfterAt: {
         lte: now(),
       },
@@ -607,55 +440,4 @@ export async function cleanupExpiredReplayAssets() {
     deleted,
     failed,
   };
-}
-
-export async function listReplayAssetsForUser(userId: string): Promise<ReplayAssetSummaryDto[]> {
-  const user = await db.user.findUnique({
-    where: { id: userId },
-    select: { role: true },
-  });
-  if (!user) {
-    return [];
-  }
-
-  if (isOwnerAdminRole(user.role)) {
-    const assets = await db.replayAsset.findMany({
-      where: {
-        resourceType: { in: [...REPLAY_RESOURCE_TYPES] },
-      },
-      include: replayAssetInclude,
-      orderBy: [{ createdAt: "desc" }],
-    });
-
-    return assets.map((asset) =>
-      toReplaySummaryDto({
-        asset,
-        accessType: "owner_admin",
-      })
-    );
-  }
-
-  const entitlements = await db.replayEntitlement.findMany({
-    where: {
-      userId,
-      revokedAt: null,
-      replayAsset: {
-        resourceType: { in: [...REPLAY_RESOURCE_TYPES] },
-      },
-    },
-    include: {
-      replayAsset: {
-        include: replayAssetInclude,
-      },
-    },
-    orderBy: [{ createdAt: "desc" }],
-  });
-
-  return entitlements.map((entitlement) =>
-    toReplaySummaryDto({
-      asset: entitlement.replayAsset,
-      accessType: entitlement.accessType,
-      entitlementEndsAt: entitlement.endsAt,
-    })
-  );
 }

@@ -1,8 +1,4 @@
-import {
-  fulfilProgrammeCheckout,
-  reconcileProgrammeRefund,
-} from "@/lib/programmes/checkout-service";
-import { BillingEventStatus, AcceptanceType, MembershipStatus, Prisma } from "@prisma/client";
+import { BillingEventStatus, AcceptanceType, Prisma } from "@prisma/client";
 import type Stripe from "stripe";
 import { db } from "@/lib/db";
 import { getBaseSiteUrlFromEnv } from "@/lib/env";
@@ -60,7 +56,7 @@ export async function recomputeBillingMetricDaily(day: Date) {
   const from = startOfUtcDay(day);
   const to = endOfUtcDay(day);
 
-  const [paidEvents, failedPaymentsCount, activeSubs, churnedMembersCount] = await Promise.all([
+  const [paidEvents, failedPaymentsCount] = await Promise.all([
     db.billingEvent.findMany({
       where: {
         status: BillingEventStatus.processed,
@@ -76,23 +72,12 @@ export async function recomputeBillingMetricDaily(day: Date) {
         processedAt: { gte: from, lt: to },
       },
     }),
-    db.membershipSubscription.findMany({
-      where: { status: { in: [MembershipStatus.active, MembershipStatus.past_due] } },
-      select: { pricePence: true },
-    }),
-    db.membershipSubscription.count({
-      where: {
-        status: { in: [MembershipStatus.cancelled, MembershipStatus.expired] },
-        updatedAt: { gte: from, lt: to },
-      },
-    }),
   ]);
 
   const cashCollectedPence = paidEvents.reduce(
     (sum, event) => sum + extractPaidAmountPence(event.payloadJson, event.type),
     0
   );
-  const mrrPence = activeSubs.reduce((sum, sub) => sum + sub.pricePence, 0);
 
   await db.billingMetricDaily.upsert({
     where: { date: from },
@@ -100,16 +85,10 @@ export async function recomputeBillingMetricDaily(day: Date) {
       date: from,
       cashCollectedPence,
       failedPaymentsCount,
-      activeMembersCount: activeSubs.length,
-      mrrPence,
-      churnedMembersCount,
     },
     update: {
       cashCollectedPence,
       failedPaymentsCount,
-      activeMembersCount: activeSubs.length,
-      mrrPence,
-      churnedMembersCount,
     },
   });
 }
@@ -148,7 +127,7 @@ export async function createBillingPortalSession(
   const stripe = getStripeClient();
   const session = await stripe.billingPortal.sessions.create({
     customer: customerId,
-    return_url: `${APP_URL}${options?.returnPath || "/dashboard/membership"}`,
+    return_url: `${APP_URL}${options?.returnPath || "/dashboard/coaching"}`,
   });
 
   if (!session.url) {
@@ -1144,7 +1123,6 @@ async function handleStripeEvent(event: Stripe.Event) {
     // Some payment methods finish later, and are then reported again as succeeded or failed.
     // Subscriptions follow their invoices instead.
     if (session.payment_status === "unpaid" && session.mode !== "subscription") return;
-    if (await fulfilProgrammeCheckout(session)) return;
     if (await processRetreatCheckoutCompleted(session)) return;
     if (await processGiftPurchaseCheckoutCompleted(session)) return;
     await processCheckoutCompleted(event, session);
@@ -1159,7 +1137,6 @@ async function handleStripeEvent(event: Stripe.Event) {
   }
 
   if (event.type === "refund.updated" || event.type === "refund.failed") {
-    if (await reconcileProgrammeRefund(event.data.object as Stripe.Refund)) return;
     await processRetreatRefundUpdated(event.data.object as Stripe.Refund);
     return;
   }

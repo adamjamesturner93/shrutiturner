@@ -40,8 +40,6 @@ const prisma = new PrismaClient({
 const email = (process.env.ADMIN_TEST_EMAIL || "admin-test@shrutiturner.local")
   .trim()
   .toLowerCase();
-const authCode = (process.env.ADMIN_TEST_AUTH_CODE || "123456").trim();
-const authCodeExpiry = new Date(Date.now() + 1000 * 60 * 60 * 24 * 365);
 
 async function main() {
   const user = await prisma.user.upsert({
@@ -51,8 +49,6 @@ async function main() {
       firstName: "Admin",
       lastName: "Test",
       name: "Admin Test",
-      authCode,
-      authCodeExpiry,
       emailVerified: new Date(),
     },
     create: {
@@ -61,14 +57,11 @@ async function main() {
       firstName: "Admin",
       lastName: "Test",
       name: "Admin Test",
-      authCode,
-      authCodeExpiry,
       emailVerified: new Date(),
     },
   });
 
   console.log(`Seeded test admin user: ${user.email}`);
-  console.log(`Temporary login code: ${authCode}`);
 }
 
 main()

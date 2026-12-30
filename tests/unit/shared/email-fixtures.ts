@@ -26,7 +26,6 @@ import HealthProfileUpdatedNotificationEmail from "@/emails/health-profile-updat
 import NewsletterVerificationEmail from "@/emails/newsletter-verification";
 import NewsletterEmail from "@/emails/newsletter";
 import OnboardingEmail from "@/emails/onboarding";
-import ProgrammeUpdateEmail from "@/emails/programme-update";
 import PurchaseConfirmationEmail from "@/emails/purchase-confirmation";
 import RetreatBalanceDueEmail from "@/emails/retreat-balance-due";
 import RetreatBookingAdminEmail from "@/emails/retreat-booking-admin";
@@ -232,15 +231,6 @@ export const emailFixtures = [
   },
   { name: "newsletter", element: createElement(NewsletterEmail, {}) },
   { name: "onboarding", element: createElement(OnboardingEmail, {}) },
-  {
-    name: "programme-update",
-    element: createElement(ProgrammeUpdateEmail, {
-      programmeTitle: "Rebuilding Your Strength — Jan ’27",
-      message: "Your programme begins soon. Review your setup in My Studio.",
-      actionUrl: "https://shrutiturner.co.uk/dashboard",
-      actionLabel: "View programme",
-    }),
-  },
   { name: "purchase-confirmation", element: createElement(PurchaseConfirmationEmail, {}) },
   {
     name: "retreat-balance-due",
@@ -366,17 +356,6 @@ export const emailFixtures = [
 ];
 
 export const emailVariants = [
-  {
-    name: "programme-update-setup",
-    element: createElement(ProgrammeUpdateEmail, {
-      programmeTitle: "Rebuilding Your Strength",
-      message: "Your programme is ready.",
-      actionUrl: "https://shrutiturner.co.uk/dashboard/programmes/example",
-      actionLabel: "View programme",
-      calendarUrl: "https://shrutiturner.co.uk/api/me/programmes/example/calendar",
-      onboardingUrl: "https://shrutiturner.co.uk/dashboard/programmes/example/onboarding",
-    }),
-  },
   {
     name: "retreat-cancellation-admin",
     element: createElement(RetreatCancellationAdminEmail, {

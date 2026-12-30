@@ -2,8 +2,7 @@ import { expect, test } from "@playwright/test";
 import {
   cleanupE2ECommerceData,
   createE2EBalanceBooking,
-  createE2EProgrammeGift,
-  createE2ESmallGroupRun,
+  createE2ERetreatGift,
 } from "../../helpers/commerce";
 import { loginWithEmail, makeE2eAuthEmail } from "../../helpers/auth";
 
@@ -19,17 +18,14 @@ test.afterAll(async () => {
 });
 
 test("gift redemption page shows the seeded gift details and sign-in path", async ({ page }) => {
-  const programme = await createE2ESmallGroupRun();
-  const gift = await createE2EProgrammeGift(programme.id);
+  const gift = await createE2ERetreatGift();
 
   await page.goto(`/gift/redeem/${gift.code}`);
 
-  await expect(
-    page.locator("h1", { hasText: "Shoulder Resilience & Mobility Gift" })
-  ).toBeVisible();
+  await expect(page.locator("h1", { hasText: "Sankalpa Retreat Gift" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Sign in to redeem" })).toBeVisible();
-  await expect(page.getByText("Enjoy this programme.")).toBeVisible();
-  await expect(page.getByText("Tuesdays at 18:00")).toBeVisible();
+  await expect(page.getByText("Enjoy this retreat.")).toBeVisible();
+  await expect(page.getByText("Shared Twin")).toBeVisible();
   await expect(page.getByRole("link", { name: "Continue to sign in" })).toHaveAttribute(
     "href",
     `/login?redirect=/gift/redeem/${gift.code}`
@@ -40,8 +36,7 @@ test("gift redemption shows the authenticated recipient email after profile hydr
   page,
 }) => {
   const email = makeE2eAuthEmail("gift-recipient");
-  const programme = await createE2ESmallGroupRun();
-  const gift = await createE2EProgrammeGift(programme.id, email);
+  const gift = await createE2ERetreatGift(email);
   await loginWithEmail(page, email);
 
   await page.goto(`/gift/redeem/${gift.code}`);

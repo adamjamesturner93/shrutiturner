@@ -1,7 +1,5 @@
 "use client";
 
-import { hasLegacyServices } from "@/lib/admin/legacy-services";
-
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { AdminLayout } from "../../components/admin-layout";
@@ -33,15 +31,12 @@ import {
   ArrowLeft,
   Mail,
   Calendar,
-  CreditCard,
-  Bookmark,
   Bell,
   Edit3,
   Save,
   HeartPulse,
   Shield,
   UserCheck,
-  Clock,
   Send,
   Download,
   Trash2,
@@ -68,10 +63,6 @@ export function AdminMemberDetail() {
     Array<{ id: string; name: string; slug: string; headline?: string }>
   >([]);
   const [isCoachingClient, setIsCoachingClient] = useState(false);
-  const [creditBalance, setCreditBalance] = useState(0);
-  const [creditHistory, setCreditHistory] = useState<
-    { date: string; action: "add" | "remove"; amount: number; reason: string; by: string }[]
-  >([]);
   const [showMessageForm, setShowMessageForm] = useState(false);
   const [messageSubject, setMessageSubject] = useState("");
   const [messageBody, setMessageBody] = useState("");
@@ -96,16 +87,6 @@ export function AdminMemberDetail() {
     setIsInstructor(Boolean(data.isInstructor));
     setInstructorProfileEntryId(data.instructorProfileEntryId || "");
     setIsCoachingClient(Boolean(data.isCoachingClient));
-    setCreditBalance(data.creditBalance || 0);
-    setCreditHistory(
-      (data.creditHistory || []).map((entry) => ({
-        date: entry.date,
-        action: entry.amount >= 0 ? "add" : "remove",
-        amount: Math.abs(entry.amount),
-        reason: entry.reason,
-        by: entry.by,
-      }))
-    );
   };
 
   useEffect(() => {
@@ -177,13 +158,6 @@ export function AdminMemberDetail() {
       </AdminLayout>
     );
   }
-
-  const statusColors: Record<string, string> = {
-    active: "bg-brand-accent/10 text-brand-accent border-brand-accent/30",
-    paused: "bg-amber-50 text-amber-700 border-amber-200",
-    expired: "bg-secondary text-muted-foreground",
-    cancelled: "bg-red-50 text-red-700 border-red-200",
-  };
 
   const handleRoleToggle = async (role: "instructor" | "coaching", newValue: boolean) => {
     if (!member) return;
@@ -374,8 +348,6 @@ export function AdminMemberDetail() {
     }
   };
 
-  const showLegacyServices = hasLegacyServices(member);
-
   return (
     <AdminLayout title={`${member.firstName} ${member.lastName} - Admin`}>
       <div className="space-y-6">
@@ -398,9 +370,6 @@ export function AdminMemberDetail() {
               <h1 className="text-brand-dark text-2xl">
                 {member.firstName} {member.lastName}
               </h1>
-              <Badge className={statusColors[member.status]}>
-                {member.status.charAt(0).toUpperCase() + member.status.slice(1)}
-              </Badge>
             </div>
             <div className="text-muted-foreground mt-2 flex flex-wrap items-center gap-4 text-sm">
               <span className="flex items-center gap-1">
@@ -522,40 +491,10 @@ export function AdminMemberDetail() {
           </DialogContent>
         </Dialog>
 
-        {/* Stats grid */}
-        <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-          {showLegacyServices && (
-            <Card>
-              <CardContent className="pt-6 text-center">
-                <CreditCard className="text-brand-accent mx-auto h-5 w-5" />
-                <p className="text-brand-dark mt-2 text-2xl">{member.membershipLabel}</p>
-                <p className="text-muted-foreground text-xs">Membership</p>
-              </CardContent>
-            </Card>
-          )}
-          <Card>
-            <CardContent className="pt-6 text-center">
-              <Bookmark className="text-brand-accent mx-auto h-5 w-5" />
-              <p className="text-brand-dark mt-2 text-2xl">{member.totalBookings}</p>
-              <p className="text-muted-foreground text-xs">Total bookings</p>
-            </CardContent>
-          </Card>
-          {showLegacyServices && (
-            <Card>
-              <CardContent className="pt-6 text-center">
-                <CreditCard className="text-brand-accent mx-auto h-5 w-5" />
-                <p className="text-brand-dark mt-2 text-2xl">{creditBalance}</p>
-                <p className="text-muted-foreground text-xs">Credits remaining</p>
-              </CardContent>
-            </Card>
-          )}
-        </div>
-
         <nav aria-label="Member record sections" className="flex flex-wrap items-center gap-2">
           <span className="text-muted-foreground mr-1 text-sm">Jump to</span>
           {[
             ["health", "Health"],
-            ...(showLegacyServices ? [["membership", "Membership & credits"]] : []),
             ["activity", "Activity"],
             ["notes", "Notes"],
             ["communications", "Newsletter"],
@@ -648,65 +587,6 @@ export function AdminMemberDetail() {
               )}
             </CardContent>
           </Card>
-
-          {showLegacyServices && (
-            <Card id="membership" className="scroll-mt-24">
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-lg">
-                  <CreditCard className="text-brand-accent h-5 w-5" />
-                  Class credits
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-5">
-                {/* Current balance callout */}
-                <div className="border-brand-accent/20 bg-brand-accent/5 flex items-center justify-between rounded-lg border p-3">
-                  <span className="text-muted-foreground text-sm">Current balance</span>
-                  <span className="text-brand-dark text-xl">
-                    {creditBalance} credit{creditBalance !== 1 ? "s" : ""}
-                  </span>
-                </div>
-
-                {creditHistory.length > 0 && (
-                  <div className="border-border/50 border-t pt-4">
-                    <p className="text-muted-foreground mb-3 flex items-center gap-1.5 text-xs">
-                      <Clock className="h-3.5 w-3.5" /> Recent credit history
-                    </p>
-                    <div className="space-y-2">
-                      {creditHistory.slice(0, 5).map((entry, i) => (
-                        <div
-                          key={i}
-                          className="border-border/30 flex items-start justify-between border-b py-1.5 text-sm last:border-0"
-                        >
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-2">
-                              <span
-                                className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs ${
-                                  entry.action === "add"
-                                    ? "bg-brand-accent/10 text-brand-accent"
-                                    : "bg-red-50 text-red-600"
-                                }`}
-                              >
-                                {entry.action === "add" ? "+" : "−"}
-                                {entry.amount}
-                              </span>
-                              <span className="text-muted-foreground truncate">{entry.reason}</span>
-                            </div>
-                          </div>
-                          <div className="text-muted-foreground ml-3 text-xs whitespace-nowrap">
-                            {new Date(entry.date).toLocaleDateString("en-GB", {
-                              day: "numeric",
-                              month: "short",
-                            })}
-                            <span className="ml-1.5 opacity-60">· {entry.by}</span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          )}
 
           {/* Notes */}
           <Card id="notes" className="scroll-mt-24">
@@ -862,20 +742,6 @@ export function AdminMemberDetail() {
           </CardHeader>
           <CardContent>
             <div className="space-y-3">
-              {member.lastClassDate && (
-                <div className="border-border/50 flex items-center justify-between border-b py-2">
-                  <span className="text-muted-foreground text-sm">Last class attended</span>
-                  <span className="text-sm">
-                    {member.lastClassDate
-                      ? new Date(member.lastClassDate).toLocaleDateString("en-GB", {
-                          day: "numeric",
-                          month: "short",
-                          year: "numeric",
-                        })
-                      : "No completed classes yet"}
-                  </span>
-                </div>
-              )}
               <div className="flex items-center justify-between py-2">
                 <span className="text-muted-foreground text-sm">Member since</span>
                 <span className="text-sm">
@@ -925,7 +791,7 @@ export function AdminMemberDetail() {
                       )}
                     </div>
                     <p className="text-muted-foreground mt-1 text-xs">
-                      Grants admin access, unlimited class membership and ability to lead classes.
+                      Grants admin access and the ability to lead workshops and retreats.
                     </p>
                   </label>
                 </div>

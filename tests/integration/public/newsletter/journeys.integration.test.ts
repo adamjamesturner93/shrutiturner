@@ -54,15 +54,6 @@ function makeEmail(label: string) {
 }
 
 async function cleanupTestRows() {
-  await db.userNotificationPreference.deleteMany({
-    where: {
-      user: {
-        email: {
-          startsWith: "integration-newsletter-",
-        },
-      },
-    },
-  });
   await db.newsletterSubscriber.deleteMany({
     where: {
       email: {
@@ -133,9 +124,6 @@ describe("newsletter public journeys integration", () => {
 
     expect(response.status).toBe(200);
     const subscriber = await db.newsletterSubscriber.findUnique({ where: { email } });
-    const preference = await db.userNotificationPreference.findUnique({
-      where: { userId: user.id },
-    });
 
     expect(subscriber).toMatchObject({
       email,
@@ -147,7 +135,6 @@ describe("newsletter public journeys integration", () => {
     expect(subscriber?.verificationTokenHash).toBeTruthy();
     expect(subscriber?.verificationTokenExpiresAt).toBeTruthy();
     expect(subscriber?.verifiedAt).toBeNull();
-    expect(preference).toBeNull();
   });
 
   it("verifies a pending subscriber in the canonical newsletter record", async () => {

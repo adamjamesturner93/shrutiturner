@@ -24,7 +24,6 @@ export async function processHealthDataRetention(now = new Date()) {
 
   let deletedProfiles = 0;
   let clearedRetreatBookings = 0;
-  let clearedCoachingCheckIns = 0;
   let clearedUnsuccessfulCoachingEnquiries = 0;
   let purgedDeletedUsers = 0;
   let purgedAcceptanceEvents = 0;
@@ -37,29 +36,7 @@ export async function processHealthDataRetention(now = new Date()) {
       continue;
     }
 
-    const latestAttendance = await db.classBooking.findFirst({
-      where: {
-        userId: profile.userId,
-        status: "attended",
-      },
-      orderBy: {
-        session: {
-          startsAtUtc: "desc",
-        },
-      },
-      select: {
-        session: {
-          select: { startsAtUtc: true },
-        },
-      },
-    });
-    const retentionAnchor =
-      latestAttendance?.session.startsAtUtc &&
-      latestAttendance.session.startsAtUtc > profile.lastUpdatedAt
-        ? latestAttendance.session.startsAtUtc
-        : profile.lastUpdatedAt;
-
-    if (retentionAnchor > cutoff) {
+    if (profile.lastUpdatedAt > cutoff) {
       continue;
     }
 
@@ -109,24 +86,6 @@ export async function processHealthDataRetention(now = new Date()) {
         practicalConfirmedAt: null,
       },
     });
-  }
-
-  const coachingProfiles = await db.coachingClientProfile.findMany({
-    where: {
-      updatedAt: {
-        lte: cutoff,
-      },
-    },
-    select: { id: true },
-  });
-  for (const coachingProfile of coachingProfiles) {
-    const updated = await db.coachingCheckIn.updateMany({
-      where: { clientProfileId: coachingProfile.id },
-      data: {
-        answersJson: null,
-      },
-    });
-    clearedCoachingCheckIns += updated.count;
   }
 
   const unsuccessfulEnquiries = await db.coachingApplication.updateMany({
@@ -211,7 +170,6 @@ export async function processHealthDataRetention(now = new Date()) {
     retentionMonths: DEFAULT_RETENTION_MONTHS,
     deletedProfiles,
     clearedRetreatBookings,
-    clearedCoachingCheckIns,
     clearedUnsuccessfulCoachingEnquiries,
     purgedDeletedUsers,
     purgedAcceptanceEvents,

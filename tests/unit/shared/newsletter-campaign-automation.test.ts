@@ -47,7 +47,8 @@ vi.mock("@/lib/db", () => ({
     },
     emailDelivery: {
       create: emailDeliveryCreateMock,
-      upsert: ({ create }: { create: Record<string, unknown> }) => emailDeliveryCreateMock({ data: create }),
+      upsert: ({ create }: { create: Record<string, unknown> }) =>
+        emailDeliveryCreateMock({ data: create }),
       update: emailDeliveryUpdateMock,
       updateMany: emailDeliveryUpdateManyMock,
       findMany: emailDeliveryFindManyMock,
@@ -59,10 +60,12 @@ vi.mock("@/lib/db", () => ({
       update: emailDeliveryAttemptUpdateMock,
       updateMany: emailDeliveryAttemptUpdateManyMock,
     },
-    $transaction: vi.fn(async (operations: Array<Promise<unknown>> | ((tx: unknown) => Promise<unknown>)) => {
-      if (typeof operations === "function") return operations((await import("@/lib/db")).db);
-      return Promise.all(operations);
-    }),
+    $transaction: vi.fn(
+      async (operations: Array<Promise<unknown>> | ((tx: unknown) => Promise<unknown>)) => {
+        if (typeof operations === "function") return operations((await import("@/lib/db")).db);
+        return Promise.all(operations);
+      }
+    ),
   },
 }));
 
@@ -649,13 +652,33 @@ describe("triggerContentfulPublishCampaign", () => {
 
   it("recovers an interrupted preparation using only its frozen audience", async () => {
     emailCampaignFindUniqueMock.mockResolvedValueOnce({
-      id: "campaign_123", contentfulEntryId: "entry_123", contentfulContentType: "newsletterTemplate",
-      audiencePreparedAt: null, contentSnapshotJson: { sys: { id: "entry_123" }, fields: { subject: "Frozen subject", body: "Frozen body" } },
-      audienceSnapshotJson: [{ subscriberId: "original", userId: null, email: "original@example.com", firstName: "Original" }],
+      id: "campaign_123",
+      contentfulEntryId: "entry_123",
+      contentfulContentType: "newsletterTemplate",
+      audiencePreparedAt: null,
+      contentSnapshotJson: {
+        sys: { id: "entry_123" },
+        fields: { subject: "Frozen subject", body: "Frozen body" },
+      },
+      audienceSnapshotJson: [
+        {
+          subscriberId: "original",
+          userId: null,
+          email: "original@example.com",
+          firstName: "Original",
+        },
+      ],
     });
     newsletterSubscriberFindManyMock.mockResolvedValue([{ email: "new@example.com" }]);
     await retryContentfulCampaign({ campaignId: "campaign_123" });
-    expect(emailDeliveryCreateMock).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ toEmail: "original@example.com", subject: "Frozen subject" }) }));
+    expect(emailDeliveryCreateMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          toEmail: "original@example.com",
+          subject: "Frozen subject",
+        }),
+      })
+    );
     expect(emailDeliveryCreateMock).toHaveBeenCalledTimes(1);
     expect(getEntriesMock).not.toHaveBeenCalled();
     expect(sendEmailBatchMock).not.toHaveBeenCalled();
@@ -663,31 +686,67 @@ describe("triggerContentfulPublishCampaign", () => {
 
   it("does not invent a recipient list for an older interrupted preparation", async () => {
     emailCampaignFindUniqueMock.mockResolvedValueOnce({
-      id: "campaign_123", contentfulEntryId: "entry_123", contentfulContentType: "newsletterTemplate",
-      audiencePreparedAt: null, contentSnapshotJson: { fields: { subject: "Frozen" } }, audienceSnapshotJson: null,
+      id: "campaign_123",
+      contentfulEntryId: "entry_123",
+      contentfulContentType: "newsletterTemplate",
+      audiencePreparedAt: null,
+      contentSnapshotJson: { fields: { subject: "Frozen" } },
+      audienceSnapshotJson: null,
     });
-    await expect(retryContentfulCampaign({ campaignId: "campaign_123" })).rejects.toThrow("CAMPAIGN_AUDIENCE_REQUIRES_REVIEW");
+    await expect(retryContentfulCampaign({ campaignId: "campaign_123" })).rejects.toThrow(
+      "CAMPAIGN_AUDIENCE_REQUIRES_REVIEW"
+    );
     expect(newsletterSubscriberFindManyMock).not.toHaveBeenCalled();
   });
 
   it("blocks reconciliation while another worker owns the campaign", async () => {
     emailCampaignUpdateManyMock.mockResolvedValueOnce({ count: 0 });
-    await expect(reconcileContentfulCampaign({ campaignId: "campaign_123", actorUserId: "admin_1", resolution: "confirm_not_sent", deliveries: [{ id: "delivery_1", attemptCount: 1 }], note: "Checked provider" })).rejects.toThrow("CAMPAIGN_BUSY");
+    await expect(
+      reconcileContentfulCampaign({
+        campaignId: "campaign_123",
+        actorUserId: "admin_1",
+        resolution: "confirm_not_sent",
+        deliveries: [{ id: "delivery_1", attemptCount: 1 }],
+        note: "Checked provider",
+      })
+    ).rejects.toThrow("CAMPAIGN_BUSY");
     expect(emailDeliveryUpdateManyMock).not.toHaveBeenCalled();
     expect(sendEmailBatchMock).not.toHaveBeenCalled();
   });
 
   it("releases the lease and exposes ambiguity after a failed retry", async () => {
     emailCampaignFindUniqueMock.mockResolvedValueOnce({
-      id: "campaign_123", contentfulEntryId: "entry_123", contentfulContentType: "newsletterTemplate",
-      audiencePreparedAt: new Date(), contentSnapshotJson: { fields: { subject: "Frozen" } },
+      id: "campaign_123",
+      contentfulEntryId: "entry_123",
+      contentfulContentType: "newsletterTemplate",
+      audiencePreparedAt: new Date(),
+      contentSnapshotJson: { fields: { subject: "Frozen" } },
     });
-    emailDeliveryFindManyMock.mockResolvedValueOnce([{ id: "delivery_1", toEmail: "reader@example.com", subject: "Frozen", tag: "tag", messageStream: "broadcast", payloadJson: { htmlBody: "<p>Frozen</p>", textBody: "Frozen" }, metadataJson: {}, attemptCount: 1 }]);
+    emailDeliveryFindManyMock.mockResolvedValueOnce([
+      {
+        id: "delivery_1",
+        toEmail: "reader@example.com",
+        subject: "Frozen",
+        tag: "tag",
+        messageStream: "broadcast",
+        payloadJson: { htmlBody: "<p>Frozen</p>", textBody: "Frozen" },
+        metadataJson: {},
+        attemptCount: 1,
+      },
+    ]);
     sendEmailBatchMock.mockRejectedValueOnce(new Error("Request timed out"));
     emailDeliveryGroupByMock.mockResolvedValue([{ status: "sending", _count: { _all: 1 } }]);
-    await expect(retryContentfulCampaign({ campaignId: "campaign_123" })).rejects.toThrow("Request timed out");
-    expect(emailCampaignUpdateMock).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: "reconciliation_required" }) }));
-    expect(emailCampaignUpdateManyMock).toHaveBeenLastCalledWith(expect.objectContaining({ data: { processingToken: null, processingLeaseExpiresAt: null } }));
+    await expect(retryContentfulCampaign({ campaignId: "campaign_123" })).rejects.toThrow(
+      "Request timed out"
+    );
+    expect(emailCampaignUpdateMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: "reconciliation_required" }),
+      })
+    );
+    expect(emailCampaignUpdateManyMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({ data: { processingToken: null, processingLeaseExpiresAt: null } })
+    );
   });
 
   it("processes due scheduled Contentful campaigns", async () => {
