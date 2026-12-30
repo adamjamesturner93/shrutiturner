@@ -14,7 +14,7 @@
     "build": "next build",
     "start": "next start",
     "prepare": "husky",
-    "test": "pnpm run test:unit && pnpm run test:integration && pnpm run test:e2e && pnpm run test:e2e:events && pnpm run test:e2e:programmes",
+    "test": "pnpm run test:unit && pnpm run test:integration && pnpm run test:e2e && pnpm run test:e2e:events",
     "test:unit": "vitest run tests/unit",
     "test:integration": "vitest run tests/integration --config vitest.integration.config.ts",
     "test:e2e": "rm -rf .next && playwright test",
@@ -61,15 +61,12 @@
     "prisma:seed:test-admin": "node --experimental-strip-types --experimental-specifier-resolution=node prisma/seed-test-admin.ts",
     "prisma:seed:retreat-live-manual": "node --experimental-strip-types --experimental-specifier-resolution=node scripts/seed-retreat-live-manual-test.ts",
     "prisma:seed:preview": "node --experimental-strip-types --experimental-specifier-resolution=node prisma/seed-preview.ts",
-    "prisma:seed:billing": "tsx prisma/seed-billing.ts",
     "data:import:legacy": "node --experimental-strip-types --experimental-specifier-resolution=node scripts/data/import-legacy.ts",
     "stripe:seed:products": "node --experimental-strip-types --experimental-specifier-resolution=node scripts/stripe/seed-products.ts",
     "sync:postmark": "node --experimental-strip-types --experimental-specifier-resolution=node scripts/sync/postmark.ts",
     "sync:stripe:metrics": "node --experimental-strip-types --experimental-specifier-resolution=node scripts/sync/stripe-metrics.ts",
     "test:e2e:events": "playwright test -c playwright.events.config.ts && EVENTS_LATE=1 playwright test -c playwright.events.config.ts",
-    "test:e2e:production": "playwright test -c playwright.production.config.ts",
-    "test:e2e:programmes": "playwright test -c playwright.programmes.config.ts",
-    "seed:programmes": "node --env-file=.env --experimental-strip-types scripts/seed-programme-cohorts.ts"
+    "test:e2e:production": "playwright test -c playwright.production.config.ts"
   },
   "lint-staged": {
     "*.{js,jsx,ts,tsx,mjs,cjs}": [

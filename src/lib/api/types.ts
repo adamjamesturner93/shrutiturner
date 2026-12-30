@@ -50,28 +50,6 @@ export type AccountDto = {
   notifications: NotificationPreferencesDto;
 };
 
-export type PostClassFeelingDto = "great" | "good" | "okay" | "tough" | "too-much";
-
-export type AccountActivityItemDto = {
-  bookingId: string;
-  sessionId: string;
-  classSlug: string;
-  className: string;
-  classType: string;
-  startsAtUtc: string;
-  flareToday: boolean;
-  postClassFeeling: PostClassFeelingDto | null;
-};
-
-export type AccountActivityDto = {
-  attendedCount: number;
-  totalCount: number;
-  items: AccountActivityItemDto[];
-  pageInfo: {
-    nextCursor: string | null;
-  };
-};
-
 export type OnboardingStateDto = {
   isComplete: boolean;
   checklistComplete: boolean;
@@ -306,22 +284,6 @@ export type RetreatGiftPurchaseSummaryDto = {
     refundableAmountPence: number;
     requestedAt: string;
   };
-};
-
-export type ReplayAssetSummaryDto = {
-  id: string;
-  resourceType: string;
-  title: string;
-  subtitle: string | null;
-  startsAt: string | null;
-  endsAt: string | null;
-  status: "processing" | "ready" | "delete_pending" | "deleted" | "sync_failed" | "delete_failed";
-  entitlementEndsAt: string | null;
-  deleteAfterAt: string | null;
-  deletedAt: string | null;
-  accessType: "participant" | "assigned_instructor" | "owner_admin";
-  isExpired: boolean;
-  canPlay: boolean;
 };
 
 export type ReplayPlaybackAccessDto = {
@@ -693,24 +655,6 @@ export type AdminBlogCommentDto = {
   replyCount: number;
 };
 
-export type BillingHistoryItemDto = {
-  id: string;
-  createdAt: string;
-  kind:
-    | "membership_charge"
-    | "credit_purchase"
-    | "credit_refund"
-    | "booking_use"
-    | "referral_discount"
-    | "payment_failed";
-  description: string;
-  amountPence: number;
-  status: "paid" | "failed" | "refunded" | "applied";
-  stripeInvoiceId?: string | null;
-  stripeCheckoutSessionId?: string | null;
-  invoiceUrl?: string | null;
-};
-
 export type DashboardSummaryDto = {
   hasHealthProfile: boolean;
   healthDeclarationStatus: HealthDeclarationStatusDto;
@@ -841,26 +785,18 @@ export type PlatformSettingsDto = {
 };
 
 export type AdminMemberListItemDto = {
-  hasLegacyServices?: boolean;
   id: string;
   firstName: string;
   lastName: string;
   email: string;
   avatarInitials: string;
   joinedDate: string;
-  membershipPlan: string | null;
-  membershipLabel: string;
-  status: string;
-  creditBalance: number;
-  totalBookings: number;
-  lastClassDate: string | null;
   notes: string;
   newsletterStatus: "never_subscribed" | "pending" | "subscribed" | "unsubscribed";
   isInstructor: boolean;
   instructorProfileEntryId?: string | null;
   instructorProfileName?: string | null;
   isCoachingClient: boolean;
-  risk?: string | null;
 };
 
 export type AdminHealthConditionDto = {
@@ -925,14 +861,6 @@ export type AdminLegalAgreementDto = {
 };
 
 export type AdminMemberDetailDto = AdminMemberListItemDto & {
-  creditHistory: Array<{
-    id: string;
-    date: string;
-    amount: number;
-    reason: string;
-    type: string;
-    by: string;
-  }>;
   healthProfile: AdminHealthProfileDto | null;
   newsletterSubscription: AdminNewsletterSubscriptionDto;
   legalAgreements: AdminLegalAgreementDto[];

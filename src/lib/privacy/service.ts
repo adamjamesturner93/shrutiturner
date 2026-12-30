@@ -31,9 +31,6 @@ function countRows(value: unknown) {
 export async function buildUserExportData(userId: string) {
   const [
     user,
-    bookings,
-    attendance,
-    memberships,
     newsletter,
     comments,
     reactions,
@@ -41,7 +38,6 @@ export async function buildUserExportData(userId: string) {
     healthRevisions,
     acceptances,
     retreatBookings,
-    smallGroups,
     billingEvents,
     privacyRequests,
     coachingApplications,
@@ -50,31 +46,6 @@ export async function buildUserExportData(userId: string) {
   ] = await Promise.all([
     db.user.findUnique({
       where: { id: userId },
-      include: {
-        notificationPreference: true,
-      },
-    }),
-    db.classBooking.findMany({
-      where: { userId },
-      include: {
-        session: {
-          select: {
-            id: true,
-            titleSnapshot: true,
-            startsAtUtc: true,
-            endsAtUtc: true,
-          },
-        },
-      },
-      orderBy: { bookedAt: "desc" },
-    }),
-    db.classAttendanceEvent.findMany({
-      where: { userId },
-      orderBy: { occurredAt: "desc" },
-    }),
-    db.membershipSubscription.findMany({
-      where: { userId },
-      orderBy: { createdAt: "desc" },
     }),
     db.newsletterSubscriber.findUnique({
       where: { userId },
@@ -111,19 +82,6 @@ export async function buildUserExportData(userId: string) {
       },
       orderBy: { bookedAt: "desc" },
     }),
-    db.smallGroupProgrammeEnrollment.findMany({
-      where: { userId },
-      include: {
-        programme: {
-          select: {
-            id: true,
-            title: true,
-            runSlug: true,
-          },
-        },
-      },
-      orderBy: { createdAt: "desc" },
-    }),
     db.billingEvent.findMany({
       where: { userId },
       orderBy: { createdAt: "desc" },
@@ -151,9 +109,6 @@ export async function buildUserExportData(userId: string) {
   return {
     exportedAt: new Date().toISOString(),
     account: user,
-    classBookings: bookings,
-    attendance,
-    memberships,
     billingEvents,
     newsletter,
     blogComments: comments,
@@ -162,7 +117,6 @@ export async function buildUserExportData(userId: string) {
     healthRevisions,
     consentHistory: acceptances,
     retreatBookings,
-    smallGroupEnrollments: smallGroups,
     privacyRequests,
     coachingApplications,
     contactSubmissions,
@@ -171,6 +125,21 @@ export async function buildUserExportData(userId: string) {
 }
 
 type PrivacyExportData = Awaited<ReturnType<typeof buildUserExportData>>;
+
+/** Exports made before classes and programmes were retired also hold these sections. */
+const RETIRED_EXPORT_SECTIONS = [
+  { key: "memberships", dataKey: "memberships" },
+  { key: "class-bookings", dataKey: "classBookings" },
+  { key: "attendance", dataKey: "attendance" },
+  { key: "small-group-enrolments", dataKey: "smallGroupEnrollments" },
+];
+
+function getRetiredExportSections(exportData: PrivacyExportData) {
+  const stored = exportData as Record<string, unknown>;
+  return RETIRED_EXPORT_SECTIONS.filter(({ dataKey }) => dataKey in stored).map(
+    ({ key, dataKey }) => ({ key, fileName: `${key}.json`, data: stored[dataKey] })
+  );
+}
 
 type PrivacyExportManifest = {
   requestId: string;
@@ -182,14 +151,16 @@ type PrivacyExportManifest = {
   rowCounts: Record<string, number>;
 };
 
-function getPrivacyExportSections(exportData: PrivacyExportData) {
+function getPrivacyExportSections(exportData: PrivacyExportData): Array<{
+  key: string;
+  fileName: string;
+  data: unknown;
+}> {
   return [
+    ...getRetiredExportSections(exportData),
     { key: "account", fileName: "account.json", data: exportData.account },
     { key: "newsletter", fileName: "newsletter.json", data: exportData.newsletter },
-    { key: "memberships", fileName: "memberships.json", data: exportData.memberships },
     { key: "billing-events", fileName: "billing-events.json", data: exportData.billingEvents },
-    { key: "class-bookings", fileName: "class-bookings.json", data: exportData.classBookings },
-    { key: "attendance", fileName: "attendance.json", data: exportData.attendance },
     { key: "health-profile", fileName: "health-profile.json", data: exportData.healthProfile },
     {
       key: "health-revisions",
@@ -201,11 +172,6 @@ function getPrivacyExportSections(exportData: PrivacyExportData) {
       key: "retreat-bookings",
       fileName: "retreat-bookings.json",
       data: exportData.retreatBookings,
-    },
-    {
-      key: "small-group-enrolments",
-      fileName: "small-group-enrolments.json",
-      data: exportData.smallGroupEnrollments,
     },
     { key: "blog-comments", fileName: "blog-comments.json", data: exportData.blogComments },
     { key: "blog-reactions", fileName: "blog-reactions.json", data: exportData.blogReactions },
@@ -225,7 +191,7 @@ function getPrivacyExportSections(exportData: PrivacyExportData) {
       data: exportData.contactSubmissions,
     },
     { key: "gift-purchases", fileName: "gift-purchases.json", data: exportData.giftPurchases },
-  ] as const;
+  ];
 }
 
 function buildPrivacyExportMetadata(exportData: PrivacyExportData) {
@@ -400,30 +366,28 @@ export async function downloadPrivacyExportRequest(requestId: string) {
 }
 
 export async function previewPrivacyDeletion(userId: string) {
-  const [openDisputes, sessions, healthProfile, retreatBookings, programmeEnrollments, user] =
-    await Promise.all([
-      db.billingDisputeCase.count({
-        where: {
-          userId,
-          status: "open",
-        },
-      }),
-      db.session.count({ where: { userId } }),
-      db.healthProfile.findUnique({
-        where: { userId },
-        select: { id: true },
-      }),
-      db.retreatBooking.count({
-        where: {
-          OR: [{ purchaserUserId: userId }, { attendeeUserId: userId }],
-        },
-      }),
-      db.smallGroupProgrammeEnrollment.count({ where: { userId } }),
-      db.user.findUnique({
-        where: { id: userId },
-        select: { legalHoldUntil: true },
-      }),
-    ]);
+  const [openDisputes, sessions, healthProfile, retreatBookings, user] = await Promise.all([
+    db.billingDisputeCase.count({
+      where: {
+        userId,
+        status: "open",
+      },
+    }),
+    db.session.count({ where: { userId } }),
+    db.healthProfile.findUnique({
+      where: { userId },
+      select: { id: true },
+    }),
+    db.retreatBooking.count({
+      where: {
+        OR: [{ purchaserUserId: userId }, { attendeeUserId: userId }],
+      },
+    }),
+    db.user.findUnique({
+      where: { id: userId },
+      select: { legalHoldUntil: true },
+    }),
+  ]);
 
   const activeLegalHold =
     user?.legalHoldUntil && user.legalHoldUntil.getTime() > Date.now() ? "Active legal hold" : null;
@@ -436,13 +400,11 @@ export async function previewPrivacyDeletion(userId: string) {
       authSessions: sessions,
       hasHealthProfile: Boolean(healthProfile),
       retreatBookings,
-      programmeEnrollments,
     },
     deletes: ["Active Auth.js sessions", "Immediate account access and live sessions"],
     anonymises: [
       "Core account profile fields",
       "Retreat booking personal and health fields",
-      "Small-group attendee identity fields",
       "Coaching application answers and notes",
       "Contact submissions",
       "Newsletter subscriber identity",
@@ -452,7 +414,7 @@ export async function previewPrivacyDeletion(userId: string) {
       "Legal acceptance records for up to 6 months after deletion",
       "Finance and payment records",
       "Dispute and audit trails",
-      "Membership and booking identifiers",
+      "Booking identifiers",
       "Privacy request records",
     ],
   };
@@ -569,15 +531,6 @@ export async function executePrivacyDeletion(actorUserId: string, userId: string
       },
     });
 
-    await tx.smallGroupProgrammeEnrollment.updateMany({
-      where: { userId },
-      data: {
-        attendeeName: "Deleted User",
-        attendeeEmail: replacementEmail,
-        progressSummary: null,
-      },
-    });
-
     await tx.user.update({
       where: { id: userId },
       data: {
@@ -594,8 +547,6 @@ export async function executePrivacyDeletion(actorUserId: string, userId: string
         heardAboutDetail: null,
         adminNotes: null,
         instructorProfileEntryId: null,
-        authCode: null,
-        authCodeExpiry: null,
       },
     });
 

@@ -172,7 +172,6 @@ export function DashboardLayout({
   }, [isAuthenticated, pathname]);
   const needsLegalAgreement = Boolean(user) && user?.onboarding.missingSteps.includes("legal");
   const shouldShowLegalGuard =
-    !pathname.startsWith("/dashboard/programmes") &&
     !pathname.startsWith("/dashboard/events") &&
     isAuthenticated &&
     needsLegalAgreement &&

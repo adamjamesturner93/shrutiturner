@@ -7,8 +7,6 @@ const PREFIX = "manual-retreat-live";
 // Operational retreat reads deliberately require a published Contentful template.
 // Keep fixture identity in externalDateId/title while reusing the published online template.
 const CONTENTFUL_RETREAT_SLUG = "sankalpa-online-workshop";
-const LOGIN_CODE = "123456";
-const LOGIN_CODE_EXPIRY = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000);
 const ACCEPTANCE_SURFACE = "manual_retreat_live_prerequisite";
 
 function readEnvValue(key: "DIRECT_URL" | "DATABASE_URL") {
@@ -188,8 +186,6 @@ async function main() {
         role: account.role,
         emailVerified: new Date(),
         isOnboarded: !isGiftRecipient,
-        authCode: LOGIN_CODE,
-        authCodeExpiry: LOGIN_CODE_EXPIRY,
       },
       update: {
         firstName: account.firstName,
@@ -199,8 +195,6 @@ async function main() {
         deletedAt: null,
         emailVerified: new Date(),
         isOnboarded: !isGiftRecipient,
-        authCode: LOGIN_CODE,
-        authCodeExpiry: LOGIN_CODE_EXPIRY,
       },
     });
     users.set(account.key, user);
@@ -412,9 +406,7 @@ async function main() {
   });
 
   console.log("\nDisposable online-retreat manual fixtures created.\n");
-  console.table(
-    accounts.map((account) => ({ role: account.key, email: account.email, loginCode: LOGIN_CODE }))
-  );
+  console.table(accounts.map((account) => ({ role: account.key, email: account.email })));
   console.table(
     retreatScenarios.map((scenario) => {
       const date = dates.get(scenario.key)!;

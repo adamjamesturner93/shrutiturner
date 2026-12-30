@@ -1,6 +1,6 @@
 import { requireSessionUser } from "@/lib/api/auth-user";
 import { getEventOnboarding, confirmEventHealth } from "@/lib/retreats/offering-clearance";
-import { programmeError } from "@/lib/programmes/http";
+import { domainErrorResponse } from "@/lib/api/domain-error";
 type Context = { params: Promise<{ id: string }> };
 export async function GET(_request: Request, context: Context) {
   try {
@@ -10,7 +10,7 @@ export async function GET(_request: Request, context: Context) {
       headers: { "Cache-Control": "private, no-store" },
     });
   } catch (e) {
-    return programmeError(e);
+    return domainErrorResponse(e);
   }
 }
 export async function POST(request: Request, context: Context) {
@@ -19,6 +19,6 @@ export async function POST(request: Request, context: Context) {
     const { id } = await context.params;
     return Response.json(await confirmEventHealth(user.id, id, await request.json()));
   } catch (e) {
-    return programmeError(e);
+    return domainErrorResponse(e);
   }
 }

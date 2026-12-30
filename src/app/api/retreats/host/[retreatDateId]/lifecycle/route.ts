@@ -8,12 +8,7 @@ import {
 } from "@/lib/retreats/live-service";
 
 type Action =
-  | "start"
-  | "end"
-  | "enable_chat"
-  | "disable_chat"
-  | "start_recording"
-  | "stop_recording";
+  "start" | "end" | "enable_chat" | "disable_chat" | "start_recording" | "stop_recording";
 
 export async function PATCH(
   request: Request,

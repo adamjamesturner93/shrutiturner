@@ -1,12 +1,7 @@
 import type { TestimonialContent } from "./types";
 
 export type TestimonialPlacement =
-  | "retreats-workshops"
-  | "home"
-  | "coaching"
-  | "classes"
-  | "retreats-overview"
-  | "event-page";
+  "retreats-workshops" | "home" | "coaching" | "classes" | "retreats-overview" | "event-page";
 
 export function normalizeTestimonialPlacement(value: unknown): TestimonialPlacement | null {
   switch (value) {

@@ -26,7 +26,6 @@ export function GiftRedeemPage({
   const { user } = useAuth();
   const router = useRouter();
   const [submitted, setSubmitted] = useState(false);
-  const [resultType, setResultType] = useState<"retreat" | "small_group" | null>(null);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [formData, setFormData] = useState({
@@ -138,7 +137,7 @@ export function GiftRedeemPage({
         body: JSON.stringify(formData),
       });
       const payload = (await response.json().catch(() => null)) as {
-        type?: "retreat" | "small_group";
+        type?: "retreat";
         message?: string;
         nextUrl?: string;
         supportUrl?: string;
@@ -153,7 +152,6 @@ export function GiftRedeemPage({
         throw new Error(payload?.message || "Failed to redeem gift.");
       }
       setSubmitted(true);
-      setResultType(payload.type);
       if (payload.nextUrl) {
         router.replace(payload.nextUrl);
         return;
@@ -196,9 +194,7 @@ export function GiftRedeemPage({
                 <div className="mt-5 space-y-3">
                   {[
                     "Sign in first if the gift is not yet attached to your account.",
-                    gift.type === "retreat"
-                      ? "Complete your own health and access details securely as the attendee."
-                      : "Claim the reserved programme place into your own account.",
+                    "Complete your own health and access details securely as the attendee.",
                     "No payment is taken during redemption.",
                   ].map((item) => (
                     <div
@@ -231,26 +227,15 @@ export function GiftRedeemPage({
               <div className="rounded-3xl border border-emerald-200 bg-emerald-50 p-6">
                 <h2 className="text-2xl">Gift redeemed</h2>
                 <p className="mt-3 text-sm text-emerald-900">
-                  {resultType === "retreat" || gift.type === "retreat"
-                    ? "Your retreat details are now linked to your account."
-                    : "Your programme place has been linked to your account."}
+                  Your retreat details are now linked to your account.
                 </p>
                 <div className="mt-5 flex flex-wrap gap-3">
-                  {resultType === "retreat" || gift.type === "retreat" ? (
-                    <Button asChild>
-                      <Link href="/dashboard/retreats">
-                        Go to retreats
-                        <ArrowRight className="ml-2 h-4 w-4" />
-                      </Link>
-                    </Button>
-                  ) : (
-                    <Button asChild>
-                      <Link href="/dashboard/small-groups">
-                        Go to small groups
-                        <ArrowRight className="ml-2 h-4 w-4" />
-                      </Link>
-                    </Button>
-                  )}
+                  <Button asChild>
+                    <Link href="/dashboard/retreats">
+                      Go to retreats
+                      <ArrowRight className="ml-2 h-4 w-4" />
+                    </Link>
+                  </Button>
                 </div>
               </div>
             ) : !user ? (
@@ -525,34 +510,12 @@ export function GiftRedeemPage({
                 </div>
               ) : null}
 
-              {gift.programme ? (
-                <div className="mt-6 space-y-3 text-sm">
-                  <div className="flex items-center justify-between">
-                    <span className="text-muted-foreground">Starts</span>
-                    <span>
-                      {gift.programme.startDate
-                        ? new Intl.DateTimeFormat("en-GB", {
-                            day: "numeric",
-                            month: "short",
-                            year: "numeric",
-                          }).format(new Date(gift.programme.startDate))
-                        : "TBC"}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-muted-foreground">Schedule</span>
-                    <span>{gift.programme.scheduleLabel || "TBC"}</span>
-                  </div>
-                </div>
-              ) : null}
-
               <div className="bg-secondary/20 text-muted-foreground mt-6 rounded-xl border p-4 text-sm">
                 <div className="flex items-start gap-3">
                   <ShieldCheck className="text-brand-accent mt-0.5 h-5 w-5 shrink-0" />
                   <p>
-                    {gift.type === "retreat"
-                      ? "Your private health and access details are completed here as the attendee, not by the purchaser."
-                      : "Your programme place is reserved already. Redeeming links it to your account."}
+                    Your private health and access details are completed here as the attendee, not
+                    by the purchaser.
                   </p>
                 </div>
               </div>

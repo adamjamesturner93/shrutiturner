@@ -1,6 +1,6 @@
 import { requireSessionUser } from "@/lib/api/auth-user";
-import { getClientHub } from "@/lib/programmes/hub-service";
-import { programmeError } from "@/lib/programmes/http";
+import { getClientHub } from "@/lib/dashboard/hub-service";
+import { domainErrorResponse } from "@/lib/api/domain-error";
 export async function GET() {
   try {
     const user = await requireSessionUser();
@@ -8,6 +8,6 @@ export async function GET() {
       headers: { "Cache-Control": "private, no-store" },
     });
   } catch (error) {
-    return programmeError(error);
+    return domainErrorResponse(error);
   }
 }

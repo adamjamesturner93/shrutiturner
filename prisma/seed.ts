@@ -1,23 +1,15 @@
-import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { PrismaPg } from "@prisma/adapter-pg";
 import {
   AcceptanceType,
-  MembershipBillingInterval,
-  MembershipPlan,
-  MembershipStatus,
   Prisma,
   PrismaClient,
-  ReferralLedgerType,
   RetreatBookingStatus,
   RetreatBookingUnit,
   RetreatDepositType,
   RetreatInventoryType,
   RetreatPaymentStatus,
-  SmallGroupEnrollmentStatus,
-  SmallGroupProgrammeStatus,
-  SmallGroupSessionStatus,
   UserRole,
 } from "@prisma/client";
 import {
@@ -26,7 +18,6 @@ import {
   CURRENT_TERMS_VERSION,
 } from "../src/data/legal-documents.ts";
 import { retreats } from "../src/data/retreat-data.ts";
-import { smallGroupTemplates } from "../src/data/small-group-programmes.ts";
 
 function readEnvValue(key: "DIRECT_URL" | "DATABASE_URL"): string | undefined {
   const envPath = resolve(process.cwd(), ".env");
@@ -65,9 +56,6 @@ if (!["127.0.0.1", "localhost"].includes(new URL(connectionString).hostname)) {
 const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString }),
 });
-
-const DEFAULT_MEMBER_AUTH_CODE = (process.env.MEMBER_TEST_AUTH_CODE || "123456").trim();
-const DEFAULT_MEMBER_AUTH_CODE_EXPIRY = new Date(Date.now() + 1000 * 60 * 60 * 24 * 365);
 
 const CURRENT_POLICY_SEEDS = [
   {
@@ -135,46 +123,35 @@ const LOCAL_SCENARIO_USERS = [
     email: "member-monthly@shrutiturner.local",
     firstName: "Maya",
     lastName: "Monthly",
-    referralCode: "LOCALMONTHLY",
   },
   {
     key: "membership_active",
     email: "member-active@shrutiturner.local",
     firstName: "Ava",
     lastName: "Active",
-    referralCode: "LOCALACTIVE",
   },
   {
     key: "credits_only",
     email: "member-credits@shrutiturner.local",
     firstName: "Cara",
     lastName: "Credits",
-    referralCode: "LOCALCREDITS",
   },
   {
     key: "retreat_balance_due",
     email: "member-retreat@shrutiturner.local",
     firstName: "Riya",
     lastName: "Retreat",
-    referralCode: "LOCALRETREAT",
   },
   {
     key: "legal_refresh",
     email: "member-legal-refresh@shrutiturner.local",
     firstName: "Leah",
     lastName: "Refresh",
-    referralCode: "LOCALLEGAL",
   },
 ] as const;
 
 function datePlus(days: number) {
   return new Date(Date.now() + days * 86400000);
-}
-
-function atUtcTime(date: Date, hours: number, minutes = 0) {
-  const value = new Date(date);
-  value.setUTCHours(hours, minutes, 0, 0);
-  return value;
 }
 
 function toSeedKey(value: string) {
@@ -203,14 +180,6 @@ function calculateSeedDepositPence(input: {
     return Math.min(input.fixedDepositAmountPence ?? input.totalPence, input.totalPence);
   }
   return Math.round((input.totalPence * (input.depositPercentageBasisPoints ?? 0)) / 10000);
-}
-
-function runSeedBillingDataset() {
-  execFileSync(
-    process.execPath,
-    ["--import", "tsx", resolve(process.cwd(), "prisma/seed-billing.ts")],
-    { stdio: "inherit", env: { ...process.env, DATABASE_URL: connectionString } }
-  );
 }
 
 function summaryUserAcceptanceUpdate(
@@ -306,9 +275,6 @@ async function upsertUser(input: {
   firstName: string;
   lastName: string;
   role?: UserRole;
-  referralCode?: string;
-  authCode?: string | null;
-  authCodeExpiry?: Date | null;
   isOnboarded?: boolean;
   hasHealthProfile?: boolean;
   heardAboutSource?: string | null;
@@ -322,15 +288,12 @@ async function upsertUser(input: {
       lastName: input.lastName,
       name: `${input.firstName} ${input.lastName}`.trim(),
       role: input.role || UserRole.student,
-      referralCode: input.referralCode || undefined,
       timezone: "Europe/London",
       dateFormat: "DD/MM/YYYY",
       isOnboarded: input.isOnboarded ?? true,
       heardAboutSource: input.heardAboutSource ?? "seed",
       heardAboutDetail: input.heardAboutDetail ?? "Local bootstrap seed",
       isCoachingClient: input.isCoachingClient ?? false,
-      authCode: input.authCode ?? undefined,
-      authCodeExpiry: input.authCodeExpiry ?? undefined,
       emailVerified: new Date(),
     },
     create: {
@@ -339,33 +302,13 @@ async function upsertUser(input: {
       lastName: input.lastName,
       name: `${input.firstName} ${input.lastName}`.trim(),
       role: input.role || UserRole.student,
-      referralCode: input.referralCode || undefined,
       timezone: "Europe/London",
       dateFormat: "DD/MM/YYYY",
       isOnboarded: input.isOnboarded ?? true,
       heardAboutSource: input.heardAboutSource ?? "seed",
       heardAboutDetail: input.heardAboutDetail ?? "Local bootstrap seed",
       isCoachingClient: input.isCoachingClient ?? false,
-      authCode: input.authCode ?? undefined,
-      authCodeExpiry: input.authCodeExpiry ?? undefined,
       emailVerified: new Date(),
-    },
-  });
-
-  await prisma.userNotificationPreference.upsert({
-    where: { userId: user.id },
-    update: {
-      classReminders: true,
-      scheduleUpdates: true,
-      programAnnouncements: true,
-      marketingEmails: false,
-    },
-    create: {
-      userId: user.id,
-      classReminders: true,
-      scheduleUpdates: true,
-      programAnnouncements: true,
-      marketingEmails: false,
     },
   });
 
@@ -541,9 +484,6 @@ async function seedScenarioUsers(
       email: scenario.email,
       firstName: scenario.firstName,
       lastName: scenario.lastName,
-      referralCode: scenario.referralCode,
-      authCode: DEFAULT_MEMBER_AUTH_CODE,
-      authCodeExpiry: DEFAULT_MEMBER_AUTH_CODE_EXPIRY,
     });
     scenarioUsers.set(scenario.key, user);
   }
@@ -579,82 +519,6 @@ async function seedScenarioUsers(
   });
   await seedLegacyAcceptanceUser(staleLegalUser, legacyPolicies);
 
-  await prisma.membershipSubscription.upsert({
-    where: { id: "seed_local_membership_active" },
-    update: {
-      userId: activeMemberUser.id,
-      plan: MembershipPlan.movewell,
-      billingInterval: MembershipBillingInterval.monthly,
-      status: MembershipStatus.active,
-      pricePence: 3500,
-      classesPerWeek: 99,
-      classesUsedThisWeek: 2,
-      startsAt: datePlus(-30),
-      renewsAt: datePlus(14),
-      disclosureVersion: "2026-05-24",
-      disclosureAcceptedAt: datePlus(-30),
-      trialEndsAt: datePlus(-16),
-      initialCoolingOffEndsAt: datePlus(-16),
-    },
-    create: {
-      id: "seed_local_membership_active",
-      userId: activeMemberUser.id,
-      plan: MembershipPlan.movewell,
-      billingInterval: MembershipBillingInterval.monthly,
-      status: MembershipStatus.active,
-      pricePence: 3500,
-      currency: "GBP",
-      classesPerWeek: 99,
-      classesUsedThisWeek: 2,
-      startsAt: datePlus(-30),
-      renewsAt: datePlus(14),
-      disclosureVersion: "2026-05-24",
-      disclosureAcceptedAt: datePlus(-30),
-      trialEndsAt: datePlus(-16),
-      initialCoolingOffEndsAt: datePlus(-16),
-    },
-  });
-
-  await prisma.creditLedgerEntry.upsert({
-    where: { id: "seed_local_credit_bundle" },
-    update: {
-      userId: creditsUser.id,
-      amount: 10,
-      type: "purchase",
-      description: "Local seed credit bundle",
-      sourceRef: "seed:local:credit-bundle",
-      expiresAt: datePlus(60),
-    },
-    create: {
-      id: "seed_local_credit_bundle",
-      userId: creditsUser.id,
-      amount: 10,
-      type: "purchase",
-      description: "Local seed credit bundle",
-      sourceRef: "seed:local:credit-bundle",
-      expiresAt: datePlus(60),
-    },
-  });
-
-  await prisma.referralLedgerEntry.upsert({
-    where: { id: "seed_local_referral_balance" },
-    update: {
-      userId: monthlyReadyUser.id,
-      amountPence: 1200,
-      currency: "GBP",
-      type: ReferralLedgerType.reward,
-      description: "Local seed referral balance",
-    },
-    create: {
-      id: "seed_local_referral_balance",
-      userId: monthlyReadyUser.id,
-      amountPence: 1200,
-      currency: "GBP",
-      type: ReferralLedgerType.reward,
-      description: "Local seed referral balance",
-    },
-  });
-
   return {
     monthlyReadyUser,
     activeMemberUser,
@@ -662,6 +526,68 @@ async function seedScenarioUsers(
     retreatUser,
     staleLegalUser,
   };
+}
+
+const EXAMPLE_MEMBER_NAMES = [
+  ["Sarah", "Chen"],
+  ["James", "Whitfield"],
+  ["Priya", "Patel"],
+  ["David", "Okafor"],
+  ["Emily", "Richards"],
+  ["Tom", "Bennett"],
+  ["Aisha", "Mohammed"],
+  ["Marcus", "Lee"],
+  ["Claire", "Wilson"],
+  ["Rachel", "Thompson"],
+  ["Olivia", "Grant"],
+  ["Nathan", "Carter"],
+  ["Imogen", "Mills"],
+  ["Luca", "Bianchi"],
+  ["Hannah", "Cole"],
+  ["Elliot", "Fisher"],
+  ["Maya", "Khan"],
+  ["Farah", "Rahman"],
+  ["Noah", "Price"],
+  ["Amelia", "Watson"],
+  ["Kai", "Ahmed"],
+  ["Leah", "Hart"],
+  ["Ben", "Walker"],
+  ["Sofia", "Nolan"],
+  ["Arjun", "Singh"],
+] as const;
+
+async function seedExampleMembers() {
+  for (const [index, [firstName, lastName]] of EXAMPLE_MEMBER_NAMES.entries()) {
+    const email = `${firstName}.${lastName}@example.com`.toLowerCase();
+    const details = {
+      firstName,
+      lastName,
+      name: `${firstName} ${lastName}`,
+      role: index % 2 === 1 ? UserRole.admin : UserRole.student,
+      isCoachingClient: index % 5 === 0,
+      timezone: "Europe/London",
+      dateFormat: "DD/MM/YYYY",
+      isOnboarded: true,
+      adminNotes: index % 3 === 0 ? "Needs pacing support during flare weeks." : null,
+    };
+    const user = await prisma.user.upsert({
+      where: { email },
+      update: details,
+      create: { email, ...details },
+    });
+    const health = {
+      additionalNotes:
+        index % 2 === 0
+          ? "Morning stiffness around wrists and shoulders."
+          : "Energy fluctuates day to day.",
+      lastUpdatedAt: datePlus(-(index % 20)),
+    };
+    await prisma.healthProfile.upsert({
+      where: { userId: user.id },
+      update: health,
+      create: { userId: user.id, ...health },
+    });
+  }
 }
 
 async function seedAdminUsers() {
@@ -677,9 +603,6 @@ async function seedAdminUsers() {
       firstName: isPrimaryInstructor ? "Shruti" : "Admin",
       lastName: isPrimaryInstructor ? "Turner" : "User",
       role: UserRole.admin,
-      referralCode: undefined,
-      authCode: isPrimaryInstructor ? DEFAULT_MEMBER_AUTH_CODE : null,
-      authCodeExpiry: isPrimaryInstructor ? DEFAULT_MEMBER_AUTH_CODE_EXPIRY : null,
       hasHealthProfile: false,
       isOnboarded: true,
     });
@@ -690,8 +613,6 @@ async function seedAdminUsers() {
     firstName: "Admin",
     lastName: "Test",
     role: UserRole.admin,
-    authCode: (process.env.ADMIN_TEST_AUTH_CODE || DEFAULT_MEMBER_AUTH_CODE).trim(),
-    authCodeExpiry: DEFAULT_MEMBER_AUTH_CODE_EXPIRY,
     hasHealthProfile: false,
     isOnboarded: true,
   });
@@ -1104,153 +1025,9 @@ async function seedRetreatInventory(retreatUserId: string, instructorUserId?: st
   });
 }
 
-async function seedSmallGroupProgramme(userId: string, instructorUserId?: string | null) {
-  const template = smallGroupTemplates.find((item) => item.slug === "foundations-to-confidence");
-  if (!template) return;
-
-  const runSlug = "foundations-to-confidence-local-may-2026";
-  const startDate = new Date("2026-05-12T18:00:00.000Z");
-  const sessionStartsAt = Array.from({ length: 6 }, (_, index) =>
-    atUtcTime(datePlus(7 + index * 7), 18, 30)
-  );
-
-  const programme = await prisma.smallGroupProgramme.upsert({
-    where: { runSlug },
-    update: {
-      slug: runSlug,
-      templateSlug: template.slug,
-      templateContentfulEntryId: template.id,
-      title: template.title,
-      subtitle: template.subtitle ?? null,
-      shortDescription: template.shortSummary,
-      description: template.fullDescription,
-      longDescription: template.longDescription,
-      durationLabel: template.durationLabel,
-      durationWeeks: template.durationWeeks ?? 6,
-      cohortSize: template.cohortSize,
-      startDate,
-      endDate: sessionStartsAt[sessionStartsAt.length - 1],
-      scheduleLabel: "Tuesdays 18:30",
-      pricePence: template.defaultPricePence ?? 18000,
-      sessionsPerWeek: 1,
-      totalSessions: sessionStartsAt.length,
-      status: SmallGroupProgrammeStatus.open,
-      ctaLabel: "Reserve your place",
-      ctaHref: `/classes/small-groups/${template.slug}?run=${runSlug}`,
-      featuredBadge: "Seeded live run",
-      whoItsForJson: template.whoItsFor as unknown as Prisma.JsonArray,
-      equipmentJson: template.equipment as unknown as Prisma.JsonArray,
-      inclusionsJson: template.inclusions as unknown as Prisma.JsonArray,
-      weekByWeekJson: template.weekByWeek as unknown as Prisma.JsonArray,
-      contentfulEntryId: runSlug,
-    },
-    create: {
-      slug: runSlug,
-      runSlug,
-      templateSlug: template.slug,
-      templateContentfulEntryId: template.id,
-      title: template.title,
-      subtitle: template.subtitle ?? null,
-      shortDescription: template.shortSummary,
-      description: template.fullDescription,
-      longDescription: template.longDescription,
-      durationLabel: template.durationLabel,
-      durationWeeks: template.durationWeeks ?? 6,
-      cohortSize: template.cohortSize,
-      startDate,
-      endDate: sessionStartsAt[sessionStartsAt.length - 1],
-      scheduleLabel: "Tuesdays 18:30",
-      pricePence: template.defaultPricePence ?? 18000,
-      sessionsPerWeek: 1,
-      totalSessions: sessionStartsAt.length,
-      status: SmallGroupProgrammeStatus.open,
-      ctaLabel: "Reserve your place",
-      ctaHref: `/classes/small-groups/${template.slug}?run=${runSlug}`,
-      featuredBadge: "Seeded live run",
-      whoItsForJson: template.whoItsFor as unknown as Prisma.JsonArray,
-      equipmentJson: template.equipment as unknown as Prisma.JsonArray,
-      inclusionsJson: template.inclusions as unknown as Prisma.JsonArray,
-      weekByWeekJson: template.weekByWeek as unknown as Prisma.JsonArray,
-      contentfulEntryId: runSlug,
-    },
-  });
-
-  await prisma.smallGroupProgrammeSession.deleteMany({
-    where: { programmeId: programme.id },
-  });
-
-  await prisma.smallGroupProgrammeSession.createMany({
-    data: sessionStartsAt.map((startsAt, index) => ({
-      id: `seed_small_group_session_${index + 1}`,
-      programmeId: programme.id,
-      instructorUserId: instructorUserId || undefined,
-      title: template.weekByWeek?.[index]?.title || `Week ${index + 1}`,
-      startsAt,
-      endsAt: new Date(startsAt.getTime() + 60 * 60 * 1000),
-      sequenceNumber: index + 1,
-      status: SmallGroupSessionStatus.scheduled,
-    })),
-  });
-
-  if (instructorUserId) {
-    await prisma.smallGroupProgrammeInstructorAssignment.upsert({
-      where: { id: "seed_small_group_assignment" },
-      update: {
-        programmeId: programme.id,
-        userId: instructorUserId,
-      },
-      create: {
-        id: "seed_small_group_assignment",
-        programmeId: programme.id,
-        userId: instructorUserId,
-      },
-    });
-  }
-
-  await prisma.smallGroupProgrammeEnrollment.upsert({
-    where: { id: "seed_small_group_enrollment" },
-    update: {
-      programmeId: programme.id,
-      userId,
-      attendeeName: "Maya Monthly",
-      attendeeEmail: "member-monthly@shrutiturner.local",
-      sessionsAttended: 0,
-      progressSummary: "Seeded open programme enrolment for local QA.",
-      status: SmallGroupEnrollmentStatus.active,
-      pricePaidPence: template.defaultPricePence ?? 18000,
-      paymentWindowExpiresAt: null,
-      complianceSnapshotJson: {
-        versions: {
-          terms: CURRENT_TERMS_VERSION,
-          healthWaiver: CURRENT_HEALTH_WAIVER_VERSION,
-          healthData: CURRENT_HEALTH_DATA_CONSENT_VERSION,
-        },
-      },
-    },
-    create: {
-      id: "seed_small_group_enrollment",
-      programmeId: programme.id,
-      userId,
-      attendeeName: "Maya Monthly",
-      attendeeEmail: "member-monthly@shrutiturner.local",
-      sessionsAttended: 0,
-      progressSummary: "Seeded open programme enrolment for local QA.",
-      status: SmallGroupEnrollmentStatus.active,
-      pricePaidPence: template.defaultPricePence ?? 18000,
-      complianceSnapshotJson: {
-        versions: {
-          terms: CURRENT_TERMS_VERSION,
-          healthWaiver: CURRENT_HEALTH_WAIVER_VERSION,
-          healthData: CURRENT_HEALTH_DATA_CONSENT_VERSION,
-        },
-      },
-    },
-  });
-}
-
 async function main() {
-  console.log("Running existing billing/class seed dataset...");
-  runSeedBillingDataset();
+  console.log("Seeding example members...");
+  await seedExampleMembers();
 
   console.log("Seeding local bootstrap users, policy versions and legal acceptance history...");
   await seedAdminUsers();
@@ -1277,12 +1054,8 @@ async function main() {
   console.log("Seeding retreat inventory and balance-due booking...");
   await seedRetreatInventory(retreatUser.id, instructor?.id);
 
-  console.log("Seeding a live small-group programme run...");
-  await seedSmallGroupProgramme(monthlyReadyUser.id, instructor?.id);
-
   console.log("Local bootstrap seed complete.");
-  console.log(`Login with ${monthlyReadyUser.email} using code ${DEFAULT_MEMBER_AUTH_CODE}`);
-  console.log("Additional seeded members:");
+  console.log(`Request a sign-in code for ${monthlyReadyUser.email}, or for:`);
   console.log("- member-active@shrutiturner.local");
   console.log("- member-credits@shrutiturner.local");
   console.log("- member-retreat@shrutiturner.local");

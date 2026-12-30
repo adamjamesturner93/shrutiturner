@@ -2,7 +2,7 @@ import { retreatRoomExpiresAt } from "@/lib/retreats/live-window";
 import { checkoutReference } from "@/lib/analytics/purchase";
 import { getWorkshopPayment } from "./workshop-payment";
 import { workshopStripeProduct } from "./workshop-discounts";
-import { programmeNow } from "@/lib/programmes/clock";
+import { appNow } from "@/lib/testing/clock";
 import { getPhysicalPoolInventory } from "./physical-inventory-service";
 import {
   AcceptanceType,
@@ -1103,11 +1103,7 @@ async function mapOperationalDate(
   const activeDepositRule = date.depositRules.find((rule) => rule.active);
   const terms =
     activeDepositRule?.depositType === "percentage"
-      ? stirlingTerms(
-          date,
-          activeDepositRule.depositPercentageBasisPoints ?? undefined,
-          programmeNow()
-        )
+      ? stirlingTerms(date, activeDepositRule.depositPercentageBasisPoints ?? undefined, appNow())
       : undefined;
   const roomOptions = await Promise.all(
     date.roomOptions.map(async (roomOption) => {
@@ -1645,7 +1641,7 @@ export async function createRetreatCheckout(input: {
       ? stirlingTerms(
           retreatDate,
           configuredDepositRule.depositPercentageBasisPoints ?? undefined,
-          programmeNow()
+          appNow()
         )
       : undefined;
   // Someone who opened the page before the deadline must see the full price before paying it.
@@ -2122,7 +2118,7 @@ export async function createRetreatCheckout(input: {
   // Time has passed since the deposit was allowed, so check again as the payment page is made.
   const expiresAt =
     terms && balanceAmountPence > 0
-      ? depositCheckoutExpiry(terms.balanceDueAt, programmeNow())
+      ? depositCheckoutExpiry(terms.balanceDueAt, appNow())
       : retreatCheckoutExpiry();
   if (!expiresAt) {
     await db.retreatBooking.update({
@@ -4634,7 +4630,6 @@ export async function createAdminRetreatDate(
         payInFullDiscountEnabled: false,
         payInFullDiscountPercent: sourceDate?.payInFullDiscountPercent ?? 5,
         payInFullDiscountCapPence: sourceDate?.payInFullDiscountCapPence ?? 5000,
-        refundRuleId: sourceDate?.refundRuleId || null,
         venueProfileId: venueProfile?.id || null,
         paymentPlanSnapshotJson: {
           depositType: requiresFullPayment ? "full_payment" : "percentage",

@@ -13,14 +13,12 @@ const RUNTIME_PAGE_FILES = [
   "(public)/retreats/[slug]/checkout/page.tsx",
   "(public)/retreats/balance/[token]/page.tsx",
   "(app)/admin/page.tsx",
-  "(app)/admin/programmes/page.tsx",
   "(app)/admin/blog-comments/page.tsx",
   "(app)/admin/coaching/page.tsx",
   "(app)/admin/retreats/page.tsx",
   "(app)/admin/retreats/[id]/page.tsx",
   "(app)/dashboard/page.tsx",
   "(app)/dashboard/account/page.tsx",
-  "(app)/dashboard/membership/page.tsx",
   "(app)/dashboard/coaching/page.tsx",
   "(app)/dashboard/health/page.tsx",
   "(app)/dashboard/retreats/page.tsx",
@@ -31,10 +29,13 @@ const RUNTIME_PAGE_FILES = [
 
 const RETIRED_REDIRECT_FILES = [
   "(app)/admin/classes/page.tsx",
+  "(app)/dashboard/membership/page.tsx",
+  "(app)/dashboard/programmes/[[...path]]/page.tsx",
   "(app)/dashboard/referrals/page.tsx",
   "(app)/dashboard/replays/page.tsx",
   "(app)/dashboard/schedule/page.tsx",
   "(app)/dashboard/small-groups/page.tsx",
+  "(app)/dashboard/small-groups/[id]/page.tsx",
 ];
 
 describe("runtime loading boundaries", () => {

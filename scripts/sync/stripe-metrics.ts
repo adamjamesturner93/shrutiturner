@@ -50,40 +50,28 @@ function extractPaidAmountPence(payloadJson: unknown, type: string) {
 async function recomputeDay(prisma: PrismaClient, day: Date) {
   const from = startOfUtcDay(day);
   const to = endOfUtcDay(day);
-  const [paidEvents, failedPaymentsCount, activeSubscriptions, churnedMembersCount] =
-    await Promise.all([
-      prisma.billingEvent.findMany({
-        where: {
-          status: "processed",
-          type: { in: ["invoice.paid", "checkout.session.completed"] },
-          processedAt: { gte: from, lt: to },
-        },
-        select: { type: true, payloadJson: true },
-      }),
-      prisma.billingEvent.count({
-        where: {
-          status: "processed",
-          type: "invoice.payment_failed",
-          processedAt: { gte: from, lt: to },
-        },
-      }),
-      prisma.membershipSubscription.findMany({
-        where: { status: { in: ["active", "past_due"] } },
-        select: { pricePence: true },
-      }),
-      prisma.membershipSubscription.count({
-        where: {
-          status: { in: ["cancelled", "expired"] },
-          updatedAt: { gte: from, lt: to },
-        },
-      }),
-    ]);
+  const [paidEvents, failedPaymentsCount] = await Promise.all([
+    prisma.billingEvent.findMany({
+      where: {
+        status: "processed",
+        type: { in: ["invoice.paid", "checkout.session.completed"] },
+        processedAt: { gte: from, lt: to },
+      },
+      select: { type: true, payloadJson: true },
+    }),
+    prisma.billingEvent.count({
+      where: {
+        status: "processed",
+        type: "invoice.payment_failed",
+        processedAt: { gte: from, lt: to },
+      },
+    }),
+  ]);
 
   const cashCollectedPence = paidEvents.reduce(
     (sum, event) => sum + extractPaidAmountPence(event.payloadJson, event.type),
     0
   );
-  const mrrPence = activeSubscriptions.reduce((sum, row) => sum + row.pricePence, 0);
 
   await prisma.billingMetricDaily.upsert({
     where: { date: from },
@@ -91,16 +79,10 @@ async function recomputeDay(prisma: PrismaClient, day: Date) {
       date: from,
       cashCollectedPence,
       failedPaymentsCount,
-      activeMembersCount: activeSubscriptions.length,
-      mrrPence,
-      churnedMembersCount,
     },
     update: {
       cashCollectedPence,
       failedPaymentsCount,
-      activeMembersCount: activeSubscriptions.length,
-      mrrPence,
-      churnedMembersCount,
     },
   });
 }

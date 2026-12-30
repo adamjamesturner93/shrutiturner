@@ -18,9 +18,9 @@ writeFileSync(clock, late ? "2027-03-09T00:00:00Z" : "2027-01-15T12:00:00Z");
 process.env.PLAYWRIGHT_BASE_URL = appUrl;
 const env = {
   ...process.env,
-  PROGRAMME_TEST_MODE: "1",
-  PROGRAMME_TEST_CLOCK_FILE: clock,
-  PROGRAMME_TEST_PROVIDER_URL: stripeUrl,
+  APP_TEST_MODE: "1",
+  APP_TEST_CLOCK_FILE: clock,
+  APP_TEST_PROVIDER_URL: stripeUrl,
   STRIPE_WEBHOOK_SECRET: sandbox ? process.env.STRIPE_WEBHOOK_SECRET : "whsec_local_events",
   STRIPE_DOUBLE_PORT: "3798",
   STRIPE_DOUBLE_APP_URL: appUrl,

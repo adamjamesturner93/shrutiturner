@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { MembershipStatus } from "@prisma/client";
 import { requireStaffAdminUser } from "@/lib/api/auth-user";
 import { getAdminMemberDetail, updateAdminMember } from "@/lib/admin/members-service";
 
@@ -30,11 +29,6 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     const { id } = await context.params;
     const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
 
-    const statusRaw = typeof body.status === "string" ? body.status : undefined;
-    const status =
-      statusRaw && ["active", "paused", "cancelled", "expired", "past_due"].includes(statusRaw)
-        ? (statusRaw as MembershipStatus)
-        : undefined;
     const isRemovingCoachingClient = body.isCoachingClient === false;
     if (isRemovingCoachingClient && body.confirmCoachingRemoval !== "REMOVE_COACHING_CLIENT") {
       return NextResponse.json(
@@ -56,7 +50,6 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
         isCoachingClient:
           typeof body.isCoachingClient === "boolean" ? body.isCoachingClient : undefined,
         notes: typeof body.notes === "string" ? body.notes : undefined,
-        status,
       },
       {
         actorUserId: adminUser.id,

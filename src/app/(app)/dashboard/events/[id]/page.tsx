@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { ClientHub } from "@/views/programmes/client-hub";
+import { ClientHub } from "@/views/dashboard/client-hub";
 async function Content({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   return <ClientHub section="events" eventId={id} />;

@@ -99,9 +99,7 @@ export function AdminRetreatVenues({ initialData }: { initialData: AdminRetreatV
         }),
       });
       const payload = (await response.json().catch(() => null)) as
-        | AdminRetreatVenueDto
-        | { message?: string }
-        | null;
+        AdminRetreatVenueDto | { message?: string } | null;
       if (!response.ok) {
         throw new Error(
           payload && "message" in payload ? payload.message : "Unable to save venue."

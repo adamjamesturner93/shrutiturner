@@ -1,6 +1,6 @@
 import { StudioLoading } from "@/components/studio-loading";
 import { Suspense } from "react";
-import { ClientHub } from "@/views/programmes/client-hub";
+import { ClientHub } from "@/views/dashboard/client-hub";
 import { DashboardLobby } from "@/views/dashboard/lobby";
 
 async function DashboardContent({

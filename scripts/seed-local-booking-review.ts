@@ -1,6 +1,5 @@
 import { PrismaClient, Prisma } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
-import { spawnSync } from "node:child_process";
 import workshopContent from "./fixtures/pause-and-restore-review-content.json";
 import { powisHouseRetreat } from "../contentful/seed/powis-house.ts";
 
@@ -369,13 +368,3 @@ try {
 } finally {
   await db.$disconnect();
 }
-const result = spawnSync(
-  process.execPath,
-  [
-    "--experimental-strip-types",
-    "scripts/seed-programme-demos.ts",
-    "--only=demo-rebuilding-your-strength",
-  ],
-  { stdio: "inherit", env: process.env }
-);
-if (result.status !== 0) process.exit(result.status ?? 1);

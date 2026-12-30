@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { MembershipRefund } from "@/components/admin/membership-refund";
 import { AdminLayout } from "../../components/admin-layout";
 import { Card, CardContent } from "../../components/ui/card";
 import { Button } from "../../components/ui/button";
@@ -16,7 +15,7 @@ export function AdminBusiness() {
   const [summary, setSummary] = useState<AdminBusinessMetricDto | null>(null);
   const [activeTab, setActiveTab] = useAdminSection(
     "section",
-    ["health", "settings", "pricing", "discounts", "billing"] as const,
+    ["health", "settings", "pricing", "discounts"] as const,
     "health"
   );
   const [catalog, setCatalog] = useState<
@@ -58,12 +57,6 @@ export function AdminBusiness() {
   const [loadError, setLoadError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
   useEffect(() => {
-    // The billing section loads its own refund data.
-    if (activeTab === "billing") {
-      setLoading(false);
-      setLoadError("");
-      return;
-    }
     const controller = new AbortController();
     const endpoints = {
       health: "/api/admin/business",
@@ -167,14 +160,6 @@ export function AdminBusiness() {
               onClick={() => setActiveTab("discounts")}
             >
               Discounts
-            </Button>
-
-            <Button
-              variant={activeTab === "billing" ? "default" : "outline"}
-              size="sm"
-              onClick={() => setActiveTab("billing")}
-            >
-              Billing operations
             </Button>
           </div>
 
@@ -282,28 +267,6 @@ export function AdminBusiness() {
                   </div>
                 ) : null}
 
-                <div className="mb-6 space-y-4">
-                  {(
-                    [
-                      ["programmeCatalogueIntro", "Programmes page introduction"],
-                      ["programmeCatalogueEmpty", "Programmes empty-state introduction"],
-                    ] as const
-                  ).map(([key, label]) => (
-                    <label className="block" key={key}>
-                      <span>{label}</span>
-                      <textarea
-                        className="mt-2 block w-full rounded-md border p-3"
-                        value={settings?.[key] || ""}
-                        onChange={(event) =>
-                          setSettings((current) =>
-                            current ? { ...current, [key]: event.target.value || null } : current
-                          )
-                        }
-                        placeholder="Leave blank to use the default copy"
-                      />
-                    </label>
-                  ))}
-                </div>
                 <div className="grid gap-4 md:grid-cols-2">
                   <label className="space-y-2">
                     <span className="text-sm">Business name</span>
@@ -477,21 +440,6 @@ export function AdminBusiness() {
                     {savingSettings ? "Saving..." : "Save Settings"}
                   </Button>
                 </div>
-              </CardContent>
-            </Card>
-          ) : null}
-
-          {activeTab === "billing" && !loading && !loadError ? (
-            <Card>
-              <CardContent className="space-y-6 pt-6">
-                <div>
-                  <h2 className="text-brand-dark text-lg">Billing Operations</h2>
-                  <p className="text-muted-foreground mt-1 text-sm">
-                    Refunds for past class memberships.
-                  </p>
-                </div>
-
-                <MembershipRefund />
               </CardContent>
             </Card>
           ) : null}

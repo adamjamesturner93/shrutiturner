@@ -70,15 +70,15 @@ Useful commands:
   - Do not use `prisma db push` against staging or production.
   - Remote migrations are run manually from a developer machine, not from CI or Vercel.
   - Because database deploys can happen shortly before code deploys, every staging/prod migration must be backward-compatible.
+  - Migrations that drop tables or columns go the other way round: deploy the code that stops using them first, take a backup, then migrate. The previous version of the site reads every column it knows about, so dropping one first breaks it.
+  - The two `20261230…_drop_…` migrations refuse to run while anyone still has something of value in those tables. To retry after dealing with it, run `prisma migrate resolve --rolled-back <migration name>` first.
 
 ### Seed datasets
 
 - `pnpm run prisma:seed:local`
-  - Bootstraps the local app with admin users, current legal documents, local member scenarios, retreat inventory and small-group fixtures.
+  - Bootstraps the local app with admin users, current legal documents, local member scenarios, example members and retreat inventory.
 - `pnpm run prisma:seed:preview`
-  - Creates preview-safe owner/member/instructor fixtures, a booked dashboard session and an active membership using clearly fake `*.preview.invalid` email addresses.
-- `pnpm run prisma:seed:billing`
-  - Adds deterministic class, membership, credit and themed-week fixtures that support billing and timetable flows.
+  - Creates preview-safe owner/member/instructor accounts using clearly fake `*.preview.invalid` email addresses.
 - Use `pnpm run db:reset:local` when you want a clean local rebuild from migrations plus the local seed.
 - Use `PREVIEW_FIXTURE_NAMESPACE=<label> pnpm run prisma:seed:preview` to reseed preview/test environments without colliding with other fixture sets.
 
@@ -216,7 +216,7 @@ Email analytics + reconciliation:
 
 Stripe metrics reconciliation:
 
-- Daily Stripe projections are stored in `BillingMetricDaily`.
+- Daily cash collected and failed payments are stored in `BillingMetricDaily`.
 - Manual backfill:
   - `pnpm run sync:stripe:metrics`
 

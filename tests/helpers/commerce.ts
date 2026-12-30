@@ -1,8 +1,6 @@
 import { db } from "./db";
 import { uniqueToken } from "./_shared";
 
-const SMALL_GROUP_SLUG_PREFIX = "e2e-commerce-programme";
-const SMALL_GROUP_RUN_PREFIX = "e2e-commerce-run";
 const GIFT_CODE_PREFIX = "E2ECOMMERCE";
 const RETREAT_EXTERNAL_PREFIX = "e2e-commerce-retreat";
 const BALANCE_TOKEN_PREFIX = "e2e-commerce-balance";
@@ -57,78 +55,9 @@ export async function cleanupE2ECommerceData() {
       },
     });
   }
-
-  await db.smallGroupProgramme.deleteMany({
-    where: {
-      OR: [
-        { slug: { startsWith: SMALL_GROUP_SLUG_PREFIX } },
-        { runSlug: { startsWith: SMALL_GROUP_RUN_PREFIX } },
-      ],
-    },
-  });
 }
 
-export async function createE2ESmallGroupRun() {
-  const token = uniqueToken("shoulder-resilience");
-
-  return db.smallGroupProgramme.create({
-    data: {
-      slug: `${SMALL_GROUP_SLUG_PREFIX}-${token}`,
-      runSlug: `${SMALL_GROUP_RUN_PREFIX}-${token}`,
-      templateSlug: "shoulder-resilience",
-      title: "Shoulder Resilience & Mobility",
-      subtitle: "A small group progression for steadier shoulders and stronger movement.",
-      shortDescription: "A guided small group block focused on shoulder resilience and mobility.",
-      description: "A guided small group block focused on shoulder resilience and mobility.",
-      durationLabel: "6 weeks",
-      durationWeeks: 6,
-      cohortSize: 12,
-      startDate: new Date("2026-05-05T18:00:00.000Z"),
-      endDate: new Date("2026-06-09T18:00:00.000Z"),
-      scheduleLabel: "Tuesdays at 18:00",
-      pricePence: 12900,
-      sessionsPerWeek: 1,
-      totalSessions: 6,
-      status: "open",
-      ctaLabel: "Join this programme",
-      ctaHref: "/classes/small-groups/shoulder-resilience",
-    },
-  });
-}
-
-export async function createE2EProgrammeGift(programmeId: string, recipientEmail?: string) {
-  const programme = await db.smallGroupProgramme.findUniqueOrThrow({
-    where: { id: programmeId },
-  });
-
-  return db.giftPurchase.create({
-    data: {
-      code: `${GIFT_CODE_PREFIX}${crypto.randomUUID().replace(/-/g, "").slice(0, 10).toUpperCase()}`,
-      type: "small_group",
-      status: "purchased",
-      purchaserFirstName: "Taylor",
-      purchaserLastName: "Jordan",
-      purchaserEmail: `${PURCHASER_EMAIL_PREFIX}${uniqueToken("purchaser")}@example.com`,
-      recipientFirstName: "Chris",
-      recipientLastName: "Friend",
-      recipientEmail:
-        recipientEmail || `${PURCHASER_EMAIL_PREFIX}${uniqueToken("recipient")}@example.com`,
-      recipientMessage: "Enjoy this programme.",
-      deliveryTarget: "recipient",
-      productSlug: programme.templateSlug,
-      productTitleSnapshot: "Shoulder Resilience & Mobility Gift",
-      totalPaidPence: programme.pricePence,
-      currency: "GBP",
-      smallGroupProgrammeId: programme.id,
-      purchasedAt: new Date(),
-    },
-  });
-}
-
-export async function createE2EBalanceBooking() {
-  const token = uniqueToken("balance");
-  const purchaserEmail = `${PURCHASER_EMAIL_PREFIX}${uniqueToken("booking")}@example.com`;
-
+async function createE2ERetreat(token: string) {
   const retreatDate = await db.retreatDate.create({
     data: {
       externalDateId: `${RETREAT_EXTERNAL_PREFIX}-${token}`,
@@ -160,6 +89,42 @@ export async function createE2EBalanceBooking() {
       depositAmountPence: 30000,
     },
   });
+
+  return { retreatDate, roomOption };
+}
+
+export async function createE2ERetreatGift(recipientEmail?: string) {
+  const { retreatDate, roomOption } = await createE2ERetreat(uniqueToken("gift"));
+
+  return db.giftPurchase.create({
+    data: {
+      code: `${GIFT_CODE_PREFIX}${crypto.randomUUID().replace(/-/g, "").slice(0, 10).toUpperCase()}`,
+      type: "retreat",
+      status: "purchased",
+      purchaserFirstName: "Taylor",
+      purchaserLastName: "Jordan",
+      purchaserEmail: `${PURCHASER_EMAIL_PREFIX}${uniqueToken("purchaser")}@example.com`,
+      recipientFirstName: "Chris",
+      recipientLastName: "Friend",
+      recipientEmail:
+        recipientEmail || `${PURCHASER_EMAIL_PREFIX}${uniqueToken("recipient")}@example.com`,
+      recipientMessage: "Enjoy this retreat.",
+      deliveryTarget: "recipient",
+      productSlug: retreatDate.retreatSlug,
+      productTitleSnapshot: "Sankalpa Retreat Gift",
+      totalPaidPence: roomOption.pricePence,
+      currency: "GBP",
+      retreatDateId: retreatDate.id,
+      retreatRoomOptionId: roomOption.id,
+      purchasedAt: new Date(),
+    },
+  });
+}
+
+export async function createE2EBalanceBooking() {
+  const token = uniqueToken("balance");
+  const purchaserEmail = `${PURCHASER_EMAIL_PREFIX}${uniqueToken("booking")}@example.com`;
+  const { retreatDate, roomOption } = await createE2ERetreat(token);
 
   return db.retreatBooking.create({
     data: {

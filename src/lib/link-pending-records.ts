@@ -87,10 +87,6 @@ export async function linkPendingRecordsForUser(userId: string, emailInput: stri
       where: { applicantEmail: email, userId: null },
       data: { userId },
     }),
-    db.smallGroupProgrammeEnrollment.updateMany({
-      where: { attendeeEmail: email, userId: null },
-      data: { userId },
-    }),
     db.giftPurchase.updateMany({
       where: { purchaserEmail: email, purchaserUserId: null },
       data: { purchaserUserId: userId },
