@@ -30,6 +30,7 @@ import {
   type DailyCallObject,
   type DailyParticipant,
 } from "@/lib/daily/client";
+import { planVideoSubscriptions, type VisibleTiles } from "@/lib/daily/video-subscriptions";
 
 export type RoomMode = "small-group" | "retreat";
 
@@ -82,8 +83,24 @@ type AcceptanceRequirementState = {
   isCurrent: boolean;
 };
 
+// Messages that change the room for other people. Only hosts may send them.
+const OWNER_MESSAGES = new Set(["community-mode", "display-mode", "moderation", "room-ended"]);
 const MAX_ROOM_JOIN_RETRIES = 3;
 const ROOM_JOIN_RETRY_DELAYS_MS = [1500, 3000, 5000];
+
+async function changeDevices(callObject: DailyCallObject, settings: SavedDeviceSettings) {
+  if (settings.micId || settings.cameraId) {
+    await callObject.setInputDevicesAsync({
+      audioDeviceId: settings.micId || undefined,
+      videoDeviceId: settings.cameraId || undefined,
+    });
+  }
+  if (settings.speakerId) {
+    await callObject
+      .setOutputDeviceAsync({ outputDeviceId: settings.speakerId })
+      .catch(() => undefined);
+  }
+}
 
 function getRoomJoinErrorMessage(error: unknown) {
   if (error instanceof Error) {
@@ -150,6 +167,9 @@ export function VideoRoom({
   const [reaction, setReaction] = useState("");
   const [disconnected, setDisconnected] = useState(false);
   const [moderationNotice, setModerationNotice] = useState("");
+  const [visibleTiles, setVisibleTiles] = useState<VisibleTiles>(null);
+  const [speakerId, setSpeakerId] = useState("");
+  const appliedVideoRef = useRef<ReadonlyMap<string, string>>(new Map());
   const leavingCallsRef = useRef(new WeakSet<DailyCallObject>());
   const [statusText, setStatusText] = useState("Connecting to the live room...");
   const [joinAttempt, setJoinAttempt] = useState(0);
@@ -160,7 +180,6 @@ export function VideoRoom({
   const [acceptanceError, setAcceptanceError] = useState("");
   const hasRecordedJoinRef = useRef(false);
   const currentUserIdRef = useRef(user?.id || "");
-  const currentUserNameRef = useRef("");
   const onLeaveRef = useRef(onLeave);
 
   useEffect(() => {
@@ -173,10 +192,6 @@ export function VideoRoom({
 
   const currentUserName =
     [user?.firstName, user?.lastName].filter(Boolean).join(" ").trim() || user?.email || "You";
-
-  useEffect(() => {
-    currentUserNameRef.current = currentUserName;
-  }, [currentUserName]);
 
   const appendChatMessage = useCallback((message: ChatMessage) => {
     setChatMessages((previous) =>
@@ -241,23 +256,15 @@ export function VideoRoom({
     async (settings: SavedDeviceSettings) => {
       if (!callObject) return;
 
-      if (callObject.setInputDevicesAsync) {
-        await callObject.setInputDevicesAsync({
-          audioSource: settings.micId || undefined,
-          videoSource: settings.cameraId || undefined,
-        });
-      }
-
-      if (callObject.setOutputDeviceAsync && settings.speakerId) {
-        await callObject.setOutputDeviceAsync(settings.speakerId);
-      }
+      setSpeakerId(settings.speakerId);
+      await changeDevices(callObject, settings);
     },
     [callObject]
   );
 
   const sendChatMessage = useCallback(
     async (text: string, type: "message" | "announcement" = "message") => {
-      if (!callObject?.sendAppMessage || !chatEnabled) return;
+      if (!callObject || !chatEnabled) return;
 
       const timestamp = new Date();
       let message: ChatMessage = {
@@ -305,16 +312,40 @@ export function VideoRoom({
       }
 
       appendChatMessage(message);
-      await callObject.sendAppMessage(
-        {
-          type: "chat-message",
-          message,
-        },
-        "*"
-      );
+      try {
+        callObject.sendAppMessage({ type: "chat-message", message }, "*");
+      } catch (error) {
+        // The message is already saved, so an error here would only invite a duplicate.
+        console.error("Unable to broadcast chat message", error);
+      }
     },
     [appendChatMessage, callObject, currentUserName, chatEnabled, chatEndpoint, user?.id]
   );
+
+  // Receive only the video on screen. Audio always stays on for everyone.
+  useEffect(() => {
+    if (!callObject) return;
+    const remote = participants.filter((participant) => !participant.isLocal);
+    const plan = planVideoSubscriptions({
+      participantIds: remote.map((participant) => participant.id),
+      // The gallery reports small copies of these, but focus view shows them large.
+      alwaysVisibleIds: communityMode
+        ? []
+        : remote.filter((participant) => participant.isInstructor).map(({ id }) => id),
+      visible: visibleTiles,
+      pixelRatio: window.devicePixelRatio,
+      applied: appliedVideoRef.current,
+    });
+    try {
+      if (Object.keys(plan.tracks).length) callObject.updateParticipants(plan.tracks);
+      appliedVideoRef.current = plan.applied;
+    } catch (error) {
+      console.error("Unable to update video subscriptions", error);
+      return;
+    }
+    if (Object.keys(plan.layers).length)
+      void callObject.updateReceiveSettings(plan.layers).catch(() => undefined);
+  }, [callObject, communityMode, participants, visibleTiles]);
 
   const localParticipant = participants.find((participant) => participant.isLocal);
   const instructorParticipant =
@@ -438,6 +469,7 @@ export function VideoRoom({
         setIsCameraOn(!startVideoOff);
 
         nextCallObject = await createManagedCallObject();
+        appliedVideoRef.current = new Map();
         if (cancelled) {
           await releaseManagedCallObject(nextCallObject);
           return;
@@ -464,8 +496,14 @@ export function VideoRoom({
         });
         const handleRoomMessage = (event?: unknown) => {
           if (cancelled) return;
-          const payloadData = (event as { data?: Record<string, unknown> } | undefined)?.data;
+          const { data: payloadData, fromId } = (event || {}) as {
+            data?: Record<string, unknown>;
+            fromId?: string;
+          };
           if (!payloadData || typeof payloadData.type !== "string") return;
+          // Anyone in the room can send any message, so trust who Daily says sent it, not its contents.
+          const sender = fromId ? nextCallObject?.participants()[fromId] : undefined;
+          if (OWNER_MESSAGES.has(payloadData.type) && !sender?.owner) return;
 
           if (payloadData.type === "community-mode") {
             setCommunityMode(Boolean(payloadData.enabled));
@@ -476,8 +514,9 @@ export function VideoRoom({
           }
 
           if (payloadData.type === "raise-hand") {
-            const handUserId = String(payloadData.userId || "");
-            const handName = String(payloadData.name || "Guest");
+            if (!sender) return;
+            const handUserId = sender.user_id || sender.session_id;
+            const handName = sender.user_name || "Guest";
             if (payloadData.raised) {
               setRaisedHands((current) =>
                 current.some((item) => item.userId === handUserId)
@@ -504,10 +543,6 @@ export function VideoRoom({
                 : payloadData.targetUserId !== (local?.user_id || currentUserIdRef.current)
             )
               return;
-            const senderId = (event as { fromId?: string }).fromId;
-            const sender = senderId ? nextCallObject?.participants()[senderId] : undefined;
-            if (!sender?.owner) return;
-
             if (payloadData.action === "mute") {
               setIsMuted(true);
               setModerationNotice(
@@ -532,9 +567,15 @@ export function VideoRoom({
             if (!message || typeof message.id !== "string" || typeof message.text !== "string") {
               return;
             }
+            if (!sender) return;
             appendChatMessage({
-              ...message,
-              isLocal: message.userId === currentUserIdRef.current,
+              id: message.id,
+              text: message.text,
+              time: String(message.time || ""),
+              userId: sender.user_id || sender.session_id,
+              sender: sender.user_name || "Guest",
+              type: message.type === "announcement" && sender.owner ? "announcement" : "message",
+              isLocal: sender.user_id === currentUserIdRef.current,
             });
           }
         };
@@ -545,15 +586,10 @@ export function VideoRoom({
         nextCallObject.on("app-message", handleRoomMessage);
 
         const deviceSettings = loadSavedDeviceSettings();
-        if (nextCallObject.setInputDevicesAsync) {
-          await nextCallObject.setInputDevicesAsync({
-            audioSource: deviceSettings.micId || undefined,
-            videoSource: deviceSettings.cameraId || undefined,
-          });
-        }
-        if (nextCallObject.setOutputDeviceAsync && deviceSettings.speakerId) {
+        setSpeakerId(deviceSettings.speakerId);
+        if (deviceSettings.speakerId) {
           await nextCallObject
-            .setOutputDeviceAsync(deviceSettings.speakerId)
+            .setOutputDeviceAsync({ outputDeviceId: deviceSettings.speakerId })
             .catch(() => undefined);
         }
 
@@ -564,7 +600,10 @@ export function VideoRoom({
         await nextCallObject.join({
           url: payload.roomUrl,
           token: payload.token,
-          userName: currentUserNameRef.current || "You",
+          // The name comes from the signed token, so nobody can join under another name.
+          subscribeToTracksAutomatically: false,
+          ...(deviceSettings.micId ? { audioSource: deviceSettings.micId } : {}),
+          ...(deviceSettings.cameraId ? { videoSource: deviceSettings.cameraId } : {}),
           startAudioOff,
           startVideoOff,
         });
@@ -1049,6 +1088,8 @@ export function VideoRoom({
           </div>
 
           <button
+            type="button"
+            aria-label="Leave"
             onClick={() => void leaveRoom(callObject, false, "left")}
             className="flex items-center gap-1.5 rounded-full bg-red-500/20 px-3 py-1.5 text-xs text-red-400 transition-colors hover:bg-red-500/30"
           >
@@ -1151,6 +1192,7 @@ export function VideoRoom({
               raisedHands={raisedHands}
               participants={otherParticipants}
               communityMode={communityMode}
+              onVisibleChange={setVisibleTiles}
               onMute={(participant) =>
                 void broadcastModeration("mute", participant.id, participant.userId)
               }
@@ -1165,16 +1207,22 @@ export function VideoRoom({
               participants={otherParticipants}
               showSelfView={showSelfView}
               communityMode={communityMode}
+              onVisibleChange={setVisibleTiles}
             />
           )}
 
-          {!communityMode && !isInstructor ? (
-            <div className="hidden">
-              {otherParticipants.map((participant) => (
-                <ParticipantAudio key={participant.id} participant={participant} />
+          {/* Separate from the tiles, so people on other gallery pages are still heard. */}
+          <div className="hidden">
+            {participants
+              .filter((participant) => !participant.isLocal && participant.audioTrack)
+              .map((participant) => (
+                <ParticipantAudio
+                  key={participant.id}
+                  participant={participant}
+                  speakerId={speakerId}
+                />
               ))}
-            </div>
-          ) : null}
+          </div>
         </div>
 
         {showChat && (chatEnabled || isInstructor) ? (
@@ -1417,6 +1465,7 @@ export function InstructorView({
   participants,
   onMute,
   onRemove,
+  onVisibleChange,
 }: {
   raisedHands?: Array<{ userId: string; name: string }>;
   instructor: ParticipantTileModel | null;
@@ -1424,6 +1473,7 @@ export function InstructorView({
   communityMode: boolean;
   onMute: (participant: ParticipantTileModel) => void;
   onRemove: (participant: ParticipantTileModel) => void;
+  onVisibleChange?: (visible: VisibleTiles) => void;
 }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
@@ -1432,7 +1482,10 @@ export function InstructorView({
           <ParticipantTile participant={instructor} size="sm" isLocal />
         </div>
       ) : null}
-      <ResponsiveGallery>
+      <ResponsiveGallery
+        participantIds={participants.map((participant) => participant.id)}
+        onVisibleChange={onVisibleChange}
+      >
         {participants.map((participant) => (
           <ParticipantTile
             key={participant.id}
@@ -1483,12 +1536,14 @@ export function ParticipantView({
   participants,
   showSelfView,
   communityMode,
+  onVisibleChange,
 }: {
   instructor: ParticipantTileModel | null;
   selfParticipant: ParticipantTileModel | null;
   participants: ParticipantTileModel[];
   showSelfView: boolean;
   communityMode: boolean;
+  onVisibleChange?: (visible: VisibleTiles) => void;
 }) {
   if (!instructor)
     return (
@@ -1514,6 +1569,7 @@ export function ParticipantView({
       instructor={instructor}
       selfParticipant={showSelfView ? localParticipant : null}
       participants={participants}
+      onVisibleChange={onVisibleChange}
     />
   ) : (
     <FocusView
@@ -1529,16 +1585,21 @@ function CommunityView({
   instructor,
   selfParticipant,
   participants,
+  onVisibleChange,
 }: {
   instructor: ParticipantTileModel | null;
   selfParticipant: ParticipantTileModel | null;
   participants: ParticipantTileModel[];
+  onVisibleChange?: (visible: VisibleTiles) => void;
 }) {
   const galleryParticipants = [instructor, selfParticipant, ...participants].filter(
     (participant): participant is ParticipantTileModel => Boolean(participant)
   );
   return (
-    <ResponsiveGallery>
+    <ResponsiveGallery
+      participantIds={galleryParticipants.map((participant) => participant.id)}
+      onVisibleChange={onVisibleChange}
+    >
       {galleryParticipants.map((participant) => (
         <ParticipantTile
           key={participant.id}
@@ -1643,7 +1704,6 @@ function ParticipantTile({
           </div>
         </div>
       )}
-      {!isLocal && participant.audioTrack ? <ParticipantAudio participant={participant} /> : null}
       <div className="absolute inset-x-0 bottom-0 bg-linear-to-t from-black/70 to-transparent p-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
@@ -1663,7 +1723,13 @@ function ParticipantTile({
   );
 }
 
-function ParticipantAudio({ participant }: { participant: ParticipantTileModel }) {
+function ParticipantAudio({
+  participant,
+  speakerId,
+}: {
+  participant: ParticipantTileModel;
+  speakerId: string;
+}) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => {
@@ -1675,6 +1741,12 @@ function ParticipantAudio({ participant }: { participant: ParticipantTileModel }
       }
     };
   }, [participant.audioTrack]);
+
+  useEffect(() => {
+    const element = audioRef.current;
+    // Some browsers cannot choose a speaker; they keep the system default.
+    if (element && "setSinkId" in element) void element.setSinkId(speakerId).catch(() => undefined);
+  }, [speakerId]);
 
   return <audio ref={audioRef} autoPlay playsInline />;
 }

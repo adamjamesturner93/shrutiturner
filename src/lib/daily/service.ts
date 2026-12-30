@@ -1,3 +1,5 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
+
 const DEFAULT_DAILY_BASE = "https://api.daily.co/v1";
 const PRE_JOIN_WINDOW_SECONDS = 24 * 60 * 60;
 
@@ -83,7 +85,6 @@ export async function createSessionRoom(
       properties: {
         exp,
         nbf,
-        enable_network_ui: true,
         ...(options?.recording ? { enable_recording: "cloud" } : {}),
         enable_knocking: true,
         ...(options?.maxParticipants
@@ -193,18 +194,62 @@ export async function updateRoomPermissions(params: {
   return response.json().catch(() => null);
 }
 
-export function verifyDailyWebhookAuthorization(headers: Headers) {
+const WEBHOOK_MAX_AGE_MS = 60 * 60 * 1000;
+
+function webhookTimestampMs(value: string) {
+  const timestamp = Number(value);
+  if (!Number.isFinite(timestamp) || timestamp <= 0) return null;
+  // Daily does not document the unit, so accept seconds or milliseconds.
+  return timestamp < 1e11 ? timestamp * 1000 : timestamp;
+}
+
+/** Checks Daily's signature: base64 HMAC-SHA256 of `timestamp.body`, keyed with the base64 secret. */
+export function verifyDailyWebhookSignature(headers: Headers, rawBody: string, now = Date.now()) {
   const { webhookSecret } = getDailyConfig();
-  if (!webhookSecret) {
+  const signature = headers.get("x-webhook-signature");
+  const timestamp = headers.get("x-webhook-timestamp");
+  if (!webhookSecret || !signature || !timestamp) return false;
+
+  const sentAt = webhookTimestampMs(timestamp);
+  if (sentAt === null || Math.abs(now - sentAt) > WEBHOOK_MAX_AGE_MS) return false;
+
+  const key = Buffer.from(webhookSecret, "base64");
+  if (!key.length) return false;
+  const received = Buffer.from(signature, "base64");
+  const matches = (body: string) => {
+    const expected = createHmac("sha256", key).update(`${timestamp}.${body}`).digest();
+    return expected.length === received.length && timingSafeEqual(expected, received);
+  };
+  if (matches(rawBody)) return true;
+  // Daily signs the serialised event, which can differ from the delivered bytes in whitespace.
+  try {
+    return matches(JSON.stringify(JSON.parse(rawBody)));
+  } catch {
     return false;
   }
+}
 
-  const authorization = headers.get("authorization");
-  if (!authorization) {
-    return false;
+/** People in the room now, according to Daily. `complete` is false if Daily listed only some. */
+export async function listRoomParticipants(roomName: string) {
+  const { baseUrl } = getDailyConfig();
+  const response = await fetch(`${baseUrl}/rooms/${roomName}/presence`, {
+    headers: getDailyHeaders(),
+  });
+  if (!response.ok) {
+    const text = await response.text();
+    throw new Error(`DAILY_ROOM_PRESENCE_FAILED:${response.status}:${text}`);
   }
-
-  return authorization === `Bearer ${webhookSecret}`;
+  const payload = (await response.json()) as {
+    total_count?: number;
+    data?: Array<{ id?: string; userId?: string | null }>;
+  };
+  const data = payload.data || [];
+  return {
+    participants: data.flatMap((participant) =>
+      participant.id ? [{ sessionId: participant.id, userId: participant.userId || null }] : []
+    ),
+    complete: data.length >= (payload.total_count ?? data.length),
+  };
 }
 
 function normalizeDailyRecording(

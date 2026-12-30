@@ -118,11 +118,21 @@ describe("retreat live persistence", () => {
       type: "left",
       occurredAt: leftAt,
     });
+    // A repeated, older join must not reopen a finished session.
+    await recordRetreatAttendanceEvent({
+      retreatDateId: retreatDate.id,
+      userId: attendee.id,
+      bookingId: booking.id,
+      dailySessionId: "daily-session-1",
+      type: "joined",
+      occurredAt: joinedAt,
+    });
     const attendance = await db.retreatLiveAttendance.findMany({
       where: { retreatDateId: retreatDate.id },
     });
     expect(attendance).toHaveLength(1);
     expect(attendance[0].durationSeconds).toBe(930);
+    expect(attendance[0].leftAt).toEqual(leftAt);
 
     await updateRetreatLiveLifecycle({
       retreatDateId: retreatDate.id,

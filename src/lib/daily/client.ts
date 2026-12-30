@@ -1,4 +1,5 @@
-const DAILY_SCRIPT_SRC = "https://unpkg.com/@daily-co/daily-js/dist/daily-iframe.js";
+import type { DailyCall, DailyParticipant as DailyLibraryParticipant } from "@daily-co/daily-js";
+
 const DEVICE_SETTINGS_KEY = "video-device-settings";
 
 export type SavedDeviceSettings = {
@@ -7,49 +8,13 @@ export type SavedDeviceSettings = {
   speakerId: string;
 };
 
-export type DailyParticipant = {
-  session_id: string;
-  user_id?: string;
-  user_name?: string;
-  local?: boolean;
-  owner?: boolean;
-  tracks?: {
-    audio?: { state?: string; persistentTrack?: MediaStreamTrack | null };
-    video?: { state?: string; persistentTrack?: MediaStreamTrack | null };
-  };
-};
-
-export type DailyCallObject = {
-  on: (event: string, callback: (event?: unknown) => void) => void;
-  off: (event: string, callback?: (event?: unknown) => void) => void;
-  join: (properties: Record<string, unknown>) => Promise<void>;
-  leave: () => Promise<void>;
-  destroy: () => Promise<void> | void;
-  participants: () => Record<string, DailyParticipant>;
-  localAudio?: () => boolean;
-  updateParticipant?: (sessionId: string, updates: { setAudio: false }) => unknown;
-  setLocalAudio: (enabled: boolean) => Promise<void> | void;
-  setLocalVideo: (enabled: boolean) => Promise<void> | void;
-  startScreenShare?: () => Promise<void> | void;
-  stopScreenShare?: () => Promise<void> | void;
-  setInputDevicesAsync?: (devices: { audioSource?: string; videoSource?: string }) => Promise<void>;
-  setOutputDeviceAsync?: (deviceId: string) => Promise<void>;
-  sendAppMessage?: (message: Record<string, unknown>, to?: string | "*") => Promise<void> | void;
-};
+export type DailyParticipant = DailyLibraryParticipant;
+export type DailyCallObject = DailyCall;
 
 type DailyCreateCallObjectOptions = {
   allowMultipleCallInstances?: boolean;
 };
 
-declare global {
-  interface Window {
-    DailyIframe?: {
-      createCallObject: (properties?: DailyCreateCallObjectOptions) => DailyCallObject;
-    };
-  }
-}
-
-let dailyScriptPromise: Promise<void> | null = null;
 let activeCallObject: DailyCallObject | null = null;
 let callLifecyclePromise: Promise<void> = Promise.resolve();
 const releasingCallObjects = new WeakSet<DailyCallObject>();
@@ -115,43 +80,9 @@ export async function listMediaDevices() {
   return navigator.mediaDevices.enumerateDevices();
 }
 
-export async function loadDailyIframe() {
-  if (typeof window === "undefined") {
-    throw new Error("WINDOW_UNAVAILABLE");
-  }
-  if (window.DailyIframe) {
-    return window.DailyIframe;
-  }
-
-  if (!dailyScriptPromise) {
-    dailyScriptPromise = new Promise<void>((resolve, reject) => {
-      const existing = document.querySelector<HTMLScriptElement>(
-        `script[src="${DAILY_SCRIPT_SRC}"]`
-      );
-      if (existing) {
-        existing.addEventListener("load", () => resolve(), { once: true });
-        existing.addEventListener("error", () => reject(new Error("DAILY_SCRIPT_LOAD_FAILED")), {
-          once: true,
-        });
-        return;
-      }
-
-      const script = document.createElement("script");
-      script.src = DAILY_SCRIPT_SRC;
-      script.async = true;
-      script.onload = () => resolve();
-      script.onerror = () => reject(new Error("DAILY_SCRIPT_LOAD_FAILED"));
-      document.head.appendChild(script);
-    });
-  }
-
-  await dailyScriptPromise;
-
-  if (!window.DailyIframe) {
-    throw new Error("DAILY_NOT_AVAILABLE");
-  }
-
-  return window.DailyIframe;
+// Loaded only when someone enters a room, so other pages never download it.
+async function loadDaily() {
+  return (await import("@daily-co/daily-js")).default;
 }
 
 async function releaseCallObjectInternally(callObject: DailyCallObject) {
@@ -173,7 +104,7 @@ async function releaseCallObjectInternally(callObject: DailyCallObject) {
 // Serialize creation as well as teardown: overlapping mounts must never create two calls.
 export function createManagedCallObject(properties?: DailyCreateCallObjectOptions) {
   const operation = callLifecyclePromise.then(async () => {
-    const daily = await loadDailyIframe();
+    const daily = await loadDaily();
     if (activeCallObject) await releaseCallObjectInternally(activeCallObject);
     const callObject = daily.createCallObject(properties);
     activeCallObject = callObject;

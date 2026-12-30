@@ -1,8 +1,18 @@
 "use client";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { fitGallery } from "@/lib/daily/gallery-layout";
+import type { VisibleTiles } from "@/lib/daily/video-subscriptions";
 
-export function ResponsiveGallery({ children }: { children: ReactNode[] }) {
+export function ResponsiveGallery({
+  children,
+  participantIds,
+  onVisibleChange,
+}: {
+  children: ReactNode[];
+  /** One id for each child, in the same order. */
+  participantIds?: string[];
+  onVisibleChange?: (visible: VisibleTiles) => void;
+}) {
   const container = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 640, height: 360 });
   const [page, setPage] = useState(0);
@@ -18,6 +28,17 @@ export function ResponsiveGallery({ children }: { children: ReactNode[] }) {
   const layout = fitGallery(size.width, Math.max(90, size.height - 44), children.length);
   const pages = Math.max(1, Math.ceil(children.length / layout.pageSize));
   const currentPage = Math.min(page, pages - 1);
+  const visibleIds = (participantIds || [])
+    .slice(currentPage * layout.pageSize, (currentPage + 1) * layout.pageSize)
+    .join(" ");
+  useEffect(() => {
+    onVisibleChange?.({
+      ids: visibleIds ? visibleIds.split(" ") : [],
+      tileWidth: layout.tileWidth,
+    });
+  }, [layout.tileWidth, onVisibleChange, visibleIds]);
+  // Without a gallery on screen, video is no longer limited to a page.
+  useEffect(() => () => onVisibleChange?.(null), [onVisibleChange]);
   return (
     <div
       ref={container}

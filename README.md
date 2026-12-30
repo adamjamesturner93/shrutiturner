@@ -225,6 +225,13 @@ Turnstile environment variables:
 - `NEXT_PUBLIC_TURNSTILE_SITE_KEY`
 - `TURNSTILE_SECRET_KEY`
 
+Daily webhooks (attendance and recording status):
+
+- Daily posts to `POST /api/webhooks/daily` and signs each request.
+- Create a secret with `openssl rand -base64 32`, save it as `DAILY_WEBHOOK_SECRET` and deploy it first. Daily checks the endpoint while registering it and refuses if the signature is not accepted.
+- Register with `POST https://api.daily.co/v1/webhooks`, passing the same value as `hmac`, the endpoint as `url`, and `eventTypes`: `participant.joined`, `participant.left`, `recording.ready-to-download`, `recording.error`.
+- Use a separate webhook and secret for staging and production.
+
 ## Preview-safe jobs and focused E2E
 
 - Scheduled jobs are registered centrally in `src/lib/jobs/registry.ts`.

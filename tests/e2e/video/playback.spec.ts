@@ -30,6 +30,7 @@ test("workshop playback, layout, mute notification and disconnection", async ({ 
           isLocal:false, isInstructor:false, isMuted:true, isCameraOn:false,
           audioTrack:null, videoTrack:track };
         const handlers = {};
+        window.subscriptionUpdates = [];
         let audio = true;
         const local = {session_id:'local', user_id:'guest', user_name:'Test attendee', local:true, tracks:{}};
         const owner = {session_id:'host', user_id:'host', user_name:'Host', owner:true, tracks:{}};
@@ -38,6 +39,8 @@ test("workshop playback, layout, mute notification and disconnection", async ({ 
           join: async () => {}, leave: async () => {}, destroy: async () => {},
           participants: () => ({local, host:owner}), localAudio: () => audio,
           setLocalAudio: (value) => { audio = value; }, setLocalVideo: () => {},
+          updateParticipants: (updates) => { window.subscriptionUpdates.push(updates); },
+          updateReceiveSettings: async () => ({}),
         })};
         window.fetch = async () => ({ok:true, json:async () => ({token:'test',roomUrl:'https://test.daily.co/test'})});
         window.emitCallEvent = (name, data) => (handlers[name] || []).forEach(fn => fn(data));
@@ -77,6 +80,14 @@ test("workshop playback, layout, mute notification and disconnection", async ({ 
           onResolve: (options: { filter: RegExp }, handler: () => object) => void;
           onLoad: (options: { filter: RegExp; namespace: string }, handler: () => object) => void;
         }) {
+          plugin.onResolve({ filter: /^@daily-co\/daily-js$/ }, () => ({
+            path: "daily",
+            namespace: "mock-daily",
+          }));
+          plugin.onLoad({ filter: /.*/, namespace: "mock-daily" }, () => ({
+            contents: "export default window.DailyIframe;",
+            loader: "js",
+          }));
           plugin.onResolve({ filter: /auth-context$/ }, () => ({
             path: "auth",
             namespace: "mock-auth",
@@ -151,6 +162,34 @@ test("workshop playback, layout, mute notification and disconnection", async ({ 
       fromId: "host",
       data: { type: "moderation", action: "mute", targetUserId: "guest" },
     });
+  });
+  // An attendee cannot end the session or impersonate the host in chat.
+  await page.evaluate(() => {
+    const emit = (window as unknown as { emitCallEvent: (name: string, data?: unknown) => void })
+      .emitCallEvent;
+    emit("app-message", { fromId: "local", data: { type: "room-ended" } });
+    emit("app-message", {
+      fromId: "local",
+      data: {
+        type: "chat-message",
+        message: { id: "m1", text: "Forged", sender: "Host", userId: "host", type: "announcement" },
+      },
+    });
+  });
+  await expect(page.getByRole("button", { name: "Leave", exact: true })).toBeVisible();
+  const chat = page.getByRole("log");
+  await expect(chat).toContainText("Test attendee");
+  await expect(chat).not.toContainText("Host");
+  expect(
+    await page.evaluate(
+      () =>
+        (window as unknown as { subscriptionUpdates: Record<string, unknown>[] })
+          .subscriptionUpdates[0]
+    )
+  ).toEqual({
+    host: {
+      setSubscribedTracks: { audio: true, video: true, screenVideo: false, screenAudio: false },
+    },
   });
   await expect(page.getByRole("status")).toContainText(
     "Your instructor muted your microphone. You can unmute when you’re ready."

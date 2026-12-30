@@ -136,13 +136,18 @@ export function DashboardRetreatLive({
 }: {
   initialData: RetreatLiveLanding;
 }) {
+  const router = useRouter();
+  const [entered, setEntered] = useState(false);
   const {
     data: initialData,
     error: statusError,
     refresh,
-  } = useLiveStatus(`/api/retreats/bookings/${snapshot.bookingId}/live-state`, snapshot);
-  const router = useRouter();
-  const [entered, setEntered] = useState(false);
+  } = useLiveStatus(
+    `/api/retreats/bookings/${snapshot.bookingId}/live-state`,
+    snapshot,
+    // Once inside, the room itself reports changes and this is only a fallback.
+    (data) => (entered && data.roomState === "started" ? 20_000 : 5_000)
+  );
   const [initialMuted, setInitialMuted] = useState(initialData.defaultMicMuted);
   const [initialCameraOn, setInitialCameraOn] = useState(!initialData.defaultCameraOff);
 

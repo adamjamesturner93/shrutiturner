@@ -11,7 +11,11 @@ import {
 import { canManageRetreatDate } from "@/lib/authz/access";
 import { isStaffAdminRole } from "@/lib/authz/roles";
 import { db } from "@/lib/db";
-import { type DailyParticipantPermissions, updateRoomPermissions } from "@/lib/daily/service";
+import {
+  type DailyParticipantPermissions,
+  listRoomParticipants,
+  updateRoomPermissions,
+} from "@/lib/daily/service";
 import {
   getPhysicalServiceAcceptanceRequirements,
   getAcceptanceRequirementStates,
@@ -419,6 +423,43 @@ export async function updateRetreatLiveLifecycle(input: {
   });
 }
 
+// Daily limits each permissions request to 100KB.
+const PERMISSION_BATCH_SIZE = 100;
+
+/** Attendees in the room now. Hosts are left out so a view change cannot limit what they see. */
+async function getLiveAttendeeSessionIds(retreatDateId: string, roomName: string) {
+  const recorded = await db.retreatLiveAttendance.findMany({
+    where: { retreatDateId, leftAt: null },
+    select: { dailySessionId: true },
+  });
+  const recordedIds = recorded.map((attendance) => attendance.dailySessionId);
+  try {
+    const [{ participants: present, complete }, entitled] = await Promise.all([
+      listRoomParticipants(roomName),
+      db.retreatOnlineAccessEntitlement.findMany({
+        where: {
+          retreatDateId,
+          liveAccessEnabled: true,
+          // A host may also hold a ticket.
+          user: {
+            role: { notIn: ["admin", "owner_admin"] },
+            retreatInstructorAssignments: { none: { retreatDateId } },
+          },
+        },
+        select: { userId: true },
+      }),
+    ]);
+    const attendeeIds = new Set(entitled.map((entitlement) => entitlement.userId));
+    const attendeeSessionIds = present
+      .filter(({ userId }) => userId && attendeeIds.has(userId))
+      .map(({ sessionId }) => sessionId);
+    return complete ? attendeeSessionIds : [...new Set([...attendeeSessionIds, ...recordedIds])];
+  } catch (error) {
+    console.error("Daily room presence unavailable; using recorded attendance", error);
+    return [...new Set(recordedIds)];
+  }
+}
+
 export async function updateRetreatDisplayMode(input: {
   retreatDateId: string;
   userId: string;
@@ -444,12 +485,9 @@ export async function updateRetreatDisplayMode(input: {
   }
 
   try {
-    const activeAttendances = await db.retreatLiveAttendance.findMany({
-      where: { retreatDateId: input.retreatDateId, leftAt: null },
-      select: { dailySessionId: true },
-    });
-    const participantIds = Array.from(
-      new Set(activeAttendances.map((attendance) => attendance.dailySessionId))
+    const participantIds = await getLiveAttendeeSessionIds(
+      input.retreatDateId,
+      existing.dailyRoomName
     );
     if (participantIds.length === 0) {
       return { retreatDate, dailySyncStatus: "skipped" as const };
@@ -459,10 +497,16 @@ export async function updateRetreatDisplayMode(input: {
       mode: input.mode,
       focusedPresenterUserId,
     });
-    await updateRoomPermissions({
-      roomName: existing.dailyRoomName,
-      data: Object.fromEntries(participantIds.map((participantId) => [participantId, permissions])),
-    });
+    for (let start = 0; start < participantIds.length; start += PERMISSION_BATCH_SIZE) {
+      await updateRoomPermissions({
+        roomName: existing.dailyRoomName,
+        data: Object.fromEntries(
+          participantIds
+            .slice(start, start + PERMISSION_BATCH_SIZE)
+            .map((participantId) => [participantId, permissions])
+        ),
+      });
+    }
     return { retreatDate, dailySyncStatus: "synced" as const };
   } catch (error) {
     return {
@@ -612,6 +656,11 @@ export async function recordRetreatAttendanceEvent(input: {
       dailySessionId: input.dailySessionId,
     },
   };
+  const existing = await db.retreatLiveAttendance.findUnique({ where: key });
+  // Daily can repeat or reorder events. An older one must not undo what is already recorded.
+  if (existing && occurredAt <= existing.lastEventAt) return existing;
+  // The browser and the webhook both report each join; the first one marks when it began.
+  if (input.type === "joined" && existing && !existing.leftAt) return existing;
   if (input.type === "joined") {
     return db.retreatLiveAttendance.upsert({
       where: key,
@@ -631,7 +680,6 @@ export async function recordRetreatAttendanceEvent(input: {
       },
     });
   }
-  const existing = await db.retreatLiveAttendance.findUnique({ where: key });
   if (!existing) {
     return db.retreatLiveAttendance.create({
       data: {
