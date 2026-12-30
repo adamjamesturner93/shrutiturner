@@ -6,11 +6,14 @@ import type { VisibleTiles } from "@/lib/daily/video-subscriptions";
 export function ResponsiveGallery({
   children,
   participantIds,
+  peoplePerPage,
   onVisibleChange,
 }: {
   children: ReactNode[];
   /** One id for each child, in the same order. */
   participantIds?: string[];
+  /** Set per event. Without it, a page holds as many people as fit. */
+  peoplePerPage?: number | null;
   onVisibleChange?: (visible: VisibleTiles) => void;
 }) {
   const container = useRef<HTMLDivElement>(null);
@@ -25,7 +28,12 @@ export function ResponsiveGallery({
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
-  const layout = fitGallery(size.width, Math.max(90, size.height - 44), children.length);
+  const layout = fitGallery(
+    size.width,
+    Math.max(90, size.height - 44),
+    children.length,
+    peoplePerPage ?? undefined
+  );
   const pages = Math.max(1, Math.ceil(children.length / layout.pageSize));
   const currentPage = Math.min(page, pages - 1);
   const visibleIds = (participantIds || [])

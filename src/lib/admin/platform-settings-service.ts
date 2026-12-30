@@ -1,5 +1,7 @@
+import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { createAdminActionLog } from "@/lib/admin/action-log-service";
+import { MAX_ROOM_SIZE, STANDARD_CAPACITY_LIMIT } from "@/lib/retreats/educational-settings";
 
 export type PlatformSettingsDto = {
   businessName: string;
@@ -9,6 +11,7 @@ export type PlatformSettingsDto = {
   defaultSeoTitle: string | null;
   defaultSeoDescription: string | null;
   gaMeasurementId: string | null;
+  verifiedRoomSize: number;
 };
 
 export type PlatformSettingsUpdateInput = Partial<PlatformSettingsDto>;
@@ -37,6 +40,7 @@ function mapSettingsRow(row: {
   defaultSeoTitle: string | null;
   defaultSeoDescription: string | null;
   gaMeasurementId: string | null;
+  verifiedRoomSize: number;
 }): PlatformSettingsDto {
   return {
     businessName: row.businessName,
@@ -46,7 +50,19 @@ function mapSettingsRow(row: {
     defaultSeoTitle: row.defaultSeoTitle,
     defaultSeoDescription: row.defaultSeoDescription,
     gaMeasurementId: row.gaMeasurementId,
+    verifiedRoomSize: row.verifiedRoomSize,
   };
+}
+
+/** The largest live room we may use. Educational workshops sell up to this, less reserved places. */
+export async function getVerifiedRoomSize(
+  client: Pick<Prisma.TransactionClient, "platformSetting"> = db
+) {
+  const settings = await client.platformSetting.findUnique({
+    where: { id: "default" },
+    select: { verifiedRoomSize: true },
+  });
+  return settings?.verifiedRoomSize ?? STANDARD_CAPACITY_LIMIT;
 }
 
 export async function getPlatformSettings() {
@@ -105,7 +121,14 @@ export async function updatePlatformSettings(input: {
       input.values.gaMeasurementId === undefined
         ? current.gaMeasurementId
         : sanitizeText(input.values.gaMeasurementId, 80),
+    verifiedRoomSize: input.values.verifiedRoomSize ?? current.verifiedRoomSize,
   };
+  if (
+    !Number.isInteger(next.verifiedRoomSize) ||
+    next.verifiedRoomSize < 2 ||
+    next.verifiedRoomSize > MAX_ROOM_SIZE
+  )
+    throw new Error("INVALID_ROOM_SIZE");
 
   const updated = await db.platformSetting.update({
     where: { id: "default" },

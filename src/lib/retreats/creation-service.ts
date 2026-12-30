@@ -12,6 +12,8 @@ import {
   getRetreatEventCapabilities,
 } from "@/lib/retreats/event-capabilities";
 import { retreatExperienceContentSchema } from "@/lib/retreats/experience-schema";
+import { getCapacityLimit, MAX_ROOM_SIZE } from "@/lib/retreats/educational-settings";
+import { getVerifiedRoomSize } from "@/lib/admin/platform-settings-service";
 
 export const createEventDraftSchema = z.object({
   requestKey: z.string().uuid(),
@@ -21,7 +23,7 @@ export const createEventDraftSchema = z.object({
   venueContentfulId: z.string().min(1).nullable().optional(),
   startsAt: z.string().datetime(),
   endsAt: z.string().datetime().optional(),
-  capacity: z.number().int().min(1).max(200).optional(),
+  capacity: z.number().int().min(1).max(MAX_ROOM_SIZE).optional(),
   pricePence: z.number().int().min(0).optional(),
   paymentPolicy: z.enum(["deposit", "full_payment"]).optional(),
 });
@@ -116,6 +118,82 @@ export async function createEventDraft(actorUserId: string, raw: unknown) {
       (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") ||
       (error instanceof Error && error.message === "EXPERIENCE_SLUG_TAKEN")
     ) {
+      const won = await previousResult();
+      if (won) return won;
+    }
+    throw error;
+  }
+}
+
+export const duplicateWorkshopSchema = z.object({
+  requestKey: z.string().uuid(),
+  startsAt: z.string().datetime(),
+});
+
+/**
+ * Copies an educational workshop to a new private date. Settings, prices and hosts are copied.
+ * Bookings, the live room, recordings, chat and attendance are not.
+ */
+export async function duplicateEducationalWorkshop(
+  actorUserId: string,
+  sourceDateId: string,
+  raw: unknown
+) {
+  const input = duplicateWorkshopSchema.parse(raw);
+  const key = `${actorUserId}:${input.requestKey}`;
+  const requestHash = createHash("sha256")
+    .update(JSON.stringify({ sourceDateId, ...input }))
+    .digest("hex");
+  const previousResult = async () => {
+    const previous = await db.adminEventCreation.findUnique({ where: { key } });
+    if (previous && previous.requestHash !== requestHash)
+      throw new Error("CREATION_REQUEST_CONFLICT");
+    return previous ? { id: previous.dateId } : null;
+  };
+  const previous = await previousResult();
+  if (previous) return previous;
+
+  const startsAt = new Date(input.startsAt);
+  if (startsAt <= new Date()) throw new Error("START_MUST_BE_FUTURE");
+  const source = await db.retreatDate.findUnique({ where: { id: sourceDateId } });
+  if (!source) throw new Error("NOT_FOUND");
+  if (!source.educationalFeatures) throw new Error("NOT_EDUCATIONAL_WORKSHOP");
+
+  try {
+    return await db.$transaction(
+      async (tx) => {
+        const result = await createAdminRetreatDate(
+          {
+            copyFromDateId: source.id,
+            experienceId: source.experienceId,
+            formatPresetId: source.formatPresetId,
+            retreatSlug: source.retreatSlug,
+            title: source.retreatTitleSnapshot,
+            location: source.retreatLocationSnapshot,
+            retreatType: "online",
+            eventKind: source.eventKind,
+            startsAt,
+            endsAt: new Date(
+              startsAt.getTime() + source.endsAt.getTime() - source.startsAt.getTime()
+            ),
+            capacity: Math.min(
+              source.capacity,
+              getCapacityLimit(source, await getVerifiedRoomSize(tx))
+            ),
+            pricePence: source.pricePence,
+            paymentPolicy: "full_payment",
+          },
+          tx
+        );
+        await tx.adminEventCreation.create({
+          data: { key, actorUserId, requestHash, dateId: result.id },
+        });
+        return { id: result.id };
+      },
+      { timeout: 20000 }
+    );
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
       const won = await previousResult();
       if (won) return won;
     }

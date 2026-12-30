@@ -1,5 +1,6 @@
 "use client";
 
+import { Label } from "@/components/ui/label";
 import { useEffect, useState } from "react";
 import { AdminLayout } from "../../components/admin-layout";
 import { Card, CardContent } from "../../components/ui/card";
@@ -273,16 +274,9 @@ export function AdminBusiness() {
                     <Input
                       value={settings?.businessName || ""}
                       onChange={(event) =>
-                        setSettings((current) => ({
-                          ...current,
-                          businessName: event.target.value,
-                          supportEmail: current?.supportEmail || null,
-                          contactEmail: current?.contactEmail || null,
-                          instagramUrl: current?.instagramUrl || null,
-                          defaultSeoTitle: current?.defaultSeoTitle || null,
-                          defaultSeoDescription: current?.defaultSeoDescription || null,
-                          gaMeasurementId: current?.gaMeasurementId || null,
-                        }))
+                        setSettings(
+                          (current) => current && { ...current, businessName: event.target.value }
+                        )
                       }
                     />
                   </label>
@@ -291,16 +285,10 @@ export function AdminBusiness() {
                     <Input
                       value={settings?.supportEmail || ""}
                       onChange={(event) =>
-                        setSettings((current) => ({
-                          ...current,
-                          businessName: current?.businessName || "Shruti Turner",
-                          supportEmail: event.target.value || null,
-                          contactEmail: current?.contactEmail || null,
-                          instagramUrl: current?.instagramUrl || null,
-                          defaultSeoTitle: current?.defaultSeoTitle || null,
-                          defaultSeoDescription: current?.defaultSeoDescription || null,
-                          gaMeasurementId: current?.gaMeasurementId || null,
-                        }))
+                        setSettings(
+                          (current) =>
+                            current && { ...current, supportEmail: event.target.value || null }
+                        )
                       }
                     />
                   </label>
@@ -309,16 +297,10 @@ export function AdminBusiness() {
                     <Input
                       value={settings?.contactEmail || ""}
                       onChange={(event) =>
-                        setSettings((current) => ({
-                          ...current,
-                          businessName: current?.businessName || "Shruti Turner",
-                          supportEmail: current?.supportEmail || null,
-                          contactEmail: event.target.value || null,
-                          instagramUrl: current?.instagramUrl || null,
-                          defaultSeoTitle: current?.defaultSeoTitle || null,
-                          defaultSeoDescription: current?.defaultSeoDescription || null,
-                          gaMeasurementId: current?.gaMeasurementId || null,
-                        }))
+                        setSettings(
+                          (current) =>
+                            current && { ...current, contactEmail: event.target.value || null }
+                        )
                       }
                     />
                   </label>
@@ -327,16 +309,10 @@ export function AdminBusiness() {
                     <Input
                       value={settings?.instagramUrl || ""}
                       onChange={(event) =>
-                        setSettings((current) => ({
-                          ...current,
-                          businessName: current?.businessName || "Shruti Turner",
-                          supportEmail: current?.supportEmail || null,
-                          contactEmail: current?.contactEmail || null,
-                          instagramUrl: event.target.value || null,
-                          defaultSeoTitle: current?.defaultSeoTitle || null,
-                          defaultSeoDescription: current?.defaultSeoDescription || null,
-                          gaMeasurementId: current?.gaMeasurementId || null,
-                        }))
+                        setSettings(
+                          (current) =>
+                            current && { ...current, instagramUrl: event.target.value || null }
+                        )
                       }
                     />
                   </label>
@@ -345,16 +321,10 @@ export function AdminBusiness() {
                     <Input
                       value={settings?.defaultSeoTitle || ""}
                       onChange={(event) =>
-                        setSettings((current) => ({
-                          ...current,
-                          businessName: current?.businessName || "Shruti Turner",
-                          supportEmail: current?.supportEmail || null,
-                          contactEmail: current?.contactEmail || null,
-                          instagramUrl: current?.instagramUrl || null,
-                          defaultSeoTitle: event.target.value || null,
-                          defaultSeoDescription: current?.defaultSeoDescription || null,
-                          gaMeasurementId: current?.gaMeasurementId || null,
-                        }))
+                        setSettings(
+                          (current) =>
+                            current && { ...current, defaultSeoTitle: event.target.value || null }
+                        )
                       }
                     />
                   </label>
@@ -363,19 +333,37 @@ export function AdminBusiness() {
                     <Input
                       value={settings?.gaMeasurementId || ""}
                       onChange={(event) =>
-                        setSettings((current) => ({
-                          ...current,
-                          businessName: current?.businessName || "Shruti Turner",
-                          supportEmail: current?.supportEmail || null,
-                          contactEmail: current?.contactEmail || null,
-                          instagramUrl: current?.instagramUrl || null,
-                          defaultSeoTitle: current?.defaultSeoTitle || null,
-                          defaultSeoDescription: current?.defaultSeoDescription || null,
-                          gaMeasurementId: event.target.value || null,
-                        }))
+                        setSettings(
+                          (current) =>
+                            current && { ...current, gaMeasurementId: event.target.value || null }
+                        )
                       }
                     />
                   </label>
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="verified-room-size">Largest live room</Label>
+                  <Input
+                    id="verified-room-size"
+                    type="number"
+                    min={2}
+                    max={1000}
+                    aria-describedby="verified-room-size-help"
+                    className="max-w-40"
+                    value={settings?.verifiedRoomSize || ""}
+                    onChange={(event) =>
+                      setSettings(
+                        (current) =>
+                          current && { ...current, verifiedRoomSize: Number(event.target.value) }
+                      )
+                    }
+                  />
+                  <p id="verified-room-size-help" className="text-muted-foreground text-sm">
+                    How many people Daily lets into one room, including the host. Only raise this
+                    after Daily has approved it and you have tested it. It limits tickets for
+                    educational workshops only.
+                  </p>
                 </div>
 
                 <label className="space-y-2">
@@ -383,16 +371,13 @@ export function AdminBusiness() {
                   <Input
                     value={settings?.defaultSeoDescription || ""}
                     onChange={(event) =>
-                      setSettings((current) => ({
-                        ...current,
-                        businessName: current?.businessName || "Shruti Turner",
-                        supportEmail: current?.supportEmail || null,
-                        contactEmail: current?.contactEmail || null,
-                        instagramUrl: current?.instagramUrl || null,
-                        defaultSeoTitle: current?.defaultSeoTitle || null,
-                        defaultSeoDescription: event.target.value || null,
-                        gaMeasurementId: current?.gaMeasurementId || null,
-                      }))
+                      setSettings(
+                        (current) =>
+                          current && {
+                            ...current,
+                            defaultSeoDescription: event.target.value || null,
+                          }
+                      )
                     }
                   />
                 </label>

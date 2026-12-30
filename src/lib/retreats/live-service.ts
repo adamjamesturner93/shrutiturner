@@ -22,6 +22,7 @@ import {
   assertCurrentAcceptances,
 } from "@/lib/legal/acceptance-service";
 import { setUpRetreatOnlineRoom } from "@/lib/retreats/service";
+import { needsExerciseChecks } from "@/lib/retreats/educational-settings";
 import { getWorkshopSetupState } from "@/lib/retreats/workshop-setup";
 
 const CHAT_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
@@ -166,12 +167,13 @@ async function getHostAccess(retreatDateId: string, userId: string, provisionRoo
 export async function getRetreatLiveLandingState(bookingId: string, userId: string) {
   const { booking, entitlement } = await getBookingAccess(bookingId, userId);
   const now = new Date();
+  const exerciseChecks = needsExerciseChecks(booking.retreatDate);
   const [acceptanceStates, workshopSetup] = await Promise.all([
     getAcceptanceRequirementStates(
       userId,
-      getPhysicalServiceAcceptanceRequirements("retreat_live_join")
+      getPhysicalServiceAcceptanceRequirements("retreat_live_join", { exerciseChecks })
     ),
-    getWorkshopSetupState(userId),
+    getWorkshopSetupState(userId, { exerciseChecks }),
   ]);
   const exerciseClearance = booking.retreatDate.requiresOfferingClearance
     ? await eventClearanceState(userId, booking.retreatDateId)
@@ -252,6 +254,10 @@ export async function getRetreatLiveLandingState(bookingId: string, userId: stri
     defaultCameraOff: booking.retreatDate.participantCameraDefaultOff,
     registrationIncomplete,
     exerciseClearance,
+    exerciseChecks,
+    peoplePerPage: booking.retreatDate.educationalFeatures
+      ? booking.retreatDate.peoplePerPage
+      : null,
     setupMissing: workshopSetup.missing,
     requiredAcceptances: acceptanceStates.filter((acceptance) => !acceptance.isCurrent),
     replayAssetId: replayAsset?.id || null,
@@ -264,11 +270,12 @@ export async function getRetreatParticipantTokenContext(bookingId: string, userI
     throw new Error("ROOM_CLOSED");
   }
   await assertEventExerciseClearance(userId, booking.retreatDateId);
-  const workshopSetup = await getWorkshopSetupState(userId);
+  const exerciseChecks = needsExerciseChecks(booking.retreatDate);
+  const workshopSetup = await getWorkshopSetupState(userId, { exerciseChecks });
   if (!workshopSetup.complete) throw new Error("REGISTRATION_INCOMPLETE");
   await assertCurrentAcceptances(
     userId,
-    getPhysicalServiceAcceptanceRequirements("retreat_live_join")
+    getPhysicalServiceAcceptanceRequirements("retreat_live_join", { exerciseChecks })
   );
   const now = new Date();
   if (entitlement.liveAccessStartsAt && now < entitlement.liveAccessStartsAt) {
@@ -367,6 +374,7 @@ export async function getRetreatHostPageState(retreatDateId: string, userId: str
     timezone: retreatDate.timezone,
     capacity: retreatDate.capacity,
     registeredCount: registeredCount._sum.attendeeCount || 0,
+    peoplePerPage: retreatDate.educationalFeatures ? retreatDate.peoplePerPage : null,
     roomState: retreatDate.liveRoomState,
     displayMode: retreatDate.liveDisplayMode,
     displayVersion: retreatDate.liveDisplayVersion,

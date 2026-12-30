@@ -21,6 +21,10 @@ import {
   Gift,
   Video,
 } from "lucide-react";
+import {
+  DuplicateWorkshop,
+  EducationalSettingsPanel,
+} from "@/components/admin/educational-settings";
 import { AdminLayout } from "@/components/admin-layout";
 import { RetreatCancellationDialog } from "@/components/admin/retreat-cancellation-dialog";
 import { DetailSkeleton } from "@/components/dashboard-skeleton";
@@ -704,9 +708,11 @@ export function AdminRetreatDetail({
 
   return (
     <AdminLayout title={`${retreat.title} - Admin`}>
-      <a className="block p-4 underline" href={`/admin/retreats/${retreat.id}/clearance`}>
-        Review participant health clearance
-      </a>
+      {retreat.educational && !retreat.educational.settings.includesExercise ? null : (
+        <a className="block p-4 underline" href={`/admin/retreats/${retreat.id}/clearance`}>
+          Review participant health clearance
+        </a>
+      )}
       <div className="space-y-6">
         <Link
           href="/admin/retreats"
@@ -804,6 +810,7 @@ export function AdminRetreatDetail({
           </div>
         ) : null}
 
+        {retreat.educational ? <DuplicateWorkshop retreat={retreat} /> : null}
         <div className="flex flex-wrap gap-4 text-sm">
           <Link
             className="underline"
@@ -915,6 +922,13 @@ export function AdminRetreatDetail({
               </Link>
             ) : null}
           </section>
+        ) : null}
+        {section === "setup" && retreat.educational ? (
+          <EducationalSettingsPanel
+            retreatId={retreat.id}
+            educational={retreat.educational}
+            onSaved={setRetreat}
+          />
         ) : null}
         {section === "setup" ? (
           <>

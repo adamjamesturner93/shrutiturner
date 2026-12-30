@@ -1,6 +1,7 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
+import { needsExerciseChecks } from "@/lib/retreats/educational-settings";
 import { getWorkshopSetupState } from "@/lib/retreats/workshop-setup";
 import { isConfirmedRetreatBooking } from "@/lib/retreats/operations";
 import { buildAbsoluteUrl } from "@/lib/app-url";
@@ -14,7 +15,8 @@ export async function getAttendeeReadiness(
     claimToken?: string | null;
     practicalConfirmedAt: Date | null;
   },
-  residential: boolean
+  residential: boolean,
+  exerciseChecks = true
 ) {
   if (!attendee.userId)
     return {
@@ -23,6 +25,7 @@ export async function getAttendeeReadiness(
     };
   const setup = await getWorkshopSetupState(attendee.userId, {
     requireHealthConfirmation: residential,
+    exerciseChecks,
   });
   const missing: string[] = [...setup.missing];
   if (residential && !attendee.practicalConfirmedAt) missing.push("practical_details");
@@ -92,6 +95,7 @@ export async function getOwnRetreatRegistration(
   const attendee = await findOwnAttendee(userId, attendeeId, claim);
   const setup = await getWorkshopSetupState(userId, {
     requireHealthConfirmation: attendee.booking.retreatDate.retreatType === "in_person",
+    exerciseChecks: needsExerciseChecks(attendee.booking.retreatDate),
   });
   return {
     attendeeId: attendee.id,
@@ -298,7 +302,8 @@ export async function getMyRetreatRegistrations(userId: string) {
       startsAt: attendee.booking.retreatDate.startsAt.toISOString(),
       ...(await getAttendeeReadiness(
         attendee,
-        attendee.booking.retreatDate.retreatType === "in_person"
+        attendee.booking.retreatDate.retreatType === "in_person",
+        needsExerciseChecks(attendee.booking.retreatDate)
       )),
     }))
   );
@@ -314,7 +319,14 @@ export async function getAdminRegistrationRows(retreatDateId: string) {
           select: {
             purchaserEmail: true,
             paymentPlanSnapshotJson: true,
-            retreatDate: { select: { retreatType: true, eventKind: true } },
+            retreatDate: {
+              select: {
+                retreatType: true,
+                eventKind: true,
+                educationalFeatures: true,
+                requiresOfferingClearance: true,
+              },
+            },
           },
         },
       },
@@ -342,7 +354,8 @@ export async function getAdminRegistrationRows(retreatDateId: string) {
           ? { complete: false, missing: [] }
           : await getAttendeeReadiness(
               attendee,
-              attendee.booking.retreatDate.retreatType === "in_person"
+              attendee.booking.retreatDate.retreatType === "in_person",
+              needsExerciseChecks(attendee.booking.retreatDate)
             );
       return {
         id: attendee.id,

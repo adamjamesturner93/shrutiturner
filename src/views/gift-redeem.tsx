@@ -256,8 +256,9 @@ export function GiftRedeemPage({
               <div className="marketing-panel rounded-3xl p-6">
                 <h2 className="text-2xl">Complete your workshop setup</h2>
                 <p className="text-muted-foreground mt-3 leading-relaxed">
-                  Add the missing account, date of birth, health profile and agreement details
-                  before claiming this place.
+                  {initialSetupState.exerciseChecks
+                    ? "Add the missing account, date of birth, health profile and agreement details before claiming this place."
+                    : "Check your name and accept the current terms before claiming this place."}
                 </p>
                 <Button asChild className="mt-5">
                   <Link href={`/gift/redeem/${code}/setup`}>Continue setup</Link>

@@ -81,7 +81,7 @@ export function WorkshopSetupPage({
         body: JSON.stringify({
           firstName,
           lastName,
-          dob,
+          dob: data.setup.exerciseChecks ? dob : undefined,
           hasAgreedToTerms: missing.includes("terms") ? acceptedTerms : undefined,
           hasAgreedToHealth: missing.includes("health_waiver") ? acceptedWaiver : undefined,
           hasConsentedToHealthData: missing.includes("health_data")
@@ -133,8 +133,9 @@ export function WorkshopSetupPage({
           <p className="text-brand-accent text-sm tracking-[0.16em] uppercase">{eventLabel}</p>
           <h1 className="mt-2 text-3xl">Get ready for {data.title}</h1>
           <p className="text-muted-foreground mt-3 max-w-2xl">
-            Complete the items below. Only the information needed to deliver the event safely is
-            required.
+            {data.setup.exerciseChecks
+              ? "Complete the items below. Only the information needed to deliver the event safely is required."
+              : "Complete the items below. This workshop has no exercise, so you don't need to share any health information."}
           </p>
         </header>
 
@@ -192,16 +193,18 @@ export function WorkshopSetupPage({
                     required
                   />
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="workshop-dob">Date of birth</Label>
-                  <Input
-                    id="workshop-dob"
-                    type="date"
-                    value={dob}
-                    onChange={(event) => setDob(event.target.value)}
-                    required
-                  />
-                </div>
+                {data.setup.exerciseChecks ? (
+                  <div className="space-y-2">
+                    <Label htmlFor="workshop-dob">Date of birth</Label>
+                    <Input
+                      id="workshop-dob"
+                      type="date"
+                      value={dob}
+                      onChange={(event) => setDob(event.target.value)}
+                      required
+                    />
+                  </div>
+                ) : null}
               </div>
               <div className="mt-5 space-y-3 text-sm">
                 {missing.includes("terms") ? (
@@ -275,7 +278,7 @@ export function WorkshopSetupPage({
             ) : null}
           </>
         ) : null}
-        {healthInformationOptional ? (
+        {healthInformationOptional && data.setup.exerciseChecks ? (
           <details className="marketing-panel rounded-3xl p-6">
             <summary className="cursor-pointer text-xl font-medium">
               Health information (optional)

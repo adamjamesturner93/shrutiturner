@@ -10,6 +10,7 @@ type UpdateSettingsBody = {
   defaultSeoTitle?: string | null;
   defaultSeoDescription?: string | null;
   gaMeasurementId?: string | null;
+  verifiedRoomSize?: number;
 };
 
 export const GET = handleApiRoute(
@@ -47,6 +48,9 @@ export const PATCH = handleApiRoute(
     } catch (error) {
       if (error instanceof Error && error.message === "INVALID_URL") {
         throw badRequest("Instagram URL must be a valid URL.");
+      }
+      if (error instanceof Error && error.message === "INVALID_ROOM_SIZE") {
+        throw badRequest("Live room size must be a whole number between 2 and 1000.");
       }
       throw error;
     }

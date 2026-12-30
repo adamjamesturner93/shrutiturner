@@ -36,6 +36,8 @@ export type RetreatLiveLanding = {
   focusedPresenterUserId: string | null;
   chatEnabled: boolean;
   isRecorded: boolean;
+  peoplePerPage?: number | null;
+  exerciseChecks?: boolean;
   recordingNotice: string | null;
   retentionNotice: string | null;
   defaultMicMuted: boolean;
@@ -196,7 +198,11 @@ export function DashboardRetreatLive({
     return (
       <StateCard
         title="Finish your retreat registration"
-        body="Before joining, complete the workshop setup checklist for your account, health profile and current agreements."
+        body={
+          initialData.exerciseChecks === false
+            ? "Before joining, check your name and accept the current terms."
+            : "Before joining, complete the workshop setup checklist for your account, health profile and current agreements."
+        }
       >
         <Button asChild>
           <Link href={`/dashboard/retreats/${initialData.bookingId}/setup`}>
@@ -310,6 +316,7 @@ export function DashboardRetreatLive({
         initialCommunityMode={initialData.displayMode === "gallery"}
         isRecorded={initialData.isRecorded}
         chatEnabled={initialData.chatEnabled}
+        peoplePerPage={initialData.peoplePerPage}
         onLeave={() => setEntered(false)}
       />
     );
