@@ -318,8 +318,10 @@ test("about page presents the concise story and collapsible qualifications", asy
     main.getByRole("img", { name: "Shruti Turner smiling while hiking in Patagonia" })
   ).toBeVisible();
   await expect(
-    main.getByRole("img", { name: "Shruti on the O Trek in Torres del Paine, Patagonia" })
-  ).toHaveAttribute("src", /shruti\.jpeg/);
+    main.getByRole("img", {
+      name: "Shruti hiking up a snowy slope on the O Trek in Torres del Paine, Patagonia",
+    })
+  ).toHaveAttribute("src", /shruti-patagonia-hiking\.jpeg/);
   await expect(
     main.getByRole("heading", {
       name: "A little about me.",

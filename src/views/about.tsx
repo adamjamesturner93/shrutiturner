@@ -202,8 +202,8 @@ export function AboutPage() {
         </div>
         <div className="mx-auto mt-10 grid max-w-5xl items-center gap-8 md:grid-cols-2">
           <ImageWithFallback
-            src="/images/shruti.jpeg"
-            alt="Shruti on the O Trek in Torres del Paine, Patagonia"
+            src="/images/shruti-patagonia-hiking.jpeg"
+            alt="Shruti hiking up a snowy slope on the O Trek in Torres del Paine, Patagonia"
             className="aspect-square w-full rounded-[1.75rem] object-cover"
           />
           <div className="text-muted-foreground space-y-5 leading-relaxed">
