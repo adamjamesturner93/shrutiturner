@@ -16,7 +16,6 @@ const membershipSubscriptionCountMock = vi.fn();
 const membershipSubscriptionUpdateMock = vi.fn();
 const membershipSubscriptionCreateMock = vi.fn();
 const creditLedgerEntryFindFirstMock = vi.fn();
-const referralLedgerEntryFindFirstMock = vi.fn();
 const billingCatalogItemFindFirstMock = vi.fn();
 const coachingApplicationFindFirstMock = vi.fn();
 const coachingApplicationFindUniqueMock = vi.fn();
@@ -36,8 +35,6 @@ const stripeSubscriptionRetrieveMock = vi.fn();
 const stripeSubscriptionListMock = vi.fn();
 const stripeSubscriptionUpdateMock = vi.fn();
 const getActiveCatalogItemMock = vi.fn();
-const computeReferralDiscountPenceMock = vi.fn();
-const consumeReferralDiscountMock = vi.fn();
 const processGiftPurchaseCheckoutCompletedMock = vi.fn();
 const processRetreatCheckoutCompletedMock = vi.fn();
 const processGiftPurchaseCheckoutFailedMock = vi.fn();
@@ -84,9 +81,6 @@ vi.mock("@/lib/db", () => ({
     },
     creditLedgerEntry: {
       findFirst: creditLedgerEntryFindFirstMock,
-    },
-    referralLedgerEntry: {
-      findFirst: referralLedgerEntryFindFirstMock,
     },
     billingCatalogItem: {
       findFirst: billingCatalogItemFindFirstMock,
@@ -138,11 +132,6 @@ vi.mock("@/lib/billing/catalog-service", () => ({
 vi.mock("@/lib/postmark/client", () => ({
   getNotificationInbox: () => "shruti@example.com",
   sendPostmarkReactEmail: sendPostmarkReactEmailMock,
-}));
-
-vi.mock("@/lib/referrals/referral-discount-service", () => ({
-  computeReferralDiscountPence: computeReferralDiscountPenceMock,
-  consumeReferralDiscount: consumeReferralDiscountMock,
 }));
 
 vi.mock("@/lib/gifts/service", () => ({
@@ -199,7 +188,6 @@ describe("billing-service Stripe integration", () => {
       unitAmountPence: 3500,
       currency: "GBP",
     });
-    computeReferralDiscountPenceMock.mockResolvedValue(0);
     emailDeliveryFindFirstMock.mockResolvedValue(null);
     stripeCustomerCreateMock.mockResolvedValue({ id: "cus_new" });
     stripeCheckoutSessionCreateMock.mockResolvedValue({
@@ -231,10 +219,8 @@ describe("billing-service Stripe integration", () => {
     billingEventCreateMock.mockResolvedValue({ id: "billing_event_123" });
     billingEventUpdateMock.mockResolvedValue({});
     creditLedgerEntryFindFirstMock.mockResolvedValue(null);
-    referralLedgerEntryFindFirstMock.mockResolvedValue(null);
     processGiftPurchaseCheckoutCompletedMock.mockResolvedValue(false);
     processRetreatCheckoutCompletedMock.mockResolvedValue(false);
-    consumeReferralDiscountMock.mockResolvedValue(undefined);
     membershipSubscriptionUpdateMock.mockResolvedValue({ id: "membership_123" });
     membershipSubscriptionCreateMock.mockResolvedValue({ id: "membership_123" });
     coachingApplicationFindFirstMock.mockResolvedValue({

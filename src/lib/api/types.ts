@@ -1,23 +1,3 @@
-export type ReferralHistoryItemDto = {
-  id: string;
-  friend: string;
-  friendEmailMasked: string;
-  joinedAt: string;
-  status: string;
-  amountPence: number;
-  qualifiedAt: string | null;
-  rewardedAt: string | null;
-};
-
-export type ReferralSummaryDto = {
-  referralCode: string;
-  referralLink: string;
-  referralCount: number;
-  referralEarnedPence: number;
-  referralBalancePence: number;
-  history: ReferralHistoryItemDto[];
-};
-
 export type HealthDeclarationStatusDto = "incomplete" | "none_declared" | "context_declared";
 
 export type NotificationPreferencesDto = {
@@ -68,7 +48,6 @@ export type AccountProfileDto = {
 export type AccountDto = {
   profile: AccountProfileDto;
   notifications: NotificationPreferencesDto;
-  referral: ReferralSummaryDto;
 };
 
 export type PostClassFeelingDto = "great" | "good" | "okay" | "tough" | "too-much";
@@ -873,9 +852,6 @@ export type AdminMemberListItemDto = {
   membershipLabel: string;
   status: string;
   creditBalance: number;
-  referralCode: string;
-  referralsCount: number;
-  referralBalance: number;
   totalBookings: number;
   lastClassDate: string | null;
   notes: string;

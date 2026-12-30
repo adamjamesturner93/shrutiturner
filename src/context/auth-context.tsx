@@ -73,12 +73,12 @@ interface AuthContextValue extends AuthState {
   acceptTermsAndHealth: (terms: boolean, health: boolean) => Promise<void>;
   acceptHealthDataConsent: () => Promise<void>;
   saveOnboardingSource: (source: string, detail?: string) => Promise<void>;
-  refreshAccountProfile: () => Promise<AccountAndReferralResponse | null>;
+  refreshAccountProfile: () => Promise<AccountResponse | null>;
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null);
 
-type AccountAndReferralResponse = {
+type AccountResponse = {
   profile?: {
     firstName?: string | null;
     lastName?: string | null;
@@ -197,7 +197,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const res = await fetch("/api/me", { cache: "no-store" });
       if (!res.ok) return null;
       const payload = (await res.json().catch(() => null)) as unknown;
-      if (!isApiSuccess<AccountAndReferralResponse>(payload)) return null;
+      if (!isApiSuccess<AccountResponse>(payload)) return null;
       const data = payload.data;
 
       setUser((prev) =>

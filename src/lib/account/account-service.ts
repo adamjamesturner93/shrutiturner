@@ -1,6 +1,5 @@
 import { AcceptanceType, AuthChallengePurpose } from "@prisma/client";
 import { db } from "@/lib/db";
-import { getReferralSummary } from "@/lib/referrals/referral-service";
 import {
   CURRENT_HEALTH_DATA_CONSENT_VERSION,
   CURRENT_HEALTH_WAIVER_VERSION,
@@ -140,7 +139,7 @@ function mapHealthDeclaration(
   };
 }
 
-export async function getAccount(userId: string, siteUrl: string) {
+export async function getAccount(userId: string) {
   const accountUser = await db.user.findUnique({
     where: { id: userId },
     select: { id: true, email: true },
@@ -149,7 +148,7 @@ export async function getAccount(userId: string, siteUrl: string) {
 
   await linkPendingRecordsForUser(accountUser.id, accountUser.email);
 
-  const [user, notifications, referral] = await Promise.all([
+  const [user, notifications] = await Promise.all([
     db.user.findUnique({
       where: { id: userId },
       select: {
@@ -177,7 +176,6 @@ export async function getAccount(userId: string, siteUrl: string) {
       },
     }),
     getNewsletterPreferenceSnapshot(userId),
-    getReferralSummary(userId, siteUrl),
   ]);
 
   if (!user) throw new Error("USER_NOT_FOUND");
@@ -218,7 +216,6 @@ export async function getAccount(userId: string, siteUrl: string) {
       }),
     },
     notifications: mapNotificationPreferences(notifications),
-    referral,
   };
 }
 

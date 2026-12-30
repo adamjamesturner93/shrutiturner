@@ -346,10 +346,6 @@ function MemberRow({ member }: { member: AdminMember }) {
                   <p className="text-xs">credits</p>
                 </div>
               )}
-              <div className="text-center">
-                <p className="text-brand-dark">{member.referralsCount}</p>
-                <p className="text-xs">referrals</p>
-              </div>
             </div>
 
             <ChevronRight className="text-muted-foreground h-4 w-4 shrink-0" />

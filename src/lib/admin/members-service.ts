@@ -2,7 +2,6 @@ import { AcceptanceType, ClassBookingStatus, MembershipStatus, UserRole } from "
 import { createAdminActionLog } from "@/lib/admin/action-log-service";
 import { db } from "@/lib/db";
 import { getCreditBalance } from "@/lib/credits/credit-service";
-import { getReferralBalancePence } from "@/lib/referrals/referral-discount-service";
 import { HEALTH_CATEGORIES } from "@/data/health-profile-data";
 import { getInstructorProfilesByIds } from "@/lib/content";
 import type { AdminHealthProfileDto, AdminLegalAgreementDto } from "@/lib/api/types";
@@ -252,10 +251,6 @@ export async function listAdminMembers(filters: {
         orderBy: { createdAt: "desc" },
         take: 1,
       },
-      referralEventsCreated: {
-        where: { status: "rewarded" },
-        select: { id: true },
-      },
       creditLedgerEntries: {
         orderBy: { createdAt: "desc" },
         take: 1,
@@ -285,7 +280,6 @@ export async function listAdminMembers(filters: {
     users.map(async (user) => {
       const membership = user.membershipSubscriptions[0] || null;
       const creditBalance = await getCreditBalance(user.id);
-      const referralBalancePence = await getReferralBalancePence(user.id);
       const metrics = bookingMetrics.get(user.id) || { totalBookings: 0, lastClassDate: null };
       const notification = toNotificationSnapshot({
         newsletterSubscriber: user.newsletterSubscriber,
@@ -314,9 +308,6 @@ export async function listAdminMembers(filters: {
           (membership?.status as
             "active" | "paused" | "cancelled" | "expired" | "past_due" | undefined) || "active",
         creditBalance,
-        referralCode: user.referralCode || "",
-        referralsCount: user.referralEventsCreated.length,
-        referralBalance: Math.floor(referralBalancePence / 100),
         totalBookings: metrics.totalBookings,
         lastClassDate: metrics.lastClassDate?.toISOString().slice(0, 10) || null,
         notes: user.adminNotes || "",
@@ -361,10 +352,6 @@ export async function getAdminMemberDetail(userId: string) {
       creditLedgerEntries: {
         orderBy: { createdAt: "desc" },
         take: 20,
-      },
-      referralEventsCreated: {
-        where: { status: "rewarded" },
-        select: { id: true },
       },
       newsletterSubscriber: {
         select: {
@@ -415,7 +402,6 @@ export async function getAdminMemberDetail(userId: string) {
 
   const membership = user.membershipSubscriptions[0] || null;
   const creditBalance = await getCreditBalance(user.id);
-  const referralBalancePence = await getReferralBalancePence(user.id);
   const metrics = (await getBookingMetrics([user.id])).get(user.id) || {
     totalBookings: 0,
     lastClassDate: null,
@@ -489,9 +475,6 @@ export async function getAdminMemberDetail(userId: string) {
       (membership?.status as
         "active" | "paused" | "cancelled" | "expired" | "past_due" | undefined) || "active",
     creditBalance,
-    referralCode: user.referralCode || "",
-    referralsCount: user.referralEventsCreated.length,
-    referralBalance: Math.floor(referralBalancePence / 100),
     totalBookings: metrics.totalBookings,
     lastClassDate: metrics.lastClassDate?.toISOString().slice(0, 10) || null,
     notes: user.adminNotes || "",

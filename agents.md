@@ -31,7 +31,7 @@ This is the Strength and Yoga Coaching web application. It includes the public m
 - Remote database migrations are applied manually from a developer machine using the repo's env-specific deploy scripts, not automatically from CI or Vercel.
 - Staging and production migrations must be backward-compatible because the database can be updated shortly before the corresponding code deploy.
 - Never use `prisma db push` against staging or production.
-- Preserve the existing service boundaries around billing, content, newsletter, classes, referrals, retreats, coaching, and admin modules.
+- Preserve the existing service boundaries around billing, content, newsletter, classes, retreats, coaching, and admin modules.
 
 ## API / data access
 

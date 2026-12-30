@@ -34,7 +34,6 @@ import {
   Mail,
   Calendar,
   CreditCard,
-  Gift,
   Bookmark,
   Bell,
   Edit3,
@@ -550,15 +549,6 @@ export function AdminMemberDetail() {
               </CardContent>
             </Card>
           )}
-          <Card>
-            <CardContent className="pt-6 text-center">
-              <Gift className="text-brand-accent mx-auto h-5 w-5" />
-              <p className="text-brand-dark mt-2 text-2xl">{member.referralsCount}</p>
-              <p className="text-muted-foreground text-xs">
-                Referrals (£{member.referralBalance} balance)
-              </p>
-            </CardContent>
-          </Card>
         </div>
 
         <nav aria-label="Member record sections" className="flex flex-wrap items-center gap-2">
@@ -886,7 +876,7 @@ export function AdminMemberDetail() {
                   </span>
                 </div>
               )}
-              <div className="border-border/50 flex items-center justify-between border-b py-2">
+              <div className="flex items-center justify-between py-2">
                 <span className="text-muted-foreground text-sm">Member since</span>
                 <span className="text-sm">
                   {new Date(member.joinedDate).toLocaleDateString("en-GB", {
@@ -895,14 +885,6 @@ export function AdminMemberDetail() {
                     year: "numeric",
                   })}
                 </span>
-              </div>
-              <div className="border-border/50 flex items-center justify-between border-b py-2">
-                <span className="text-muted-foreground text-sm">Referral code</span>
-                <span className="font-mono text-sm">{member.referralCode}</span>
-              </div>
-              <div className="flex items-center justify-between py-2">
-                <span className="text-muted-foreground text-sm">Referral earnings (lifetime)</span>
-                <span className="text-sm">£{member.referralBalance}</span>
               </div>
             </div>
           </CardContent>

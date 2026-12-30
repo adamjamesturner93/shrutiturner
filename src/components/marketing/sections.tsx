@@ -245,46 +245,6 @@ export function PullQuote({ quote, attribution, className }: PullQuoteProps) {
   );
 }
 
-interface ProofItem {
-  label: string;
-  detail: string;
-}
-
-interface ProofBandProps {
-  title: string;
-  description?: string;
-  items: ProofItem[];
-  className?: string;
-}
-
-export function ProofBand({ title, description, items, className }: ProofBandProps) {
-  return (
-    <MarketingSection className={cn("bg-brand-warm/70", className)} compact>
-      <div className="border-brand-dark/10 bg-background/95 rounded-4xl border p-7 shadow-[0_30px_80px_rgba(46,31,51,0.06)] md:p-9">
-        <div className="grid gap-8 lg:grid-cols-[0.9fr_1.1fr] lg:items-start">
-          <div>
-            <h3 className="text-2xl md:text-3xl">{title}</h3>
-            {description ? (
-              <p className="text-muted-foreground mt-4 max-w-xl leading-relaxed">{description}</p>
-            ) : null}
-          </div>
-          <div className="grid gap-4 md:grid-cols-2">
-            {items.map((item) => (
-              <div
-                key={item.label}
-                className="border-brand-dark/8 bg-brand-white rounded-[1.35rem] border px-5 py-5"
-              >
-                <p className="text-brand-accent text-xs tracking-[0.2em] uppercase">{item.label}</p>
-                <p className="text-foreground mt-3 text-sm leading-relaxed">{item.detail}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-    </MarketingSection>
-  );
-}
-
 interface PreFooterCtaAction {
   href: string;
   label: string;

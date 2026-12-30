@@ -11,10 +11,6 @@ import { assertPriceConfigured } from "@/lib/billing/price-map";
 import { getActiveCatalogItem } from "@/lib/billing/catalog-service";
 import { processStripeDisputeEvent } from "@/lib/billing/dispute-service";
 import {
-  computeReferralDiscountPence,
-  consumeReferralDiscount,
-} from "@/lib/referrals/referral-discount-service";
-import {
   processGiftPurchaseCheckoutCompleted,
   processGiftPurchaseCheckoutFailed,
 } from "@/lib/gifts/service";
@@ -337,17 +333,6 @@ export async function stopCoachingRenewalAtCurrentPeriodEnd(userId: string) {
   return { subscriptionId: updated.id, endsAt: endsAt.toISOString() };
 }
 
-async function createOneTimeCouponIfNeeded(discountPence: number) {
-  if (discountPence <= 0) return null;
-  const stripe = getStripeClient();
-  return stripe.coupons.create({
-    amount_off: discountPence,
-    currency: "gbp",
-    duration: "once",
-    name: "Referral credit",
-  });
-}
-
 function coachingOfferToCatalogKey(offerKey: CoachingOfferKey) {
   return `coaching_${offerKey}_monthly` as const;
 }
@@ -568,11 +553,7 @@ export async function createCoachingCheckoutSession(
   const catalog = await getActiveCatalogItem(coachingOfferToCatalogKey(offerKey));
   assertPriceConfigured(catalog.stripePriceId, `CATALOG_PRICE_COACHING_${offerKey}`);
 
-  const [customerId, referralDiscountPence] = await Promise.all([
-    getOrCreateStripeCustomer(userId),
-    computeReferralDiscountPence(userId, catalog.unitAmountPence),
-  ]);
-  const coupon = await createOneTimeCouponIfNeeded(referralDiscountPence);
+  const customerId = await getOrCreateStripeCustomer(userId);
   const stripe = getStripeClient();
   const billingStartSeconds = options?.billingStartsAt
     ? Math.floor(options.billingStartsAt.getTime() / 1000)
@@ -590,7 +571,6 @@ export async function createCoachingCheckoutSession(
     }`,
     cancel_url: `${APP_URL}${options?.cancelPath || "/dashboard/coaching?checkout=cancelled"}`,
     line_items: [{ price: catalog.stripePriceId, quantity: 1 }],
-    discounts: coupon ? [{ coupon: coupon.id }] : undefined,
     metadata: {
       userId,
       kind: "coaching",
@@ -599,8 +579,6 @@ export async function createCoachingCheckoutSession(
       tier: coachingOfferToTier(offerKey),
       coachingPaidStartRequestId: options?.paidStartRequestId || "",
       coachingBillingStartsAt: options?.billingStartsAt?.toISOString() || "",
-      referralDiscountPence: referralDiscountPence > 0 ? String(referralDiscountPence) : "0",
-      discountSource: referralDiscountPence > 0 ? "referral" : "none",
     },
     subscription_data: {
       trial_end: futureBillingStartSeconds || undefined,
@@ -624,8 +602,6 @@ export async function createCoachingCheckoutSession(
   return {
     checkoutUrl: session.url,
     sessionId: session.id,
-    discountPence: referralDiscountPence,
-    discountSource: referralDiscountPence > 0 ? ("referral" as const) : ("none" as const),
   };
 }
 
@@ -804,8 +780,6 @@ async function processCheckoutCompleted(event: Stripe.Event, session: Stripe.Che
   if (!userId) return;
 
   const kind = session.metadata?.kind;
-  const discountPence = Number(session.metadata?.referralDiscountPence || "0") || 0;
-  const sourceRef = `stripe:checkout:${session.id}`;
 
   if (kind === "coaching") {
     const applicationId = session.metadata?.applicationId;
@@ -929,23 +903,6 @@ async function processCheckoutCompleted(event: Stripe.Event, session: Stripe.Che
         tierLabel: coachingTiers.find((tier) => tier.id === offerKey)?.name || application.tier,
         applicationId: application.id,
       });
-    }
-
-    if (discountPence > 0) {
-      const applied = await db.referralLedgerEntry.findFirst({
-        where: {
-          userId,
-          stripeCheckoutSessionId: session.id,
-        },
-      });
-      if (!applied) {
-        await consumeReferralDiscount({
-          userId,
-          amountPence: discountPence,
-          description: `Referral credit applied to ${sourceRef}`,
-          stripeCheckoutSessionId: session.id,
-        });
-      }
     }
   }
 }

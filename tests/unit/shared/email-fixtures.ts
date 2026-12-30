@@ -28,7 +28,6 @@ import NewsletterEmail from "@/emails/newsletter";
 import OnboardingEmail from "@/emails/onboarding";
 import ProgrammeUpdateEmail from "@/emails/programme-update";
 import PurchaseConfirmationEmail from "@/emails/purchase-confirmation";
-import ReferralRewardEmail from "@/emails/referral-reward";
 import RetreatBalanceDueEmail from "@/emails/retreat-balance-due";
 import RetreatBookingAdminEmail from "@/emails/retreat-booking-admin";
 import RetreatBookingEmail from "@/emails/retreat-booking";
@@ -243,7 +242,6 @@ export const emailFixtures = [
     }),
   },
   { name: "purchase-confirmation", element: createElement(PurchaseConfirmationEmail, {}) },
-  { name: "referral-reward", element: createElement(ReferralRewardEmail, {}) },
   {
     name: "retreat-balance-due",
     element: createElement(RetreatBalanceDueEmail, {

@@ -1,20 +1,12 @@
 import { connection } from "next/server";
 import { getAccount, updateAccount } from "@/lib/account/account-service";
-import { getBaseSiteUrlFromEnv } from "@/lib/env";
 import { apiOk, ApiError, handleApiRoute, parseJsonBody } from "@/lib/api/route";
 
-function siteUrlFromRequest(request: Request) {
-  const configured = getBaseSiteUrlFromEnv();
-  if (configured !== "http://localhost:3000") return configured;
-  const url = new URL(request.url);
-  return `${url.protocol}//${url.host}`;
-}
-
 export const GET = handleApiRoute(
-  async ({ request, sessionUser }) => {
+  async ({ sessionUser }) => {
     try {
       await connection();
-      const account = await getAccount(sessionUser!.id, siteUrlFromRequest(request));
+      const account = await getAccount(sessionUser!.id);
       return apiOk(account);
     } catch (error) {
       mapUpdateError(error);
