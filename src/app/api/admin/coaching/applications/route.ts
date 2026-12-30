@@ -92,10 +92,7 @@ export async function PATCH(request: Request) {
             body.recommendedOfferKey
           ))
           ? (body.recommendedOfferKey as
-              | "independent_training_plan"
-              | "guided_training_plan"
-              | "one_to_one_coaching"
-              | null)
+              "independent_training_plan" | "guided_training_plan" | "one_to_one_coaching" | null)
           : undefined,
       actorUserId: adminUser.id,
       requestId: request.headers.get("x-request-id"),

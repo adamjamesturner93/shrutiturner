@@ -27,7 +27,7 @@ export const FREE_GUIDE_SUPPORTING_LINE =
 export const FREE_GUIDE_META_DESCRIPTION =
   "Join Shruti Turner’s newsletter for coaching notes on movement, strength and wellbeing. Receive Rebuild Your Strength as your welcome gift.";
 export const FREE_GUIDE_KEY = "rebuild-your-strength";
-export const FREE_GUIDE_POSTMARK_TAG = `lead-magnet-${FREE_GUIDE_KEY}`;
+
 export const FREE_GUIDE_DOWNLOAD_PATH = "/guides/rebuild-your-strength.pdf";
 
 export const CANONICAL_LEAD_MAGNET = {

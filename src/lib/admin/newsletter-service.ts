@@ -1122,16 +1122,28 @@ export async function getAdminNewsletterCampaign(
       deadLetter: campaign.emailDeliveries.filter((delivery) => delivery.status === "dead_letter")
         .length,
     },
-    canRetry: !(campaign.processingLeaseExpiresAt && campaign.processingLeaseExpiresAt > new Date()) && !campaign.emailDeliveries.some((delivery) => delivery.status === "sending") && (Boolean(!campaign.audiencePreparedAt && campaign.audienceSnapshotJson) || campaign.emailDeliveries.some(
-      (delivery) =>
-        !delivery.resolvedAt &&
-        delivery.retryable &&
-        (delivery.status === "queued" || delivery.status === "failed")
-    )),
-    ambiguousDeliveries: campaign.emailDeliveries.filter((delivery) => delivery.status === "sending" && !delivery.resolvedAt).map((delivery) => ({ id: delivery.id, email: delivery.toEmail, attemptCount: delivery.attemptCount })),
-    canReconcile: !(campaign.processingLeaseExpiresAt && campaign.processingLeaseExpiresAt > new Date()) && campaign.emailDeliveries.some(
-      (delivery) => !delivery.resolvedAt && delivery.status === "sending"
-    ),
+    canRetry:
+      !(campaign.processingLeaseExpiresAt && campaign.processingLeaseExpiresAt > new Date()) &&
+      !campaign.emailDeliveries.some((delivery) => delivery.status === "sending") &&
+      (Boolean(!campaign.audiencePreparedAt && campaign.audienceSnapshotJson) ||
+        campaign.emailDeliveries.some(
+          (delivery) =>
+            !delivery.resolvedAt &&
+            delivery.retryable &&
+            (delivery.status === "queued" || delivery.status === "failed")
+        )),
+    ambiguousDeliveries: campaign.emailDeliveries
+      .filter((delivery) => delivery.status === "sending" && !delivery.resolvedAt)
+      .map((delivery) => ({
+        id: delivery.id,
+        email: delivery.toEmail,
+        attemptCount: delivery.attemptCount,
+      })),
+    canReconcile:
+      !(campaign.processingLeaseExpiresAt && campaign.processingLeaseExpiresAt > new Date()) &&
+      campaign.emailDeliveries.some(
+        (delivery) => !delivery.resolvedAt && delivery.status === "sending"
+      ),
     topLinks: agg.topLinks,
     eventTimeline: Array.from(eventTimelineByDate.entries())
       .sort((a, b) => a[0].localeCompare(b[0]))

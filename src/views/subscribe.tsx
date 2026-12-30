@@ -107,8 +107,8 @@ export function SubscribePage() {
           </div>
 
           <div className="relative mx-auto w-full max-w-lg">
-            <div className="border-brand-dark/10 bg-brand-dark/5 overflow-hidden rounded-[2rem] border p-3 shadow-[0_24px_60px_rgba(46,31,51,0.1)]">
-              <div className="aspect-[16/9] overflow-hidden rounded-[1.45rem] lg:aspect-[4/4.25]">
+            <div className="border-brand-dark/10 bg-brand-dark/5 overflow-hidden rounded-4xl border p-3 shadow-[0_24px_60px_rgba(46,31,51,0.1)]">
+              <div className="aspect-video overflow-hidden rounded-[1.45rem] lg:aspect-4/4.25">
                 <ImageWithFallback
                   src="/images/shruti.jpeg"
                   alt="Shruti Turner smiling while hiking in Patagonia"
@@ -123,7 +123,7 @@ export function SubscribePage() {
       </MarketingSection>
 
       <MarketingSection className="section-wash section-divider">
-        <div className="marketing-panel rounded-[2rem] p-5 md:p-8 lg:p-10">
+        <div className="marketing-panel rounded-4xl p-5 md:p-8 lg:p-10">
           <div className="relative z-10 grid gap-10 lg:grid-cols-[0.9fr_1.1fr] lg:items-start lg:gap-12">
             <div className="py-2 lg:py-4">
               <p className="text-brand-accent text-xs font-medium tracking-[0.28em] uppercase">
@@ -141,7 +141,7 @@ export function SubscribePage() {
               <ul className="mt-8 space-y-4">
                 {NEWSLETTER_BENEFITS.map(([title, description]) => (
                   <li key={title} className="flex items-start gap-3">
-                    <span className="bg-brand-accent/10 mt-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full">
+                    <span className="bg-brand-accent/10 mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full">
                       <Check className="text-brand-accent h-4 w-4" aria-hidden="true" />
                     </span>
                     <div>
@@ -218,7 +218,7 @@ export function SubscribePage() {
                         required
                         checked={consent}
                         onChange={(e) => setConsent(e.target.checked)}
-                        className="accent-brand-accent-light mt-0.5 h-5 w-5 flex-shrink-0"
+                        className="accent-brand-accent-light mt-0.5 h-5 w-5 shrink-0"
                       />
                       <span className="text-brand-white/80 group-hover:text-brand-white text-sm leading-relaxed transition-colors">
                         I&apos;d like to receive the newsletter and occasional updates about new

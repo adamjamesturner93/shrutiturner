@@ -52,7 +52,7 @@ function LegalGuardModal({
   const [legalHealthChecked, setLegalHealthChecked] = useState(initialHealthChecked);
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm">
+    <div className="fixed inset-0 z-60 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm">
       <div className="bg-background w-full max-w-lg rounded-lg border shadow-xl">
         <div className="space-y-6 p-8">
           <div className="space-y-3 text-center">
@@ -172,7 +172,6 @@ export function DashboardLayout({
   }, [isAuthenticated, pathname]);
   const needsLegalAgreement = Boolean(user) && user?.onboarding.missingSteps.includes("legal");
   const shouldShowLegalGuard =
-    !pathname.startsWith("/dashboard/programmes") &&
     !pathname.startsWith("/dashboard/events") &&
     isAuthenticated &&
     needsLegalAgreement &&
@@ -229,7 +228,7 @@ export function DashboardLayout({
     <div className="dashboard-surface flex min-h-screen">
       <a
         href="#studio-main"
-        className="focus:bg-background focus:text-foreground sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[80] focus:rounded focus:p-3"
+        className="focus:bg-background focus:text-foreground sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-80 focus:rounded focus:p-3"
       >
         Skip to main content
       </a>
@@ -275,7 +274,7 @@ export function DashboardLayout({
                       : "text-brand-white/70 hover:bg-brand-white/5 hover:text-brand-white"
                   }`}
                 >
-                  <item.icon className="h-4 w-4 flex-shrink-0" />
+                  <item.icon className="h-4 w-4 shrink-0" />
                   <span>{item.label}</span>
                 </Link>
               </li>
@@ -300,7 +299,7 @@ export function DashboardLayout({
               href="/admin"
               className="bg-brand-accent-light/10 text-brand-accent-light hover:bg-brand-accent-light/20 flex items-center gap-3 rounded-md px-3 py-2.5 text-sm transition-colors"
             >
-              <Shield className="h-4 w-4 flex-shrink-0" />
+              <Shield className="h-4 w-4 shrink-0" />
               <span>Instructor Dashboard</span>
             </Link>
           </div>

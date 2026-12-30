@@ -20,14 +20,6 @@ test("login shows booking intent messaging", async ({ page }) => {
   );
 });
 
-test("login shows referral messaging", async ({ page }) => {
-  await page.goto("/login?ref=friend-code");
-
-  await expect(
-    page.locator("#main-content").getByText("Your free class gift will be added after sign-in.")
-  ).toBeVisible();
-});
-
 test("login email flow sends a code and advances to the verification step", async ({ page }) => {
   let requestBody: Record<string, unknown> | undefined;
 

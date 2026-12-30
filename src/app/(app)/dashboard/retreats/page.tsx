@@ -24,7 +24,9 @@ async function DashboardRetreatsContent() {
         getMyRetreatGiftPurchases(session.user.id).catch(() => null),
       ])
     : [[], []];
-  const registrations = session?.user?.id ? await getMyRetreatRegistrations(session.user.id).catch(() => null) : [];
+  const registrations = session?.user?.id
+    ? await getMyRetreatRegistrations(session.user.id).catch(() => null)
+    : [];
   return (
     <DashboardRetreats
       initialData={initialData}

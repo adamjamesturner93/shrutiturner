@@ -16,7 +16,7 @@ export function HoldingPrivacyPage() {
         className="object-cover object-center"
       />
       <div className="absolute inset-0 bg-[rgba(56,38,64,0.88)]" />
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,_rgba(255,255,255,0.06),_transparent_48%),linear-gradient(180deg,rgba(44,29,50,0.74)_0%,rgba(44,29,50,0.92)_100%)]" />
+      <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(255,255,255,0.06),transparent_48%),linear-gradient(180deg,rgba(44,29,50,0.74)_0%,rgba(44,29,50,0.92)_100%)]" />
 
       <div className="relative mx-auto flex min-h-screen max-w-4xl flex-col px-4 py-8 sm:px-6 lg:px-8">
         <header className="flex flex-col items-center pt-4 text-center sm:pt-6">
@@ -24,7 +24,7 @@ export function HoldingPrivacyPage() {
         </header>
 
         <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center py-10">
-          <div className="rounded-[2rem] border border-white/15 bg-white/10 p-6 shadow-[0_24px_70px_rgba(8,4,12,0.28)] backdrop-blur-md sm:p-8">
+          <div className="rounded-4xl border border-white/15 bg-white/10 p-6 shadow-[0_24px_70px_rgba(8,4,12,0.28)] backdrop-blur-md sm:p-8">
             <h1 className="font-heading text-4xl tracking-[-0.03em] text-white sm:text-5xl">
               Privacy
             </h1>

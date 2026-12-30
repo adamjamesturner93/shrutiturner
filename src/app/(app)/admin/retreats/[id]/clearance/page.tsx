@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { EventClearanceReview } from "@/views/programmes/event-clearance";
+import { EventClearanceReview } from "@/views/admin/event-clearance";
 async function Content({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   return (

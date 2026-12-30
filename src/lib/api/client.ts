@@ -3,15 +3,6 @@ export type ApiSuccess<T> = {
   data: T;
 };
 
-export type ApiFailure = {
-  success: false;
-  error?: {
-    code?: string;
-    message?: string;
-    details?: unknown;
-  };
-};
-
 export function isApiSuccess<T>(payload: unknown): payload is ApiSuccess<T> {
   return (
     typeof payload === "object" &&

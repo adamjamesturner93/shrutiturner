@@ -53,7 +53,7 @@ export function PreJoinLobby({
   const [showDeviceSelector, setShowDeviceSelector] = useState(false);
 
   return (
-    <main className="bg-video-backdrop fixed inset-0 z-[100] overflow-y-auto p-4 text-white">
+    <main className="bg-video-backdrop fixed inset-0 z-100 overflow-y-auto p-4 text-white">
       <div className="mx-auto flex min-h-full w-full max-w-3xl items-center py-4">
         <div className="w-full">
           {/* Header */}
@@ -139,7 +139,7 @@ export function PreJoinLobby({
 
               <div className="space-y-3 rounded-lg bg-white/5 p-4 text-sm text-white/75">
                 <div className="flex items-start gap-3">
-                  <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0 text-amber-300" />
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
                   <div>
                     <p className="text-white">Safety reminder</p>
                     <p className="mt-1 text-white/60">

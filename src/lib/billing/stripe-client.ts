@@ -1,4 +1,4 @@
-import { programmeTestRuntime } from "@/lib/programmes/test-runtime";
+import { isIsolatedTestRuntime } from "@/lib/testing/runtime";
 import Stripe from "stripe";
 import { STRIPE_API_VERSION } from "@/lib/billing/stripe-config";
 import { env } from "@/lib/env";
@@ -6,11 +6,11 @@ import { env } from "@/lib/env";
 let stripeSingleton: Stripe | null = null;
 
 export function getStripeClient() {
-  const testProvider = programmeTestRuntime() ? process.env.PROGRAMME_TEST_PROVIDER_URL : undefined;
+  const testProvider = isIsolatedTestRuntime() ? process.env.APP_TEST_PROVIDER_URL : undefined;
   if (testProvider) {
     const url = new URL(testProvider);
     if (url.hostname !== "127.0.0.1") throw new Error("LOCAL_TEST_PROVIDER_REQUIRED");
-    return new Stripe("sk_test_programme_fixture", {
+    return new Stripe("sk_test_local_fixture", {
       apiVersion: STRIPE_API_VERSION,
       host: url.hostname,
       port: Number(url.port),

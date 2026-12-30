@@ -569,7 +569,7 @@ export function AccountPage({ initialAccount }: { initialAccount: AccountDto }) 
                   />
                   {dobError ? (
                     <p className="flex items-start gap-1.5 text-sm text-red-600">
-                      <Info className="mt-0.5 h-4 w-4 flex-shrink-0" />
+                      <Info className="mt-0.5 h-4 w-4 shrink-0" />
                       {dobError}
                     </p>
                   ) : (
@@ -726,16 +726,9 @@ export function AccountPage({ initialAccount }: { initialAccount: AccountDto }) 
                           <p>
                             <Link
                               className="underline underline-offset-4"
-                              href="/dashboard/membership"
-                            >
-                              Cancel a membership
-                            </Link>{" "}
-                            or{" "}
-                            <Link
-                              className="underline underline-offset-4"
                               href="/dashboard/coaching"
                             >
-                              manage your coaching billing
+                              Manage your coaching billing
                             </Link>
                             . If you’re stuck,{" "}
                             <Link className="underline underline-offset-4" href="/contact">

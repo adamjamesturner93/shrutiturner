@@ -35,9 +35,8 @@ export function AccountDeletionPage() {
           <div className="prose prose-lg text-muted-foreground max-w-none leading-relaxed">
             <h2>Before you start</h2>
             <p>
-              If you have a membership or coaching subscription, cancel it first and settle anything
-              you owe. This makes sure you are not charged again. You can{" "}
-              <Link href="/dashboard/membership">cancel a membership</Link> or{" "}
+              If you have a coaching subscription, cancel it first and settle anything you owe. This
+              makes sure you are not charged again. You can{" "}
               <Link href="/dashboard/coaching">manage coaching</Link> on the website. Deleting your
               account cannot be undone.
             </p>
@@ -88,8 +87,8 @@ export function AccountDeletionPage() {
                 require.
               </li>
               <li>
-                Membership and booking references, and a record of your deletion request: for as
-                long as we need them to support those records.
+                Booking references, and a record of your deletion request: for as long as we need
+                them to support those records.
               </li>
             </ul>
             <p>

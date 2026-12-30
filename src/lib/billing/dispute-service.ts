@@ -6,9 +6,7 @@ import { db } from "@/lib/db";
 type StripeDisputeLike = Stripe.Dispute & {
   payment_intent?: string | null;
   charge?:
-    | string
-    | null
-    | { id?: string | null; customer?: string | { id?: string | null } | null };
+    string | null | { id?: string | null; customer?: string | { id?: string | null } | null };
 };
 
 function normalizeDisputeStatus(status?: string | null): BillingDisputeStatus {
@@ -44,7 +42,7 @@ async function resolveDisputedResource(paymentIntentId: string | null) {
     return { resourceType: null, resourceId: null, userId: null, purchaserEmail: null };
   }
 
-  const [retreatBooking, programmeEnrollment, giftPurchase] = await Promise.all([
+  const [retreatBooking, giftPurchase] = await Promise.all([
     db.retreatBooking.findFirst({
       where: {
         OR: [
@@ -60,10 +58,6 @@ async function resolveDisputedResource(paymentIntentId: string | null) {
         attendeeEmail: true,
       },
     }),
-    db.smallGroupProgrammeEnrollment.findFirst({
-      where: { stripePaymentIntentId: paymentIntentId },
-      select: { id: true, userId: true, attendeeEmail: true },
-    }),
     db.giftPurchase.findFirst({
       where: { stripePaymentIntentId: paymentIntentId },
       select: { id: true, purchaserUserId: true, purchaserEmail: true },
@@ -76,14 +70,6 @@ async function resolveDisputedResource(paymentIntentId: string | null) {
       resourceId: retreatBooking.id,
       userId: retreatBooking.purchaserUserId || retreatBooking.attendeeUserId || null,
       purchaserEmail: retreatBooking.purchaserEmail || retreatBooking.attendeeEmail || null,
-    };
-  }
-  if (programmeEnrollment) {
-    return {
-      resourceType: "small_group_enrollment",
-      resourceId: programmeEnrollment.id,
-      userId: programmeEnrollment.userId || null,
-      purchaserEmail: programmeEnrollment.attendeeEmail || null,
     };
   }
   if (giftPurchase) {
@@ -144,11 +130,6 @@ export async function processStripeDisputeEvent(event: Stripe.Event) {
       payloadJson: event as unknown as Prisma.JsonObject,
     },
   });
-}
-
-export async function hasActiveDisputeHold(resourceType: string, resourceId: string) {
-  const state = await getDisputeHoldState({ resourceType, resourceId });
-  return state.resourceBlocked;
 }
 
 export async function getDisputeHoldState(input: {
@@ -212,17 +193,6 @@ export async function assertNoResourceDisputeHold(resourceType: string, resource
   if (state.resourceBlocked) {
     throw new Error("DISPUTE_HOLD");
   }
-}
-
-export async function getReplayDisputeHoldState(input: {
-  enrollmentId: string;
-  userId?: string | null;
-}) {
-  return getDisputeHoldState({
-    resourceType: "small_group_enrollment",
-    resourceId: input.enrollmentId,
-    userId: input.userId || null,
-  });
 }
 
 export async function listBillingDisputeCases() {

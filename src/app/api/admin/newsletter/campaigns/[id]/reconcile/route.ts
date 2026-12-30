@@ -13,10 +13,28 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     const adminUser = await requireStaffAdminUser();
     const { id } = await context.params;
     const body = (await request.json()) as ReconciliationBody;
-    if (!Array.isArray(body.deliveries) || !body.deliveries.length || body.deliveries.length > 300 ||
-      body.deliveries.some((row) => !row || typeof row.id !== "string" || !Number.isInteger(row.attemptCount) || row.attemptCount < 0) ||
-      typeof body.note !== "string" || !body.note.trim() || body.note.length > 2000) {
-      return NextResponse.json({ message: "Select reviewed recipients and provide provider evidence (up to 2000 characters)." }, { status: 400 });
+    if (
+      !Array.isArray(body.deliveries) ||
+      !body.deliveries.length ||
+      body.deliveries.length > 300 ||
+      body.deliveries.some(
+        (row) =>
+          !row ||
+          typeof row.id !== "string" ||
+          !Number.isInteger(row.attemptCount) ||
+          row.attemptCount < 0
+      ) ||
+      typeof body.note !== "string" ||
+      !body.note.trim() ||
+      body.note.length > 2000
+    ) {
+      return NextResponse.json(
+        {
+          message:
+            "Select reviewed recipients and provide provider evidence (up to 2000 characters).",
+        },
+        { status: 400 }
+      );
     }
     if (body.resolution !== "confirm_delivered" && body.resolution !== "confirm_not_sent") {
       return NextResponse.json(
@@ -39,7 +57,10 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     return NextResponse.json(result);
   } catch (error) {
     if (error instanceof Error && error.message === "CAMPAIGN_BUSY") {
-      return NextResponse.json({ message: "A campaign operation is still active. Refresh before trying again." }, { status: 409 });
+      return NextResponse.json(
+        { message: "A campaign operation is still active. Refresh before trying again." },
+        { status: 409 }
+      );
     }
     if (error instanceof Error && error.message === "UNAUTHORIZED") {
       return NextResponse.json({ message: "Unauthorized" }, { status: 401 });

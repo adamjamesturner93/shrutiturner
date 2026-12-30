@@ -103,7 +103,7 @@ export function WellbeingVenn() {
       </p>
 
       <div
-        className="text-brand-plum relative mx-auto mt-8 aspect-[8/7] w-full max-w-3xl"
+        className="text-brand-plum relative mx-auto mt-8 aspect-8/7 w-full max-w-3xl"
         role="group"
         aria-label="Rehabilitation, fitness and wellbeing explorer"
         aria-describedby="venn-instructions"
@@ -194,7 +194,7 @@ export function WellbeingVenn() {
                   <ImageWithFallback
                     src={area.image}
                     alt={area.imageAlt}
-                    className={`aspect-[4/3] h-full w-full object-cover md:aspect-[4/5] ${
+                    className={`aspect-4/3 h-full w-full object-cover md:aspect-4/5 ${
                       area.id === "intersection"
                         ? "object-[center_68%]"
                         : area.id === "rehabilitation"

@@ -56,14 +56,14 @@ export function LegalDocumentPage({ document }: LegalDocumentPageProps) {
       </section>
 
       <MarketingSection className="section-wash" contentClassName="max-w-4xl" compact>
-        <article className="marketing-panel rounded-[2rem] p-6 md:p-8">
+        <article className="marketing-panel rounded-4xl p-6 md:p-8">
           <div className="prose prose-lg text-muted-foreground max-w-none leading-relaxed">
             {blocks.map((block, index) => {
               if (block.type === "table") {
                 const inline = (text: string) =>
                   text.split(/(`[^`]+`)/g).map((part, i) =>
                     part.startsWith("`") && part.endsWith("`") ? (
-                      <code key={i} className="[overflow-wrap:anywhere]">
+                      <code key={i} className="wrap-anywhere">
                         {part.slice(1, -1)}
                       </code>
                     ) : (
@@ -91,7 +91,7 @@ export function LegalDocumentPage({ document }: LegalDocumentPageProps) {
                           {row.map((cell, cellIndex) => (
                             <TableCell
                               key={cellIndex}
-                              className="p-3 align-top [overflow-wrap:anywhere] whitespace-normal"
+                              className="p-3 align-top wrap-anywhere whitespace-normal"
                             >
                               {inline(cell)}
                             </TableCell>

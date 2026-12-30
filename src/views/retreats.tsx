@@ -213,8 +213,8 @@ export function RetreatsPage({ retreats, now, faqs, testimonials = [] }: Retreat
         primaryCta={{ href: "#retreats", label: "Explore retreats" }}
         secondaryCta={{ href: "#workshops", label: "Explore workshops" }}
         aside={
-          <div className="border-brand-white/10 bg-brand-white/8 mx-auto max-w-xl overflow-hidden rounded-[2rem] border p-3 shadow-[0_30px_80px_rgba(0,0,0,0.28)]">
-            <div className="aspect-[4/3] overflow-hidden rounded-[1.45rem]">
+          <div className="border-brand-white/10 bg-brand-white/8 mx-auto max-w-xl overflow-hidden rounded-4xl border p-3 shadow-[0_30px_80px_rgba(0,0,0,0.28)]">
+            <div className="aspect-4/3 overflow-hidden rounded-[1.45rem]">
               <ImageWithFallback
                 src="/images/shruti-coaching.jpeg"
                 alt="Shruti Turner moving outdoors beside the sea"
@@ -275,10 +275,10 @@ export function RetreatsPage({ retreats, now, faqs, testimonials = [] }: Retreat
                 <article
                   key={`${retreat.id}-${date.id}`}
                   aria-labelledby={`retreat-title-${retreat.slug}-${date.id}`}
-                  className={`border-brand-dark/10 bg-background flex h-full flex-col overflow-hidden rounded-[1.5rem] border shadow-[0_22px_55px_rgba(46,31,51,0.06)] ${group.cards.length === 1 ? "md:grid md:grid-cols-2" : ""}`}
+                  className={`border-brand-dark/10 bg-background flex h-full flex-col overflow-hidden rounded-3xl border shadow-[0_22px_55px_rgba(46,31,51,0.06)] ${group.cards.length === 1 ? "md:grid md:grid-cols-2" : ""}`}
                 >
                   <div
-                    className={`relative aspect-[16/9] shrink-0 overflow-hidden ${group.cards.length === 1 ? "md:aspect-auto md:h-[26rem]" : ""}`}
+                    className={`relative aspect-video shrink-0 overflow-hidden ${group.cards.length === 1 ? "md:aspect-auto md:h-104" : ""}`}
                   >
                     <ImageWithFallback
                       src={getRetreatCardImageSrc(retreat)}
@@ -451,7 +451,7 @@ export function RetreatsPage({ retreats, now, faqs, testimonials = [] }: Retreat
               onMouseEnter={() => setActivePrinciple(index)}
               onFocus={() => setActivePrinciple(index)}
               onClick={() => setActivePrinciple(index)}
-              className={`focus-visible:outline-brand-accent relative isolate flex min-h-80 min-w-0 flex-col justify-end overflow-hidden rounded-[1.75rem] p-6 text-left text-white focus-visible:outline-2 focus-visible:outline-offset-4 motion-reduce:transition-none lg:h-[28rem] lg:basis-0 lg:transition-[flex-grow] lg:duration-500 ${activePrinciple === index ? "lg:grow-[2]" : "lg:grow"}`}
+              className={`focus-visible:outline-brand-accent relative isolate flex min-h-80 min-w-0 flex-col justify-end overflow-hidden rounded-[1.75rem] p-6 text-left text-white focus-visible:outline-2 focus-visible:outline-offset-4 motion-reduce:transition-none lg:h-112 lg:basis-0 lg:transition-[flex-grow] lg:duration-500 ${activePrinciple === index ? "lg:grow-2" : "lg:grow"}`}
             >
               <ImageWithFallback
                 src={principle.image}
@@ -462,7 +462,7 @@ export function RetreatsPage({ retreats, now, faqs, testimonials = [] }: Retreat
               />
               <span
                 aria-hidden="true"
-                className="absolute inset-0 -z-10 bg-gradient-to-t from-black/90 via-black/35 to-black/20"
+                className="absolute inset-0 -z-10 bg-linear-to-t from-black/90 via-black/35 to-black/20"
               />
               <span>
                 <span

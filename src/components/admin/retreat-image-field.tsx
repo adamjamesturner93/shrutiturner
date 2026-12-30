@@ -135,7 +135,7 @@ export function RetreatImageField({
                       Reset {label.toLowerCase()} crop
                     </Button>
                     <div
-                      className={`${placement === "listing" ? "aspect-[16/10]" : "aspect-[16/7]"} overflow-hidden rounded-xl border`}
+                      className={`${placement === "listing" ? "aspect-16/10" : "aspect-16/7"} overflow-hidden rounded-xl border`}
                     >
                       <ImageWithFallback
                         src={image.url}
@@ -183,8 +183,8 @@ export function RetreatImageField({
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 {[
-                  { label: "Listing card crop", aspect: "aspect-[16/10]" },
-                  { label: "Tall detail crop check", aspect: "aspect-[3/4]" },
+                  { label: "Listing card crop", aspect: "aspect-16/10" },
+                  { label: "Tall detail crop check", aspect: "aspect-3/4" },
                 ].map((crop) => (
                   <figure key={crop.label}>
                     <div className={`${crop.aspect} overflow-hidden rounded-xl border`}>

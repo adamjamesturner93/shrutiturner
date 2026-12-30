@@ -28,20 +28,6 @@ const deletedAt = async (id: string) =>
 const soon = new Date(Date.now() + 10 * 86400000);
 const later = new Date(Date.now() + 40 * 86400000);
 
-async function addMembership(userId: string, values: object) {
-  return db.membershipSubscription.create({
-    data: {
-      userId,
-      plan: "movewell",
-      status: "active",
-      pricePence: 4000,
-      classesPerWeek: 1,
-      stripeSubscriptionId: `sub_${randomUUID()}`,
-      stripeCurrentPeriodEnd: soon,
-      ...values,
-    },
-  });
-}
 async function addCoaching(userId: string, values: object | null) {
   const stripeSubscriptionId = `sub_${randomUUID()}`;
   await db.coachingClientProfile.create({
@@ -72,34 +58,6 @@ async function addCoaching(userId: string, values: object | null) {
 describe("deleting your own account while a subscription could charge again", () => {
   it.each([
     ["active", {}],
-    ["paused", { status: "paused" }],
-    ["past due", { status: "past_due" }],
-    ["past due, already set to end", { status: "past_due", cancelAtPeriodEnd: true }],
-  ])("is refused for a membership that is %s", async (_label, values) => {
-    const { id } = await createUser();
-    await addMembership(id, values);
-    await expect(executePrivacyDeletion(id, id)).rejects.toThrow("ACTIVE_SUBSCRIPTION");
-    expect(await deletedAt(id)).toBeNull();
-  });
-
-  it("is refused while an unpaid membership invoice is being chased", async () => {
-    const { id } = await createUser();
-    const membership = await addMembership(id, { status: "paused", cancelAtPeriodEnd: true });
-    await db.membershipDunningCase.create({
-      data: {
-        userId: id,
-        membershipId: membership.id,
-        status: "suspended",
-        firstFailedAt: new Date(),
-        lastFailedAt: new Date(),
-        graceEndsAt: new Date(),
-      },
-    });
-    await expect(executePrivacyDeletion(id, id)).rejects.toThrow("ACTIVE_SUBSCRIPTION");
-  });
-
-  it.each([
-    ["active", {}],
     ["in a trial", { status: "trialing" }],
     ["paused", { status: "paused" }],
     ["past due", { status: "past_due", cancelAtPeriodEnd: true }],
@@ -115,9 +73,6 @@ describe("deleting your own account while a subscription could charge again", ()
 
   it.each([
     ["no subscription", async () => {}],
-    ["a membership set to end", (id: string) => addMembership(id, { cancelAtPeriodEnd: true })],
-    ["an old membership", (id: string) => addMembership(id, { status: "cancelled" })],
-    ["a free membership", (id: string) => addMembership(id, { stripeSubscriptionId: null })],
     ["coaching set to end", (id: string) => addCoaching(id, { cancelAtPeriodEnd: true })],
     ["coaching ending with this period", (id: string) => addCoaching(id, { cancelAt: soon })],
     [
@@ -134,7 +89,7 @@ describe("deleting your own account while a subscription could charge again", ()
   // How this should behave is still to be agreed, so it is unchanged for now.
   it("still goes ahead when an admin does it", async () => {
     const [admin, member] = [await createUser("owner_admin"), await createUser()];
-    await addMembership(member.id, {});
+    await addCoaching(member.id, {});
     await executePrivacyDeletion(admin.id, member.id);
     expect(await deletedAt(member.id)).not.toBeNull();
   });

@@ -3,23 +3,11 @@ import type Stripe from "stripe";
 import { createAdminActionLog } from "@/lib/admin/action-log-service";
 import { db } from "@/lib/db";
 import { getStripeClient } from "@/lib/billing/stripe-client";
-import { CREDIT_BUNDLE_CONFIG, MEMBERSHIP_CONFIG } from "@/lib/billing/price-map";
 import { coachingTiers, type CoachingOfferKey } from "@/data/marketing";
 
-export type BillingCatalogKey =
-  | "membership_movewell_monthly"
-  | "membership_movewell_annual"
-  | "credits_1"
-  | "credits_3"
-  | "credits_10"
-  | `coaching_${CoachingOfferKey}_monthly`;
+export type BillingCatalogKey = `coaching_${CoachingOfferKey}_monthly`;
 
 const CATALOG_KEYS: BillingCatalogKey[] = [
-  "membership_movewell_monthly",
-  "membership_movewell_annual",
-  "credits_1",
-  "credits_3",
-  "credits_10",
   "coaching_guided_accountability_monthly",
   "coaching_independent_training_plan_monthly",
   "coaching_guided_training_plan_monthly",
@@ -39,89 +27,22 @@ function parsePenceFromPriceLabel(priceLabel: string) {
 
 function defaultFromEnv(key: BillingCatalogKey) {
   const coachingTier = getCoachingTierForCatalogKey(key);
-  if (coachingTier) {
-    const envKey = `STRIPE_PRICE_COACHING_${coachingTier.id.toUpperCase()}_MONTHLY`;
-    return {
-      stripePriceId: process.env[envKey] || "",
-      unitAmountPence: parsePenceFromPriceLabel(coachingTier.priceLabel),
-    };
-  }
-
-  switch (key) {
-    case "membership_movewell_monthly":
-      return {
-        stripePriceId: MEMBERSHIP_CONFIG.movewell.stripePriceIdMonthly,
-        unitAmountPence: MEMBERSHIP_CONFIG.movewell.monthlyPricePence,
-      };
-    case "membership_movewell_annual":
-      return {
-        stripePriceId: MEMBERSHIP_CONFIG.movewell.stripePriceIdAnnual,
-        unitAmountPence: MEMBERSHIP_CONFIG.movewell.annualPricePence,
-      };
-    case "credits_1":
-      return {
-        stripePriceId: CREDIT_BUNDLE_CONFIG[1].stripePriceId,
-        unitAmountPence: CREDIT_BUNDLE_CONFIG[1].pricePence,
-      };
-    case "credits_3":
-      return {
-        stripePriceId: CREDIT_BUNDLE_CONFIG[3].stripePriceId,
-        unitAmountPence: CREDIT_BUNDLE_CONFIG[3].pricePence,
-      };
-    case "credits_10":
-      return {
-        stripePriceId: CREDIT_BUNDLE_CONFIG[10].stripePriceId,
-        unitAmountPence: CREDIT_BUNDLE_CONFIG[10].pricePence,
-      };
-    default:
-      return { stripePriceId: "", unitAmountPence: 0 };
-  }
+  if (!coachingTier) return { stripePriceId: "", unitAmountPence: 0 };
+  const envKey = `STRIPE_PRICE_COACHING_${coachingTier.id.toUpperCase()}_MONTHLY`;
+  return {
+    stripePriceId: process.env[envKey] || "",
+    unitAmountPence: parsePenceFromPriceLabel(coachingTier.priceLabel),
+  };
 }
 
 function catalogMetaForKey(key: BillingCatalogKey) {
-  const stripe = getStripeClient();
-  void stripe;
   const coachingTier = getCoachingTierForCatalogKey(key);
-  if (coachingTier) {
-    return {
-      name: `Coaching · ${coachingTier.name}`,
-      recurring: "month" as const,
-      fallbackPence: parsePenceFromPriceLabel(coachingTier.priceLabel),
-    };
-  }
-
-  switch (key) {
-    case "membership_movewell_monthly":
-      return {
-        name: "Membership · Move Well (Monthly)",
-        recurring: "month" as const,
-        fallbackPence: MEMBERSHIP_CONFIG.movewell.monthlyPricePence,
-      };
-    case "membership_movewell_annual":
-      return {
-        name: "Membership · Move Well (Annual)",
-        recurring: "year" as const,
-        fallbackPence: MEMBERSHIP_CONFIG.movewell.annualPricePence,
-      };
-    case "credits_1":
-      return {
-        name: "Credits · 1 class",
-        recurring: null,
-        fallbackPence: CREDIT_BUNDLE_CONFIG[1].pricePence,
-      };
-    case "credits_3":
-      return {
-        name: "Credits · 3 classes",
-        recurring: null,
-        fallbackPence: CREDIT_BUNDLE_CONFIG[3].pricePence,
-      };
-    case "credits_10":
-      return {
-        name: "Credits · 10 classes",
-        recurring: null,
-        fallbackPence: CREDIT_BUNDLE_CONFIG[10].pricePence,
-      };
-  }
+  if (!coachingTier) throw new Error(`UNKNOWN_CATALOG_KEY:${key}`);
+  return {
+    name: `Coaching · ${coachingTier.name}`,
+    recurring: "month" as const,
+    fallbackPence: parsePenceFromPriceLabel(coachingTier.priceLabel),
+  };
 }
 
 export async function getActiveCatalogItem(key: BillingCatalogKey) {
@@ -168,7 +89,7 @@ export async function listBillingCatalog() {
     orderBy: [{ key: "asc" }, { updatedAt: "desc" }],
   });
 
-  return CATALOG_KEYS.map((key) => rows.find((row) => row.key === key) || null);
+  return CATALOG_KEYS.flatMap((key) => rows.find((row) => row.key === key) ?? []);
 }
 
 async function resolveOrCreateProduct(stripe: Stripe, key: BillingCatalogKey) {
@@ -409,56 +330,4 @@ export async function setPromotionCodeActive(input: {
   }
 
   return result;
-}
-
-export async function resolvePromotionCodeDiscount(code: string, amountPence: number) {
-  const trimmed = code.trim();
-  if (!trimmed) return null;
-  const stripe = getStripeClient();
-  const list = await stripe.promotionCodes.list({
-    code: trimmed,
-    active: true,
-    limit: 1,
-    expand: ["data.promotion.coupon"],
-  });
-  const promo = list.data[0];
-  if (!promo || promo.metadata.scope === "workshop") return null;
-
-  const promotionCoupon = promo.promotion.coupon;
-  const coupon =
-    typeof promotionCoupon === "string"
-      ? await stripe.coupons.retrieve(promotionCoupon)
-      : promotionCoupon;
-  if (!coupon) return null;
-  const percentOff = coupon.percent_off || 0;
-  const amountOff = coupon.amount_off || 0;
-  const computed = percentOff > 0 ? Math.floor((amountPence * percentOff) / 100) : amountOff;
-
-  await db.promotionCodeMirror.upsert({
-    where: { stripePromotionCodeId: promo.id },
-    create: {
-      stripeCouponId: coupon.id,
-      stripePromotionCodeId: promo.id,
-      code: promo.code,
-      type: percentOff > 0 ? "percent" : "amount",
-      amountOffPence: amountOff || null,
-      percentOff: percentOff || null,
-      currency: coupon.currency ? coupon.currency.toUpperCase() : null,
-      active: promo.active,
-      expiresAt: promo.expires_at ? new Date(promo.expires_at * 1000) : null,
-      maxRedemptions: promo.max_redemptions || null,
-      timesRedeemed: promo.times_redeemed || 0,
-      metadataJson: promo.metadata,
-    },
-    update: {
-      active: promo.active,
-      timesRedeemed: promo.times_redeemed || 0,
-    },
-  });
-
-  return {
-    promotionCodeId: promo.id,
-    code: promo.code,
-    discountPence: Math.max(0, Math.min(computed, amountPence)),
-  };
 }

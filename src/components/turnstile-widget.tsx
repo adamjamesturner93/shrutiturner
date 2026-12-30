@@ -127,7 +127,7 @@ export function TurnstileWidget({
       <div
         data-testid="turnstile-bypass"
         className={cn(
-          "text-muted-foreground min-h-[65px] rounded border border-dashed px-3 py-4 text-xs",
+          "text-muted-foreground min-h-16.25 rounded border border-dashed px-3 py-4 text-xs",
           className
         )}
       >
@@ -137,17 +137,17 @@ export function TurnstileWidget({
   }
 
   return (
-    <div className={cn("relative min-h-[65px]", className)}>
+    <div className={cn("relative min-h-16.25", className)}>
       <div
         id={containerId}
         ref={containerRef}
-        className={cn("min-h-[65px]", status === "error" && "invisible")}
+        className={cn("min-h-16.25", status === "error" && "invisible")}
       />
       {status === "loading" ? (
         <div
           role="status"
           aria-live="polite"
-          className="absolute inset-0 flex min-h-[65px] items-center justify-center gap-2 rounded border border-current/20 px-3 text-xs"
+          className="absolute inset-0 flex min-h-16.25 items-center justify-center gap-2 rounded border border-current/20 px-3 text-xs"
         >
           <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
           Loading security check…
@@ -156,7 +156,7 @@ export function TurnstileWidget({
       {status === "error" ? (
         <div
           role="alert"
-          className="absolute inset-0 flex min-h-[65px] items-center justify-between gap-3 rounded border border-amber-300 bg-amber-50 px-3 text-xs text-amber-950"
+          className="absolute inset-0 flex min-h-16.25 items-center justify-between gap-3 rounded border border-amber-300 bg-amber-50 px-3 text-xs text-amber-950"
         >
           <span className="flex items-center gap-2">
             <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />

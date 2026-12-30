@@ -226,7 +226,7 @@ export function AdminDashboard({ initialData }: { initialData?: AdminDashboardSu
                         <td className="max-w-md py-2 align-top">
                           <details>
                             <summary className="cursor-pointer font-medium">View error</summary>
-                            <p className="mt-2 text-xs leading-relaxed break-words">
+                            <p className="mt-2 text-xs leading-relaxed wrap-break-word">
                               {delivery.lastError || "Unknown error"}
                             </p>
                           </details>

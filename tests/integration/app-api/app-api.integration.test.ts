@@ -429,20 +429,18 @@ describe("deleting the account", () => {
   it("is refused while a subscription could charge, or under a hold", async () => {
     const user = await createUser();
     const token = await getToken(user.email);
-    const subscription = await db.membershipSubscription.create({
+    const subscription = await db.coachingClientProfile.create({
       data: {
         userId: user.id,
-        plan: "movewell",
+        tier: "coaching",
         status: "active",
-        pricePence: 4000,
-        classesPerWeek: 1,
         stripeSubscriptionId: `sub_${randomUUID()}`,
       },
     });
     const blocked = await call(meRoute.DELETE, { token });
     expect([blocked.status, blocked.error.code]).toEqual([409, "ACTIVE_SUBSCRIPTION"]);
 
-    await db.membershipSubscription.delete({ where: { id: subscription.id } });
+    await db.coachingClientProfile.delete({ where: { id: subscription.id } });
     await db.user.update({
       where: { id: user.id },
       data: { legalHoldUntil: new Date(Date.now() + 86400_000) },

@@ -18,10 +18,19 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     return NextResponse.json(result);
   } catch (error) {
     if (error instanceof Error && error.message === "CAMPAIGN_BUSY") {
-      return NextResponse.json({ message: "A campaign operation is still active. Refresh before trying again." }, { status: 409 });
+      return NextResponse.json(
+        { message: "A campaign operation is still active. Refresh before trying again." },
+        { status: 409 }
+      );
     }
     if (error instanceof Error && error.message === "CAMPAIGN_AUDIENCE_REQUIRES_REVIEW") {
-      return NextResponse.json({ message: "This older campaign has no frozen audience. Review it before recovery; the audience will not be rebuilt automatically." }, { status: 409 });
+      return NextResponse.json(
+        {
+          message:
+            "This older campaign has no frozen audience. Review it before recovery; the audience will not be rebuilt automatically.",
+        },
+        { status: 409 }
+      );
     }
     if (error instanceof Error && error.message === "UNAUTHORIZED") {
       return NextResponse.json({ message: "Unauthorized" }, { status: 401 });

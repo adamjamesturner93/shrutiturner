@@ -513,8 +513,8 @@ export function AdminNewsletter() {
               </Button>
             </form>
 
-            <div className="max-h-[32rem] overflow-auto rounded border">
-              <table className="w-full min-w-[48rem] text-left text-sm">
+            <div className="max-h-128 overflow-auto rounded border">
+              <table className="w-full min-w-3xl text-left text-sm">
                 <thead className="bg-background text-muted-foreground sticky top-0 z-10 border-b">
                   <tr>
                     <th className="p-3">Subscriber</th>

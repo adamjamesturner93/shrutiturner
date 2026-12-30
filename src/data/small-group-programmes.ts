@@ -215,5 +215,3 @@ export const smallGroupTemplates: SmallGroupTemplateContent[] = [
     ],
   },
 ];
-
-export const smallGroupProgrammes = smallGroupTemplates;

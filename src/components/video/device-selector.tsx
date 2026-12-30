@@ -270,7 +270,7 @@ export function DeviceSelector({ onClose, onApply }: DeviceSelectorProps) {
   };
 
   return (
-    <div className="fixed inset-0 z-[110] flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-110 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/60" onClick={onClose} />
 
       <div
@@ -279,7 +279,7 @@ export function DeviceSelector({ onClose, onApply }: DeviceSelectorProps) {
         aria-labelledby="device-settings-title"
         className="bg-video-panel relative flex max-h-[85vh] w-full max-w-sm flex-col rounded-xl border border-white/10 shadow-2xl"
       >
-        <div className="flex flex-shrink-0 items-center justify-between border-b border-white/10 p-4">
+        <div className="flex shrink-0 items-center justify-between border-b border-white/10 p-4">
           <h2 id="device-settings-title" className="text-sm text-white">
             Device Settings
           </h2>
@@ -382,7 +382,7 @@ export function DeviceSelector({ onClose, onApply }: DeviceSelectorProps) {
           ) : null}
         </div>
 
-        <div className="flex-shrink-0 border-t border-white/10 p-4">
+        <div className="shrink-0 border-t border-white/10 p-4">
           <Button
             onClick={() => void handleDone()}
             disabled={isApplying}
@@ -463,7 +463,7 @@ function DeviceSection({
             }`}
           >
             <span className="truncate">{option.label}</span>
-            {selected === option.id ? <Check className="h-4 w-4 flex-shrink-0" /> : null}
+            {selected === option.id ? <Check className="h-4 w-4 shrink-0" /> : null}
           </button>
         ))}
       </div>

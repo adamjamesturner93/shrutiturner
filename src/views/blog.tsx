@@ -305,7 +305,7 @@ function BlogListing({
                       <SelectTrigger
                         id="blog-sort"
                         aria-label="Sort blog posts by"
-                        className="h-8 w-[150px]"
+                        className="h-8 w-37.5"
                       >
                         <SelectValue />
                       </SelectTrigger>
@@ -340,7 +340,7 @@ function BlogListing({
               <div className="grid gap-0 lg:grid-cols-[1.05fr_0.95fr]">
                 <Link
                   href={`/blog/${featuredPost.id}`}
-                  className="relative block min-h-[18rem] overflow-hidden lg:min-h-0"
+                  className="relative block min-h-72 overflow-hidden lg:min-h-0"
                 >
                   <ImageWithFallback
                     src={featuredPost.coverImage}
@@ -457,7 +457,7 @@ function BlogListing({
       </section>
 
       <MarketingSection className="section-divider" compact contentClassName="max-w-4xl">
-        <div className="marketing-panel rounded-[2rem] p-8 text-center md:p-10">
+        <div className="marketing-panel rounded-4xl p-8 text-center md:p-10">
           <SectionHeading
             eyebrow="Newsletter"
             title="Fancy a little more of this?"

@@ -5,10 +5,7 @@ import { HEALTH_CATEGORIES } from "@/data/health-profile-data";
 import HealthProfileReviewRequestedEmail from "@/emails/health-profile-review-requested";
 import HealthProfileUpdatedNotificationEmail from "@/emails/health-profile-updated-notification";
 import { getNotificationInbox, sendPostmarkReactEmail } from "@/lib/postmark/client";
-import {
-  assertCurrentAcceptances,
-  getAcceptanceRequirementStates,
-} from "@/lib/legal/acceptance-service";
+import { assertCurrentAcceptances } from "@/lib/legal/acceptance-service";
 
 export type HealthProfileInput = {
   declarationStatus?: "incomplete" | "none_declared" | "context_declared";
@@ -81,61 +78,6 @@ export function needsHealthDeclarationReview(
   const confirmedAt =
     typeof lastConfirmedAt === "string" ? new Date(lastConfirmedAt) : lastConfirmedAt;
   return now.getTime() - confirmedAt.getTime() >= THIRTY_DAYS_MS;
-}
-
-export function getHealthCheckInMode(params: {
-  declarationStatus: HealthDeclarationStatus;
-  tracksFlareCheckIns: boolean;
-}) {
-  return params.declarationStatus === "context_declared" && params.tracksFlareCheckIns
-    ? "energy_and_flare"
-    : "energy_only";
-}
-
-export async function getHealthAccessState(userId: string) {
-  const user = await db.user.findUnique({
-    where: { id: userId },
-    select: {
-      healthProfile: {
-        select: {
-          declarationStatus: true,
-          tracksFlareCheckIns: true,
-          lastConfirmedAt: true,
-          reviewRequestedAt: true,
-        },
-      },
-    },
-  });
-
-  if (!user) {
-    throw new Error("USER_NOT_FOUND");
-  }
-
-  const declarationStatus: HealthDeclarationStatus = user.healthProfile
-    ? user.healthProfile.declarationStatus
-    : "incomplete";
-  const [healthDataConsentState] = await getAcceptanceRequirementStates(userId, [
-    {
-      type: AcceptanceType.health_data,
-      surface: "health_profile",
-    },
-  ]);
-  const hasCurrentHealthDataConsent = healthDataConsentState?.isCurrent ?? false;
-
-  return {
-    declarationStatus,
-    hasCurrentHealthDataConsent,
-    tracksFlareCheckIns: user.healthProfile?.tracksFlareCheckIns ?? false,
-    lastConfirmedAt: user.healthProfile?.lastConfirmedAt?.toISOString() ?? "",
-    needsReview:
-      Boolean(user.healthProfile?.reviewRequestedAt) ||
-      needsHealthDeclarationReview(user.healthProfile?.lastConfirmedAt),
-    isComplete: declarationStatus !== "incomplete" && hasCurrentHealthDataConsent,
-    checkInMode: getHealthCheckInMode({
-      declarationStatus,
-      tracksFlareCheckIns: user.healthProfile?.tracksFlareCheckIns ?? false,
-    }),
-  };
 }
 
 export async function assertCurrentHealthDataAcceptance(userId: string, surface: string) {

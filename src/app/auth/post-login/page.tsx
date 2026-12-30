@@ -3,7 +3,6 @@ import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { isOwnerAdminRole } from "@/lib/authz/roles";
-import { claimReferralCode } from "@/lib/referrals/referral-service";
 import { sanitizeRedirectPath } from "@/lib/navigation/safe-redirect";
 import { LoadingRegion } from "@/components/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -24,12 +23,7 @@ async function PostLoginRedirect({ searchParams }: PostLoginPageProps) {
   const role = session.user.role;
   const redirectParam = sanitizeRedirectPath(firstSearchParam(params.redirect));
   const onboarding = firstSearchParam(params.onboarding) === "1";
-  const refCode = firstSearchParam(params.ref);
   const intent = firstSearchParam(params.intent);
-
-  if (refCode) {
-    await claimReferralCode(session.user.id, refCode).catch(() => null);
-  }
 
   if (intent === "pricing-checkout") {
     redirect("/coaching");

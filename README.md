@@ -70,15 +70,15 @@ Useful commands:
   - Do not use `prisma db push` against staging or production.
   - Remote migrations are run manually from a developer machine, not from CI or Vercel.
   - Because database deploys can happen shortly before code deploys, every staging/prod migration must be backward-compatible.
+  - Migrations that drop tables or columns go the other way round: deploy the code that stops using them first, take a backup, then migrate. The previous version of the site reads every column it knows about, so dropping one first breaks it.
+  - The two `20261230…_drop_…` migrations refuse to run while anyone still has something of value in those tables. To retry after dealing with it, run `prisma migrate resolve --rolled-back <migration name>` first.
 
 ### Seed datasets
 
 - `pnpm run prisma:seed:local`
-  - Bootstraps the local app with admin users, current legal documents, local member scenarios, retreat inventory and small-group fixtures.
+  - Bootstraps the local app with admin users, current legal documents, local member scenarios, example members and retreat inventory.
 - `pnpm run prisma:seed:preview`
-  - Creates preview-safe owner/member/instructor fixtures, a booked dashboard session and an active membership using clearly fake `*.preview.invalid` email addresses.
-- `pnpm run prisma:seed:billing`
-  - Adds deterministic class, membership, credit and themed-week fixtures that support billing and timetable flows.
+  - Creates preview-safe owner/member/instructor accounts using clearly fake `*.preview.invalid` email addresses.
 - Use `pnpm run db:reset:local` when you want a clean local rebuild from migrations plus the local seed.
 - Use `PREVIEW_FIXTURE_NAMESPACE=<label> pnpm run prisma:seed:preview` to reseed preview/test environments without colliding with other fixture sets.
 
@@ -90,9 +90,7 @@ Prisma note:
 ## Contentful Integration
 
 - Public marketing/SEO routes are wired through `src/lib/content`.
-- Content source strategy is controlled by `CONTENT_SOURCE`:
-  - `local`: use local fallback data only.
-  - `contentful`: Contentful only for CMS-managed data. This is the default. Missing Contentful config, failed CDA requests and missing required CMS entries fail the request/build instead of falling back to local data.
+- Contentful is the only source for CMS-managed data. Missing Contentful config, failed CDA requests and missing required CMS entries fail the request/build; there is no local fallback.
 - CMS/public content API routes are available under `src/app/api/content/*`.
 - Contentful webhook revalidation endpoint:
   - `POST /api/webhooks/contentful`
@@ -156,7 +154,6 @@ Run scripts:
 
 Required environment variables:
 
-- `CONTENT_SOURCE`
 - `CONTENTFUL_SPACE_ID`
 - `CONTENTFUL_ENVIRONMENT` (default: `master`)
 - `CONTENTFUL_DELIVERY_TOKEN`
@@ -190,7 +187,7 @@ Recommended Contentful ownership:
   - Optional marketing copy blocks in transactional emails
 - Code/backend-managed:
   - Auth/security emails (`auth-code`)
-  - Booking/payment state emails (`class-*`, `retreat-*`, credits reminders)
+  - Booking/payment state emails (`retreat-*`, `coaching-*`)
 
 Postmark environment variables:
 
@@ -219,7 +216,7 @@ Email analytics + reconciliation:
 
 Stripe metrics reconciliation:
 
-- Daily Stripe projections are stored in `BillingMetricDaily`.
+- Daily cash collected and failed payments are stored in `BillingMetricDaily`.
 - Manual backfill:
   - `pnpm run sync:stripe:metrics`
 
@@ -239,10 +236,6 @@ Turnstile environment variables:
   - registering it in `src/lib/jobs/registry.ts`
   - triggering it from Vercel Cron against `/api/internal/jobs/<jobName>`
 - Keep business-domain schedulers out of the core registry. Domain routes can still reuse `runScheduledJob(...)` directly.
-- Subscription compliance notices run through `POST /api/internal/subscriptions/process-notices`.
-- Membership dunning runs through `POST /api/internal/subscriptions/process-dunning`.
-- Protect subscription domain cron requests with `SUBSCRIPTION_COMPLIANCE_CRON_SECRET` or `INTERNAL_JOB_SECRET` and send it as `Authorization: Bearer <secret>`.
-- Recommended production cadence: run both subscription notice and dunning endpoints daily.
 - For incremental live checks around holding pages and newsletter flows, run:
   - `pnpm run test:e2e:newsletter`
 - Full regression coverage remains available through:

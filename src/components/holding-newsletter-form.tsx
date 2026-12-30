@@ -138,7 +138,7 @@ export function HoldingNewsletterForm() {
           role="status"
           aria-live="polite"
         >
-          <statusMessage.icon className="mt-0.5 h-5 w-5 flex-shrink-0" />
+          <statusMessage.icon className="mt-0.5 h-5 w-5 shrink-0" />
           <p className="leading-relaxed">{statusMessage.body}</p>
         </div>
       ) : null}

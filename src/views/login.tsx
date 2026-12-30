@@ -7,8 +7,8 @@ import { Layout } from "../components/layout";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
-import { Mail, Gift, ArrowLeft } from "lucide-react";
-import { useState, useEffect, useRef } from "react";
+import { Mail, ArrowLeft } from "lucide-react";
+import { useState, useEffect } from "react";
 import { TurnstileWidget } from "@/components/turnstile-widget";
 import { isOwnerAdminRole } from "@/lib/authz/roles";
 import { sanitizeRedirectPath } from "@/lib/navigation/safe-redirect";
@@ -17,12 +17,10 @@ import { IconHorizontal } from "@/components/icon";
 export function LoginPage({
   redirectTo,
   intent,
-  refCode,
   emailHint,
 }: {
   redirectTo?: string | null;
   intent?: string | null;
-  refCode?: string | null;
   emailHint?: string | null;
 }) {
   const { data: session, status } = useSession();
@@ -35,7 +33,6 @@ export function LoginPage({
   const [turnstileToken, setTurnstileToken] = useState("");
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const referralClaimedRef = useRef(false);
 
   const buildPostLoginUrl = () => {
     const params = new URLSearchParams();
@@ -43,32 +40,17 @@ export function LoginPage({
     if (safeRedirect) {
       params.set("redirect", safeRedirect);
     }
-    if (refCode) {
-      params.set("ref", refCode);
-    }
     const query = params.toString();
     return query ? `/auth/post-login?${query}` : "/auth/post-login";
   };
 
   useEffect(() => {
-    const claimAndRedirect = async () => {
-      if (status !== "authenticated") return;
-      if (refCode && !referralClaimedRef.current) {
-        referralClaimedRef.current = true;
-        await fetch("/api/referrals/claim", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ code: refCode }),
-        }).catch(() => null);
-      }
-      const destination =
-        sanitizeRedirectPath(redirectTo) ||
-        (isOwnerAdminRole(session?.user?.role) ? "/admin" : "/dashboard");
-      router.replace(destination);
-    };
-
-    void claimAndRedirect();
-  }, [redirectTo, refCode, router, session?.user?.role, status]);
+    if (status !== "authenticated") return;
+    const destination =
+      sanitizeRedirectPath(redirectTo) ||
+      (isOwnerAdminRole(session?.user?.role) ? "/admin" : "/dashboard");
+    router.replace(destination);
+  }, [redirectTo, router, session?.user?.role, status]);
 
   const handlePasswordlessLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -127,7 +109,7 @@ export function LoginPage({
         <div className="section-wash px-4 py-10 md:py-14">
           <div className="container mx-auto max-w-4xl">
             <div className="grid gap-6 lg:grid-cols-[0.82fr_1.18fr] lg:items-stretch">
-              <div className="relative min-h-64 overflow-hidden rounded-[2rem] lg:min-h-[560px]">
+              <div className="relative min-h-64 overflow-hidden rounded-4xl lg:min-h-140">
                 <Image
                   src="/images/shruti-climbing.jpeg"
                   alt="Shruti climbing at an indoor climbing wall"
@@ -136,7 +118,7 @@ export function LoginPage({
                   sizes="(min-width: 1024px) 36vw, 100vw"
                   className="object-cover object-center"
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent" />
+                <div className="absolute inset-0 bg-linear-to-t from-black/75 via-black/15 to-transparent" />
                 <div className="text-brand-white absolute inset-x-0 bottom-0 p-6 md:p-8">
                   <p className="text-brand-accent-light text-xs tracking-[0.28em] uppercase">
                     Client access
@@ -153,18 +135,9 @@ export function LoginPage({
                 </div>
               </div>
 
-              <div className="marketing-panel rounded-[2rem] px-6 py-7 md:px-8 md:py-8 lg:px-10">
-                <div className="mx-auto w-full max-w-[420px]">
-                  {refCode && (
-                    <div className="border-brand-accent/20 bg-brand-accent/10 mb-6 flex items-start gap-3 rounded-[1.3rem] border p-4">
-                      <Gift className="text-brand-accent mt-0.5 h-5 w-5 flex-shrink-0" />
-                      <div>
-                        <p className="text-sm">Your free class gift will be added after sign-in.</p>
-                      </div>
-                    </div>
-                  )}
-
-                  {intent === "book" && !refCode && (
+              <div className="marketing-panel rounded-4xl px-6 py-7 md:px-8 md:py-8 lg:px-10">
+                <div className="mx-auto w-full max-w-105">
+                  {intent === "book" && (
                     <div className="bg-secondary/50 mb-6 rounded-[1.3rem] border p-4 text-center">
                       <p className="text-muted-foreground text-sm">
                         Sign in to complete your booking.

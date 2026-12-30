@@ -89,7 +89,7 @@ export function UnsubscribePage() {
       <div className="section-wash min-h-[calc(100dvh-4rem)] px-4 py-8 md:py-10">
         <div className="container mx-auto max-w-5xl">
           {status === "done" ? (
-            <div className="marketing-panel mx-auto flex min-h-[calc(100dvh-14rem)] max-w-2xl items-center rounded-[2rem] px-6 py-10 text-center md:px-10">
+            <div className="marketing-panel mx-auto flex min-h-[calc(100dvh-14rem)] max-w-2xl items-center rounded-4xl px-6 py-10 text-center md:px-10">
               <div className="w-full">
                 <div className="bg-brand-accent/10 mx-auto flex h-16 w-16 items-center justify-center rounded-full">
                   <Check className="text-brand-accent h-8 w-8" />
@@ -119,7 +119,7 @@ export function UnsubscribePage() {
               </div>
             </div>
           ) : status === "requested" ? (
-            <div className="marketing-panel mx-auto flex min-h-[calc(100dvh-14rem)] max-w-2xl items-center rounded-[2rem] px-6 py-10 text-center md:px-10">
+            <div className="marketing-panel mx-auto flex min-h-[calc(100dvh-14rem)] max-w-2xl items-center rounded-4xl px-6 py-10 text-center md:px-10">
               <div className="w-full">
                 <div className="bg-brand-accent/10 mx-auto flex h-16 w-16 items-center justify-center rounded-full">
                   <Mail className="text-brand-accent h-8 w-8" />
@@ -138,7 +138,7 @@ export function UnsubscribePage() {
               </div>
             </div>
           ) : status === "confirm" ? (
-            <div className="marketing-panel mx-auto flex min-h-[calc(100dvh-14rem)] w-full max-w-xl items-center rounded-[2rem] px-6 py-10 text-center md:px-8">
+            <div className="marketing-panel mx-auto flex min-h-[calc(100dvh-14rem)] w-full max-w-xl items-center rounded-4xl px-6 py-10 text-center md:px-8">
               <div className="w-full">
                 <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-amber-50">
                   <AlertTriangle className="h-8 w-8 text-amber-600" />
@@ -172,7 +172,7 @@ export function UnsubscribePage() {
             </div>
           ) : (
             <div className="grid gap-6 lg:min-h-[calc(100dvh-12rem)] lg:grid-cols-[0.95fr_1.05fr] lg:items-center">
-              <div className="marketing-grid text-brand-white overflow-hidden rounded-[2rem] px-6 py-7 md:px-8 md:py-8">
+              <div className="marketing-grid text-brand-white overflow-hidden rounded-4xl px-6 py-7 md:px-8 md:py-8">
                 <div className="relative z-10">
                   <p className="text-brand-accent-light text-xs tracking-[0.3em] uppercase">
                     Email Preferences
@@ -183,7 +183,7 @@ export function UnsubscribePage() {
                     marketing emails.
                   </p>
 
-                  <div className="border-brand-white/10 bg-brand-white/8 mt-8 rounded-[1.5rem] border p-6">
+                  <div className="border-brand-white/10 bg-brand-white/8 mt-8 rounded-3xl border p-6">
                     <div className="flex items-center gap-3">
                       <ShieldCheck className="text-brand-accent-light h-5 w-5" />
                       <h2 className="text-lg">What stays on</h2>
@@ -196,7 +196,7 @@ export function UnsubscribePage() {
                 </div>
               </div>
 
-              <div className="marketing-panel rounded-[2rem] px-6 py-7 md:px-8 md:py-8">
+              <div className="marketing-panel rounded-4xl px-6 py-7 md:px-8 md:py-8">
                 <form onSubmit={handleContinue} className="mt-8 space-y-5">
                   <label className="space-y-2 text-sm">
                     <span>Email address</span>

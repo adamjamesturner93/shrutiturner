@@ -7,6 +7,7 @@ test("an account with a live subscription explains how to cancel, and deletion e
   page,
   baseURL,
 }) => {
+  const stripeSubscriptionId = `sub_deletion_${Date.now()}`;
   const user = await db.user.create({
     data: {
       email: `deletion-${Date.now()}@example.test`,
@@ -15,13 +16,20 @@ test("an account with a live subscription explains how to cancel, and deletion e
       role: "owner_admin",
       isOnboarded: true,
       emailVerified: new Date(),
-      membershipSubscriptions: {
+      coachingProfile: {
         create: {
-          plan: "movewell",
+          tier: "coaching",
           status: "active",
-          pricePence: 4000,
-          classesPerWeek: 1,
-          stripeSubscriptionId: `sub_deletion_${Date.now()}`,
+          stripeSubscriptionId,
+          subscriptionProjection: {
+            create: {
+              stripeSubscriptionId,
+              status: "active",
+              unitAmountPence: 18000,
+              interval: "month",
+              lastStripeEventAt: new Date(),
+            },
+          },
         },
       },
     },
@@ -38,15 +46,15 @@ test("an account with a live subscription explains how to cancel, and deletion e
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "Permanently delete account" }).click();
   await expect(dialog.getByRole("alert")).toContainText("Cancel it first");
-  await expect(dialog.getByRole("link", { name: "Cancel a membership" })).toHaveAttribute(
+  await expect(dialog.getByRole("link", { name: "Manage your coaching billing" })).toHaveAttribute(
     "href",
-    "/dashboard/membership"
+    "/dashboard/coaching"
   );
   const { violations } = await new AxeBuilder({ page }).include('[role="dialog"]').analyze();
   expect(violations).toEqual([]);
 
-  await db.membershipSubscription.updateMany({
-    where: { userId: user.id },
+  await db.coachingSubscriptionProjection.updateMany({
+    where: { stripeSubscriptionId },
     data: { cancelAtPeriodEnd: true },
   });
   await dialog.getByRole("button", { name: "Permanently delete account" }).click();

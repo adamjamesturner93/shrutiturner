@@ -131,7 +131,7 @@ export function AdminLayout({
         <SEO title={title || "Admin - Shruti Turner"} description={description} noIndex />
         <a
           href="#admin-main"
-          className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:rounded focus:bg-white focus:p-3 focus:text-black"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-100 focus:rounded focus:bg-white focus:p-3 focus:text-black"
         >
           Skip to main content
         </a>
@@ -180,7 +180,7 @@ export function AdminLayout({
           tabIndex={-1}
           className="min-h-screen min-w-0 flex-1 pt-16 lg:ml-72 lg:pt-0"
         >
-          <div className="mx-auto max-w-[92rem] p-4 md:p-6 lg:p-8">{children}</div>
+          <div className="mx-auto max-w-368 p-4 md:p-6 lg:p-8">{children}</div>
         </main>
       </div>
     </AdminGuardWrapper>

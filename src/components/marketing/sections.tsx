@@ -223,43 +223,6 @@ export function EditorialHero({
   );
 }
 
-interface StorySplitProps {
-  eyebrow?: string;
-  title: string;
-  description?: string;
-  body: ReactNode;
-  aside: ReactNode;
-  reverse?: boolean;
-  className?: string;
-}
-
-export function StorySplit({
-  eyebrow,
-  title,
-  description,
-  body,
-  aside,
-  reverse = false,
-  className,
-}: StorySplitProps) {
-  return (
-    <MarketingSection className={className}>
-      <div
-        className={cn(
-          "grid items-start gap-8 lg:grid-cols-[1.02fr_0.98fr] lg:gap-12",
-          reverse && "lg:grid-cols-[0.98fr_1.02fr]"
-        )}
-      >
-        <div className={cn(reverse && "lg:order-2")}>
-          <SectionHeading eyebrow={eyebrow} title={title} description={description} />
-          <div className="mt-8">{body}</div>
-        </div>
-        <div className={cn("relative", reverse && "lg:order-1")}>{aside}</div>
-      </div>
-    </MarketingSection>
-  );
-}
-
 interface PullQuoteProps {
   quote: string;
   attribution: string;
@@ -279,102 +242,6 @@ export function PullQuote({ quote, attribution, className }: PullQuoteProps) {
         {attribution}
       </footer>
     </blockquote>
-  );
-}
-
-interface ProofItem {
-  label: string;
-  detail: string;
-}
-
-interface ProofBandProps {
-  title: string;
-  description?: string;
-  items: ProofItem[];
-  className?: string;
-}
-
-export function ProofBand({ title, description, items, className }: ProofBandProps) {
-  return (
-    <MarketingSection className={cn("bg-brand-warm/70", className)} compact>
-      <div className="border-brand-dark/10 bg-background/95 rounded-[2rem] border p-7 shadow-[0_30px_80px_rgba(46,31,51,0.06)] md:p-9">
-        <div className="grid gap-8 lg:grid-cols-[0.9fr_1.1fr] lg:items-start">
-          <div>
-            <h3 className="text-2xl md:text-3xl">{title}</h3>
-            {description ? (
-              <p className="text-muted-foreground mt-4 max-w-xl leading-relaxed">{description}</p>
-            ) : null}
-          </div>
-          <div className="grid gap-4 md:grid-cols-2">
-            {items.map((item) => (
-              <div
-                key={item.label}
-                className="border-brand-dark/8 bg-brand-white rounded-[1.35rem] border px-5 py-5"
-              >
-                <p className="text-brand-accent text-xs tracking-[0.2em] uppercase">{item.label}</p>
-                <p className="text-foreground mt-3 text-sm leading-relaxed">{item.detail}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-    </MarketingSection>
-  );
-}
-
-interface PathCardItem {
-  title: string;
-  description: string;
-  detail: string;
-  href: string;
-  ctaLabel: string;
-  icon: LucideIcon;
-  accentClassName?: string;
-  badge?: string;
-}
-
-interface PathCardsProps {
-  items: PathCardItem[];
-}
-
-export function PathCards({ items }: PathCardsProps) {
-  return (
-    <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-4">
-      {items.map((item) => {
-        const Icon = item.icon;
-        return (
-          <article
-            key={item.title}
-            className="group border-brand-dark/10 bg-background relative flex h-full flex-col rounded-[1.75rem] border p-6 shadow-[0_20px_50px_rgba(46,31,51,0.06)] transition-transform duration-300 hover:-translate-y-1"
-          >
-            {item.badge ? (
-              <span className="bg-brand-dark text-brand-white absolute top-5 right-5 rounded-full px-3 py-1 text-[11px] tracking-[0.18em] uppercase">
-                {item.badge}
-              </span>
-            ) : null}
-            <div
-              className={cn(
-                "bg-brand-accent/10 text-brand-accent mb-6 flex h-12 w-12 items-center justify-center rounded-2xl",
-                item.accentClassName
-              )}
-            >
-              <Icon className="h-5 w-5" />
-            </div>
-            <h3 className="text-2xl">{item.title}</h3>
-            <p className="text-muted-foreground mt-4 flex-1 text-sm leading-relaxed">
-              {item.description}
-            </p>
-            <p className="text-brand-dark mt-5 text-sm font-medium">{item.detail}</p>
-            <Button asChild variant="outline" className="mt-6 justify-between">
-              <Link href={item.href}>
-                {item.ctaLabel}
-                <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1" />
-              </Link>
-            </Button>
-          </article>
-        );
-      })}
-    </div>
   );
 }
 
@@ -505,36 +372,5 @@ export function PreFooterCtaSection({
         </div>
       )}
     </MarketingSection>
-  );
-}
-
-interface JourneyStep {
-  title: string;
-  description: string;
-}
-
-interface JourneySectionProps {
-  steps: JourneyStep[];
-  className?: string;
-}
-
-export function JourneySection({ steps, className }: JourneySectionProps) {
-  return (
-    <div className={cn("grid gap-5 md:grid-cols-2 xl:grid-cols-4", className)}>
-      {steps.map((step, index) => (
-        <article
-          key={step.title}
-          className="border-brand-dark/10 bg-background text-foreground flex h-full flex-col rounded-[1.5rem] border p-6 shadow-[0_18px_40px_rgba(46,31,51,0.05)]"
-        >
-          <div className="text-brand-accent mb-5 text-xs tracking-[0.22em] uppercase">
-            Step {index + 1}
-          </div>
-          <h3 className="text-[clamp(1.45rem,1.7vw,1.85rem)] leading-tight">{step.title}</h3>
-          <p className="text-muted-foreground mt-4 flex-1 text-sm leading-relaxed">
-            {step.description}
-          </p>
-        </article>
-      ))}
-    </div>
   );
 }

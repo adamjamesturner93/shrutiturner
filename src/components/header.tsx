@@ -38,7 +38,7 @@ export function Header() {
   ];
 
   return (
-    <header className="bg-background/95 supports-[backdrop-filter]:bg-background/60 sticky top-0 z-50 w-full border-b backdrop-blur">
+    <header className="bg-background/95 supports-backdrop-filter:bg-background/60 sticky top-0 z-50 w-full border-b backdrop-blur">
       <div className="container mx-auto flex max-w-7xl items-center justify-between px-4 py-2">
         <Link href="/" className="flex items-center" aria-label="Shruti Turner - Home">
           <div className="h-14 sm:h-16">
@@ -166,7 +166,7 @@ function StudioNavigationPending() {
   const { pending } = useLinkStatus();
   return pending
     ? createPortal(
-        <div className="bg-background fixed inset-0 z-[100] overflow-y-auto">
+        <div className="bg-background fixed inset-0 z-100 overflow-y-auto">
           <StudioLoading />
         </div>,
         document.body

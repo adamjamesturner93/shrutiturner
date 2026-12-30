@@ -32,11 +32,7 @@ export async function PATCH(request: Request) {
     const updated = await updateCoachingProfileManualSetupStatus({
       profileId: body.profileId,
       everfitConnectionStatus: body.everfitConnectionStatus as
-        | "not_started"
-        | "invite_sent"
-        | "connected"
-        | "sync_issue"
-        | "closed",
+        "not_started" | "invite_sent" | "connected" | "sync_issue" | "closed",
       actorUserId: adminUser.id,
       requestId: request.headers.get("x-request-id"),
       requestPath: new URL(request.url).pathname,

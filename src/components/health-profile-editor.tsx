@@ -150,7 +150,7 @@ export function HealthProfileEditor({
     <div className={compact ? "space-y-4" : "space-y-6"}>
       {/* Privacy note */}
       <div className="border-brand-accent/10 bg-brand-accent/5 flex items-start gap-3 rounded-lg border p-3">
-        <Info className="text-brand-accent mt-0.5 h-4 w-4 flex-shrink-0" />
+        <Info className="text-brand-accent mt-0.5 h-4 w-4 shrink-0" />
         <div className="text-muted-foreground text-xs leading-relaxed">
           <p>{privacyMessage}</p>
         </div>
@@ -333,7 +333,7 @@ function CategorySection({
         className="hover:bg-secondary/30 flex w-full items-center justify-between p-4 text-left transition-colors"
       >
         <div className="flex items-center gap-3">
-          <div className="bg-brand-accent/10 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full">
+          <div className="bg-brand-accent/10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full">
             <Icon className="text-brand-accent h-4 w-4" />
           </div>
           <div>
@@ -363,7 +363,7 @@ function CategorySection({
                     type="checkbox"
                     checked={!!conditions[item.key]}
                     onChange={() => onToggleCondition(item.key)}
-                    className="accent-brand-accent h-4 w-4 flex-shrink-0 rounded"
+                    className="accent-brand-accent h-4 w-4 shrink-0 rounded"
                   />
                   <span className="text-sm">{item.label}</span>
                 </label>

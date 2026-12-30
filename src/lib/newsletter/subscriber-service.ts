@@ -212,65 +212,6 @@ export async function verifyMarketingEmailByToken(token: string) {
   return verifiedSubscriber;
 }
 
-export async function subscribeMarketingEmail(input: {
-  email: string;
-  userId?: string | null;
-  source?: string;
-  surface?: string;
-  wordingText?: string;
-}) {
-  const email = normalizeEmail(input.email);
-  const existing = await db.newsletterSubscriber.findUnique({
-    where: { email },
-    select: { id: true, token: true, userId: true, status: true },
-  });
-  const linkedUserId = input.userId || existing?.userId || null;
-  const shouldRecordConsent = existing?.status !== "subscribed";
-  const now = new Date();
-
-  const subscriber = existing
-    ? await db.newsletterSubscriber.update({
-        where: { email },
-        data: {
-          userId: linkedUserId || undefined,
-          source: input.source || undefined,
-          status: "subscribed",
-          consentedAt: now,
-          subscribedAt: now,
-          verifiedAt: now,
-          verificationTokenHash: null,
-          verificationTokenExpiresAt: null,
-          unsubscribedAt: null,
-        },
-      })
-    : await db.newsletterSubscriber.create({
-        data: {
-          email,
-          userId: linkedUserId || undefined,
-          source: input.source || undefined,
-          status: "subscribed",
-          token: createLegacyToken(),
-          consentedAt: now,
-          subscribedAt: now,
-          verifiedAt: now,
-        },
-      });
-
-  if (subscriber.userId) {
-    await ensureUserMarketingPreference(subscriber.userId, true);
-  }
-
-  await recordMarketingConsentIfNeeded({
-    userId: linkedUserId,
-    shouldRecord: shouldRecordConsent,
-    source: input.source,
-    surface: input.surface,
-    wordingText: input.wordingText,
-  });
-
-  return subscriber;
-}
-
 async function getSubscriberForUnsubscribeToken(token: string) {
   try {
     const subscriberId = verifySignedUnsubscribeToken(token);
@@ -314,54 +255,6 @@ export async function unsubscribeMarketingEmailByToken(token: string) {
   }
 
   return subscriber.email;
-}
-
-export async function unsubscribeMarketingEmailByAddress(emailInput: string) {
-  const email = normalizeEmail(emailInput);
-  if (!email) throw new Error("INVALID_EMAIL");
-
-  const subscriber = await db.newsletterSubscriber.findUnique({
-    where: { email },
-    select: { id: true, email: true, userId: true },
-  });
-
-  if (subscriber) {
-    await db.newsletterSubscriber.update({
-      where: { id: subscriber.id },
-      data: {
-        status: "unsubscribed",
-        unsubscribedAt: new Date(),
-        verificationTokenHash: null,
-        verificationTokenExpiresAt: null,
-      },
-    });
-    if (subscriber.userId) {
-      await ensureUserMarketingPreference(subscriber.userId, false);
-    }
-    return subscriber.email;
-  }
-
-  const user = await db.user.findUnique({
-    where: { email },
-    select: { id: true, email: true },
-  });
-  if (!user) {
-    throw new Error("NOT_FOUND");
-  }
-
-  await ensureUserMarketingPreference(user.id, false);
-  await db.newsletterSubscriber.create({
-    data: {
-      email,
-      userId: user.id,
-      status: "unsubscribed",
-      token: createLegacyToken(),
-      subscribedAt: new Date(),
-      unsubscribedAt: new Date(),
-    },
-  });
-
-  return user.email;
 }
 
 export async function requestMarketingUnsubscribeByAddress(emailInput: string) {
@@ -448,10 +341,4 @@ export async function syncMarketingPreferenceForUser(
     surface: consent?.surface || "account_notifications",
     wordingText: consent?.wordingText,
   });
-}
-
-export async function getSubscriberByEmail(emailInput: string) {
-  const email = normalizeEmail(emailInput);
-  if (!email) return null;
-  return db.newsletterSubscriber.findUnique({ where: { email } });
 }

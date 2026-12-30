@@ -84,15 +84,6 @@ async function cleanupTestRows() {
       },
     },
   });
-  await db.userNotificationPreference.deleteMany({
-    where: {
-      user: {
-        email: {
-          startsWith: EMAIL_PREFIX,
-        },
-      },
-    },
-  });
   await db.user.deleteMany({
     where: {
       email: {

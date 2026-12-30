@@ -26,7 +26,6 @@ export function GiftRedeemPage({
   const { user } = useAuth();
   const router = useRouter();
   const [submitted, setSubmitted] = useState(false);
-  const [resultType, setResultType] = useState<"retreat" | "small_group" | null>(null);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [formData, setFormData] = useState({
@@ -61,7 +60,7 @@ export function GiftRedeemPage({
         <SEO title="Gift Not Found" noIndex />
         <section className="section-wash min-h-[calc(100dvh-4rem)] px-4 py-10 md:py-14">
           <div className="container mx-auto flex min-h-[calc(100dvh-12rem)] max-w-3xl items-center">
-            <div className="marketing-panel w-full rounded-[2rem] px-6 py-10 text-center md:px-10">
+            <div className="marketing-panel w-full rounded-4xl px-6 py-10 text-center md:px-10">
               <h1 className="text-3xl md:text-4xl">Gift code not found</h1>
               <p className="text-muted-foreground mt-4">
                 This gift code is invalid or no longer available.
@@ -79,7 +78,7 @@ export function GiftRedeemPage({
         <SEO title="Gift Expired" noIndex />
         <section className="section-wash min-h-[calc(100dvh-4rem)] px-4 py-10 md:py-14">
           <div className="container mx-auto flex min-h-[calc(100dvh-12rem)] max-w-3xl items-center">
-            <div className="marketing-panel w-full rounded-[2rem] px-6 py-10 text-center md:px-10">
+            <div className="marketing-panel w-full rounded-4xl px-6 py-10 text-center md:px-10">
               <h1 className="text-3xl md:text-4xl">This gift has expired</h1>
               <p className="text-muted-foreground mt-4">
                 Please contact Shruti if you need help with this gift purchase.
@@ -96,7 +95,7 @@ export function GiftRedeemPage({
       <Layout>
         <SEO title="Gift cancellation pending" noIndex />
         <section className="section-wash px-4 py-20">
-          <div className="marketing-panel mx-auto max-w-2xl rounded-[2rem] p-8 text-center">
+          <div className="marketing-panel mx-auto max-w-2xl rounded-4xl p-8 text-center">
             <h1 className="text-3xl">This gift is not currently available</h1>
             <p className="text-muted-foreground mt-4">
               The purchaser has requested cancellation. Contact Shruti if you need help.
@@ -113,7 +112,7 @@ export function GiftRedeemPage({
         <SEO title="Gift Pending Payment" noIndex />
         <section className="section-wash min-h-[calc(100dvh-4rem)] px-4 py-10 md:py-14">
           <div className="container mx-auto flex min-h-[calc(100dvh-12rem)] max-w-3xl items-center">
-            <div className="marketing-panel w-full rounded-[2rem] px-6 py-10 text-center md:px-10">
+            <div className="marketing-panel w-full rounded-4xl px-6 py-10 text-center md:px-10">
               <h1 className="text-3xl md:text-4xl">This gift is not ready yet</h1>
               <p className="text-muted-foreground mt-4">
                 The purchase has not completed yet, so the gift cannot be redeemed.
@@ -138,7 +137,7 @@ export function GiftRedeemPage({
         body: JSON.stringify(formData),
       });
       const payload = (await response.json().catch(() => null)) as {
-        type?: "retreat" | "small_group";
+        type?: "retreat";
         message?: string;
         nextUrl?: string;
         supportUrl?: string;
@@ -153,7 +152,6 @@ export function GiftRedeemPage({
         throw new Error(payload?.message || "Failed to redeem gift.");
       }
       setSubmitted(true);
-      setResultType(payload.type);
       if (payload.nextUrl) {
         router.replace(payload.nextUrl);
         return;
@@ -188,7 +186,7 @@ export function GiftRedeemPage({
               </p>
             </div>
 
-            <div className="border-brand-white/10 bg-brand-white/8 overflow-hidden rounded-[2rem] border p-3 shadow-[0_30px_80px_rgba(0,0,0,0.28)]">
+            <div className="border-brand-white/10 bg-brand-white/8 overflow-hidden rounded-4xl border p-3 shadow-[0_30px_80px_rgba(0,0,0,0.28)]">
               <div className="bg-brand-white/8 rounded-[1.45rem] p-6">
                 <p className="text-brand-accent-light text-xs tracking-[0.18em] uppercase">
                   What happens here
@@ -196,9 +194,7 @@ export function GiftRedeemPage({
                 <div className="mt-5 space-y-3">
                   {[
                     "Sign in first if the gift is not yet attached to your account.",
-                    gift.type === "retreat"
-                      ? "Complete your own health and access details securely as the attendee."
-                      : "Claim the reserved programme place into your own account.",
+                    "Complete your own health and access details securely as the attendee.",
                     "No payment is taken during redemption.",
                   ].map((item) => (
                     <div
@@ -219,7 +215,7 @@ export function GiftRedeemPage({
         <div className="container mx-auto grid max-w-6xl gap-8 px-4 lg:grid-cols-[1.05fr_0.95fr]">
           <div className="space-y-6">
             {gift.recipientMessage ? (
-              <div className="marketing-panel rounded-[1.5rem] p-6">
+              <div className="marketing-panel rounded-3xl p-6">
                 <p className="text-brand-accent text-sm tracking-[0.16em] uppercase">Message</p>
                 <p className="text-muted-foreground mt-3 leading-relaxed">
                   {gift.recipientMessage}
@@ -228,33 +224,22 @@ export function GiftRedeemPage({
             ) : null}
 
             {initialState.state === "redeemed" || submitted ? (
-              <div className="rounded-[1.5rem] border border-emerald-200 bg-emerald-50 p-6">
+              <div className="rounded-3xl border border-emerald-200 bg-emerald-50 p-6">
                 <h2 className="text-2xl">Gift redeemed</h2>
                 <p className="mt-3 text-sm text-emerald-900">
-                  {resultType === "retreat" || gift.type === "retreat"
-                    ? "Your retreat details are now linked to your account."
-                    : "Your programme place has been linked to your account."}
+                  Your retreat details are now linked to your account.
                 </p>
                 <div className="mt-5 flex flex-wrap gap-3">
-                  {resultType === "retreat" || gift.type === "retreat" ? (
-                    <Button asChild>
-                      <Link href="/dashboard/retreats">
-                        Go to retreats
-                        <ArrowRight className="ml-2 h-4 w-4" />
-                      </Link>
-                    </Button>
-                  ) : (
-                    <Button asChild>
-                      <Link href="/dashboard/small-groups">
-                        Go to small groups
-                        <ArrowRight className="ml-2 h-4 w-4" />
-                      </Link>
-                    </Button>
-                  )}
+                  <Button asChild>
+                    <Link href="/dashboard/retreats">
+                      Go to retreats
+                      <ArrowRight className="ml-2 h-4 w-4" />
+                    </Link>
+                  </Button>
                 </div>
               </div>
             ) : !user ? (
-              <div className="marketing-panel rounded-[1.5rem] p-6">
+              <div className="marketing-panel rounded-3xl p-6">
                 <h2 className="text-2xl">Sign in to redeem</h2>
                 <p className="text-muted-foreground mt-3 max-w-xl leading-relaxed">
                   The gift is reserved. Sign in first, then you can finish the redemption details
@@ -268,7 +253,7 @@ export function GiftRedeemPage({
                 </div>
               </div>
             ) : isOnlineWorkshop && initialSetupState && !initialSetupState.complete ? (
-              <div className="marketing-panel rounded-[1.5rem] p-6">
+              <div className="marketing-panel rounded-3xl p-6">
                 <h2 className="text-2xl">Complete your workshop setup</h2>
                 <p className="text-muted-foreground mt-3 leading-relaxed">
                   Add the missing account, date of birth, health profile and agreement details
@@ -289,7 +274,7 @@ export function GiftRedeemPage({
                   </div>
                 ) : null}
 
-                <div className="marketing-panel rounded-[1.5rem] p-6">
+                <div className="marketing-panel rounded-3xl p-6">
                   <h2 className="text-2xl">Your details</h2>
                   <div className="mt-6 grid gap-4 md:grid-cols-2">
                     <div className="space-y-2">
@@ -344,7 +329,7 @@ export function GiftRedeemPage({
 
                 {gift.type === "retreat" && !isOnlineWorkshop ? (
                   <>
-                    <div className="marketing-panel rounded-[1.5rem] p-6">
+                    <div className="marketing-panel rounded-3xl p-6">
                       <h2 className="text-2xl">Retreat details</h2>
                       <div className="mt-6 grid gap-4 md:grid-cols-2">
                         <div className="space-y-2">
@@ -431,7 +416,7 @@ export function GiftRedeemPage({
                     </div>
 
                     {needsSecondGuest ? (
-                      <div className="marketing-panel rounded-[1.5rem] p-6">
+                      <div className="marketing-panel rounded-3xl p-6">
                         <h2 className="text-2xl">Second guest details</h2>
                         <div className="mt-6 grid gap-4 md:grid-cols-2">
                           <div className="space-y-2">
@@ -525,34 +510,12 @@ export function GiftRedeemPage({
                 </div>
               ) : null}
 
-              {gift.programme ? (
-                <div className="mt-6 space-y-3 text-sm">
-                  <div className="flex items-center justify-between">
-                    <span className="text-muted-foreground">Starts</span>
-                    <span>
-                      {gift.programme.startDate
-                        ? new Intl.DateTimeFormat("en-GB", {
-                            day: "numeric",
-                            month: "short",
-                            year: "numeric",
-                          }).format(new Date(gift.programme.startDate))
-                        : "TBC"}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-muted-foreground">Schedule</span>
-                    <span>{gift.programme.scheduleLabel || "TBC"}</span>
-                  </div>
-                </div>
-              ) : null}
-
               <div className="bg-secondary/20 text-muted-foreground mt-6 rounded-xl border p-4 text-sm">
                 <div className="flex items-start gap-3">
-                  <ShieldCheck className="text-brand-accent mt-0.5 h-5 w-5 flex-shrink-0" />
+                  <ShieldCheck className="text-brand-accent mt-0.5 h-5 w-5 shrink-0" />
                   <p>
-                    {gift.type === "retreat"
-                      ? "Your private health and access details are completed here as the attendee, not by the purchaser."
-                      : "Your programme place is reserved already. Redeeming links it to your account."}
+                    Your private health and access details are completed here as the attendee, not
+                    by the purchaser.
                   </p>
                 </div>
               </div>

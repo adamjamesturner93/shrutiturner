@@ -130,20 +130,6 @@ export async function ejectRoomParticipant(roomName: string, participantId: stri
   }
 }
 
-export async function deleteSessionRoom(roomName: string) {
-  const { baseUrl } = getDailyConfig();
-
-  const response = await fetch(`${baseUrl}/rooms/${roomName}`, {
-    method: "DELETE",
-    headers: getDailyHeaders(),
-  });
-
-  if (!response.ok && response.status !== 404) {
-    const text = await response.text();
-    throw new Error(`DAILY_DELETE_ROOM_FAILED:${response.status}:${text}`);
-  }
-}
-
 export async function createMeetingToken(params: {
   roomName: string;
   userId: string;
@@ -310,26 +296,4 @@ export async function deleteRecording(recordingId: string) {
   }
 
   return { deleted: response.status !== 404 };
-}
-
-/** Fresh provider-signed link; callers must first enforce offering/resource access. */
-export async function getRecordingAccessLink(recordingId: string) {
-  const { baseUrl } = getDailyConfig();
-  const response = await fetch(
-    `${baseUrl}/recordings/${encodeURIComponent(recordingId)}/access-link`,
-    { headers: getDailyHeaders(), cache: "no-store" }
-  );
-  if (!response.ok) throw new Error("RECORDING_NOT_AVAILABLE");
-  const body = (await response.json()) as { download_link: string; expires: number };
-  return { url: body.download_link, expiresAt: body.expires };
-}
-
-export async function getDailyRecording(recordingId: string) {
-  const { baseUrl } = getDailyConfig();
-  const response = await fetch(`${baseUrl}/recordings/${encodeURIComponent(recordingId)}`, {
-    headers: getDailyHeaders(),
-    cache: "no-store",
-  });
-  if (!response.ok) throw new Error("RECORDING_NOT_AVAILABLE");
-  return (await response.json()) as { id: string; room_name: string; status: string };
 }

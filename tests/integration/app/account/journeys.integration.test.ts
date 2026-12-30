@@ -47,7 +47,7 @@ describe("account journeys integration", () => {
       dateFormat: "MM/DD/YYYY",
     });
 
-    const account = await getAccount(user.id, "http://localhost:3000");
+    const account = await getAccount(user.id);
 
     expect(account.profile).toMatchObject({
       firstName: "Casey",
@@ -113,7 +113,7 @@ describe("account journeys integration", () => {
       user.id
     );
 
-    const account = await getAccount(user.id, "http://localhost:3000");
+    const account = await getAccount(user.id);
     const health = await getHealthProfile(user.id);
 
     expect(account.profile).toMatchObject({
@@ -164,7 +164,7 @@ describe("account journeys integration", () => {
       }),
     ]);
 
-    const expiredAccount = await getAccount(user.id, "http://localhost:3000");
+    const expiredAccount = await getAccount(user.id);
     expect(expiredAccount.profile).toMatchObject({
       hasAgreedToHealth: false,
       needsHealthWaiverReacceptance: true,
@@ -174,7 +174,7 @@ describe("account journeys integration", () => {
       hasAgreedToHealth: true,
     });
 
-    const refreshedAccount = await getAccount(user.id, "http://localhost:3000");
+    const refreshedAccount = await getAccount(user.id);
     const healthWaiverEvents = await db.acceptanceEvent.count({
       where: { userId: user.id, type: AcceptanceType.health_waiver },
     });
@@ -198,7 +198,7 @@ describe("account journeys integration", () => {
       dateFormat: "MM/DD/YYYY",
     });
 
-    const account = await getAccount(user.id, "http://localhost:3000");
+    const account = await getAccount(user.id);
     const prefs = {
       timezone: account.profile.timezone,
       dateFormat: account.profile.dateFormat as "MM/DD/YYYY",

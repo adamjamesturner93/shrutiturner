@@ -507,10 +507,6 @@ By accepting this agreement during onboarding, you confirm that you have read it
   },
 ];
 
-export function getLegalDocumentSeed(slug: LegalDocumentSlug) {
-  return LEGAL_DOCUMENTS.find((document) => document.slug === slug) || null;
-}
-
 export const LEGAL_DOCUMENTS_BY_SLUG = Object.fromEntries(
   LEGAL_DOCUMENTS.map((document) => [document.slug, document])
 ) as Record<LegalDocumentSlug, LegalDocumentSeed>;

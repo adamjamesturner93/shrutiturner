@@ -138,7 +138,7 @@ export function ContentfulImagePicker({ onSelect }: { onSelect: (image: ImageAss
                     <ImageWithFallback
                       src={image.url}
                       alt=""
-                      className="aspect-[4/3] w-full object-cover"
+                      className="aspect-4/3 w-full object-cover"
                     />
                     <span className="block p-2 text-sm">{image.title}</span>
                   </button>
