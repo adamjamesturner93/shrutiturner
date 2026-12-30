@@ -79,6 +79,8 @@ Useful commands:
   - Bootstraps the local app with admin users, current legal documents, local member scenarios, example members and retreat inventory.
 - `pnpm run prisma:seed:preview`
   - Creates preview-safe owner/member/instructor accounts using clearly fake `*.preview.invalid` email addresses.
+- `pnpm exec tsx scripts/staging-test-workshop.ts create --email=you@example.com`
+  - Creates one online workshop with made-up paid attendees in staging, replacing the previous one. Use `remove` instead of `create` to delete it.
 - Use `pnpm run db:reset:local` when you want a clean local rebuild from migrations plus the local seed.
 - Use `PREVIEW_FIXTURE_NAMESPACE=<label> pnpm run prisma:seed:preview` to reseed preview/test environments without colliding with other fixture sets.
 
