@@ -32,7 +32,8 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-const { ingestPostmarkEvent } = await import("@/lib/postmark/webhook-service");
+const { ingestPostmarkEvent, verifyPostmarkWebhook } =
+  await import("@/lib/postmark/webhook-service");
 
 describe("ingestPostmarkEvent", () => {
   beforeEach(() => {
@@ -156,5 +157,61 @@ describe("ingestPostmarkEvent", () => {
         nextRetryAt: null,
       }),
     });
+  });
+
+  it("records bounces, which name the address and time differently", async () => {
+    const bounce = {
+      ID: 4323372036854775807,
+      RecordType: "Bounce",
+      MessageID: "message_b",
+      Email: "Gone@example.com",
+      BouncedAt: "2026-12-01T10:00:00Z",
+    };
+    await ingestPostmarkEvent(bounce);
+    expect(emailEventUpsertMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        create: expect.objectContaining({
+          type: "bounced",
+          email: "gone@example.com",
+          eventAt: new Date("2026-12-01T10:00:00Z"),
+        }),
+      })
+    );
+  });
+
+  it("gives a repeated delivery event the same id", async () => {
+    const delivery = {
+      RecordType: "Delivery",
+      MessageID: "message_d",
+      Recipient: "reader@example.com",
+      DeliveredAt: "2026-12-01T10:00:00Z",
+    };
+    await ingestPostmarkEvent(delivery);
+    await ingestPostmarkEvent(delivery);
+    const [first, second] = emailEventUpsertMock.mock.calls.map(([call]) => call.where);
+    expect(first).toEqual(second);
+  });
+
+  it("does not unsubscribe someone when Postmark lifts a suppression", async () => {
+    newsletterSubscriberFindUniqueMock.mockResolvedValue({ id: "subscriber_123", userId: null });
+    await ingestPostmarkEvent({
+      RecordType: "SubscriptionChange",
+      Recipient: "reader@example.com",
+      ChangedAt: "2026-12-01T10:00:00Z",
+      SuppressSending: false,
+    });
+    expect(newsletterSubscriberUpdateMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("verifyPostmarkWebhook", () => {
+  const basic = (value: string) => `Basic ${Buffer.from(value).toString("base64")}`;
+
+  it("accepts only the webhook's own username and password", () => {
+    expect(verifyPostmarkWebhook(basic("postmark:secret"), "secret")).toBe(true);
+    expect(verifyPostmarkWebhook(basic("postmark:wrong"), "secret")).toBe(false);
+    expect(verifyPostmarkWebhook(basic("other:secret"), "secret")).toBe(false);
+    expect(verifyPostmarkWebhook("Bearer secret", "secret")).toBe(false);
+    expect(verifyPostmarkWebhook(null, "secret")).toBe(false);
   });
 });

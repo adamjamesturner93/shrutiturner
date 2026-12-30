@@ -1,6 +1,8 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { timingSafeEqual } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
+
+const POSTMARK_WEBHOOK_USERNAME = "postmark";
 
 type RawPostmarkEvent = {
   ID?: number;
@@ -8,7 +10,14 @@ type RawPostmarkEvent = {
   MessageID?: string;
   MessageStream?: string;
   Recipient?: string;
+  /** Bounces and spam complaints use this instead of Recipient. */
+  Email?: string;
   ReceivedAt?: string;
+  DeliveredAt?: string;
+  BouncedAt?: string;
+  ChangedAt?: string;
+  /** On a subscription change, false means the address can receive email again. */
+  SuppressSending?: boolean;
   Subject?: string;
   Tag?: string;
   Metadata?: Record<string, unknown>;
@@ -103,21 +112,14 @@ async function suppressSubscriberForCompliance(input: {
   });
 }
 
-export function verifyPostmarkWebhook(
-  body: string,
-  signatureHeader: string | null,
-  secret: string
-) {
-  if (!signatureHeader) return false;
-  const signature = signatureHeader.trim();
-
-  const expectedHex = createHmac("sha256", secret).update(body, "utf8").digest("hex");
-  const expectedBase64 = createHmac("sha256", secret).update(body, "utf8").digest("base64");
-
-  const hexMatch = timingSafeCompare(expectedHex.toLowerCase(), signature.toLowerCase());
-  if (hexMatch) return true;
-
-  return timingSafeCompare(expectedBase64, signature);
+/** Postmark does not sign webhooks. It sends the username and password set on the webhook. */
+export function verifyPostmarkWebhook(authorizationHeader: string | null, secret: string) {
+  const [scheme, credentials] = (authorizationHeader || "").split(" ");
+  if (scheme.toLowerCase() !== "basic" || !credentials) return false;
+  return timingSafeCompare(
+    Buffer.from(credentials, "base64").toString("utf8"),
+    `${POSTMARK_WEBHOOK_USERNAME}:${secret}`
+  );
 }
 
 function timingSafeCompare(a: string, b: string) {
@@ -128,17 +130,24 @@ function timingSafeCompare(a: string, b: string) {
 }
 
 export async function ingestPostmarkEvent(payload: RawPostmarkEvent) {
-  const type = normalizeEventType(payload.RecordType || "Unknown");
-  const recipient = normalizeEmail(payload.Recipient || "");
+  const recordType = normalizeEventType(payload.RecordType || "Unknown");
+  const type =
+    recordType === "unsubscribed" && payload.SuppressSending === false
+      ? "resubscribed"
+      : recordType;
+  const recipient = normalizeEmail(payload.Recipient || payload.Email || "");
   if (!recipient) {
     throw new Error("MISSING_RECIPIENT");
   }
 
   const messageId = payload.MessageID || null;
+  const occurredAt =
+    payload.ReceivedAt || payload.DeliveredAt || payload.BouncedAt || payload.ChangedAt;
   const providerEventId = payload.ID
     ? String(payload.ID)
-    : `${messageId || "msg"}:${type}:${recipient}:${Date.now()}`;
-  const eventAt = toDate(payload.ReceivedAt);
+    : // Postmark repeats events, so the same event must always get the same id.
+      `${messageId || "msg"}:${type}:${recipient}:${occurredAt || "unknown"}`;
+  const eventAt = toDate(occurredAt);
   const metadata = {
     ...(payload.Metadata || {}),
     stream: payload.MessageStream || null,

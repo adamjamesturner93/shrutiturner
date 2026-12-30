@@ -51,6 +51,13 @@ const registry: RegisteredJob[] = [
   },
 ];
 
+/** Run once a day, in this order. See the crons entry in vercel.json. */
+export const DAILY_JOBS = [
+  "retreat_live_maintenance",
+  "transactional_email_retry",
+  "scheduled_job_runtime_cleanup",
+];
+
 export function listRegisteredJobs() {
   return registry.map((job) => ({
     jobName: job.jobName,

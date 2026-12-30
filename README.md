@@ -213,6 +213,7 @@ Email analytics + reconciliation:
 
 - Postmark webhook ingestion:
   - `POST /api/webhooks/postmark`
+  - Postmark does not sign webhooks. Set HTTP authentication on each one, with username `postmark` and the value of `POSTMARK_WEBHOOK_SECRET` as the password.
 - Manual backfill:
   - `pnpm run sync:postmark`
 
@@ -238,7 +239,10 @@ Daily webhooks (attendance and recording status):
 
 - Scheduled jobs are registered centrally in `src/lib/jobs/registry.ts`.
 - The infra-only cron endpoint is `POST /api/internal/jobs/[jobName]`.
-- Protect cron requests with `INTERNAL_JOB_SECRET` and send it as `Authorization: Bearer <secret>`.
+- `vercel.json` runs `GET /api/internal/jobs/daily` once a day, between 08:00 and 09:00 UTC, in production only. Vercel's Hobby plan does not allow more frequent runs. It runs the jobs in `DAILY_JOBS` and needs `CRON_SECRET`, which Vercel sends itself.
+- That run sends "tomorrow" reminders, prepares rooms, clears old workshop chat, retries refunds for cancelled events, and retries emails less than two days old.
+- Health-data retention and replay clean-up delete data permanently and are not scheduled.
+- Protect other job requests with `INTERNAL_JOB_SECRET` and send it as `Authorization: Bearer <secret>`.
 - Jobs marked `previewSafe: false` are skipped automatically when `VERCEL_ENV=preview`.
 - Add new framework jobs by:
   - implementing a pure infrastructure handler under `src/lib/jobs/**`

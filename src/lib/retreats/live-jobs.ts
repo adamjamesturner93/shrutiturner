@@ -26,7 +26,8 @@ function formatRetreatTime(startsAt: Date, timezone: string) {
 
 export async function prepareUpcomingRetreatLiveRooms() {
   const now = new Date();
-  const cutoff = new Date(now.getTime() + 24 * HOUR_MS);
+  // The daily run must cover every workshop before the next run.
+  const cutoff = new Date(now.getTime() + 48 * HOUR_MS);
   const retreats = await db.retreatDate.findMany({
     where: {
       retreatType: "online",
@@ -50,32 +51,51 @@ export async function prepareUpcomingRetreatLiveRooms() {
   return { processed: retreats.length, prepared, failed };
 }
 
-async function sendReminder(
-  booking: {
-    id: string;
-    attendees?: { firstName: string; email: string; userId: string | null }[];
-    attendeeFirstName: string;
-    attendeeEmail: string;
-    attendeeUserId: string | null;
-    retreatDate: {
-      retreatTitleSnapshot: string;
-      startsAt: Date;
-      timezone: string;
-    };
-  },
-  timing: "24h" | "1h"
-) {
+function calendarDay(date: Date, timeZone: string) {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+}
+
+/** Calendar days from now until the workshop, counted in the workshop's own timezone. */
+function daysUntil(startsAt: Date, timeZone: string, now = new Date()) {
+  return Math.round(
+    (Date.parse(calendarDay(startsAt, timeZone)) - Date.parse(calendarDay(now, timeZone))) /
+      (24 * HOUR_MS)
+  );
+}
+
+function reminderDay(startsAt: Date, timeZone: string) {
+  const days = daysUntil(startsAt, timeZone);
+  if (days === 0) return "today";
+  if (days === 1) return "tomorrow";
+  const date = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", timeZone });
+  return `on ${date.format(startsAt)}`;
+}
+
+async function sendReminder(booking: {
+  id: string;
+  attendees?: { firstName: string; email: string; userId: string | null }[];
+  attendeeFirstName: string;
+  attendeeEmail: string;
+  attendeeUserId: string | null;
+  retreatDate: {
+    retreatTitleSnapshot: string;
+    startsAt: Date;
+    timezone: string;
+  };
+}) {
   for (const guest of booking.attendees || []) {
-    await sendReminder(
-      {
-        ...booking,
-        attendees: undefined,
-        attendeeEmail: guest.email,
-        attendeeUserId: guest.userId,
-        attendeeFirstName: guest.firstName,
-      },
-      timing
-    );
+    await sendReminder({
+      ...booking,
+      attendees: undefined,
+      attendeeEmail: guest.email,
+      attendeeUserId: guest.userId,
+      attendeeFirstName: guest.firstName,
+    });
   }
   const destination = `/dashboard/retreats/${booking.id}/${booking.attendeeUserId ? "live" : "setup"}`;
   const joinUrl = booking.attendeeUserId
@@ -85,10 +105,10 @@ async function sendReminder(
       );
   const calendarUrl = buildAbsoluteUrl(`/api/retreats/bookings/${booking.id}/calendar`);
   const dateTime = formatRetreatTime(booking.retreatDate.startsAt, booking.retreatDate.timezone);
-  const reminderLabel = timing === "24h" ? "tomorrow" : "in about one hour";
+  const reminderLabel = reminderDay(booking.retreatDate.startsAt, booking.retreatDate.timezone);
   await sendPostmarkReactEmail({
     to: booking.attendeeEmail,
-    subject: `${booking.retreatDate.retreatTitleSnapshot} begins ${reminderLabel}`,
+    subject: `${booking.retreatDate.retreatTitleSnapshot} is coming up ${reminderLabel}`,
     react: RetreatLiveReminderEmail({
       firstName: booking.attendeeFirstName,
       retreatName: booking.retreatDate.retreatTitleSnapshot,
@@ -97,13 +117,14 @@ async function sendReminder(
       joinUrl,
       calendarUrl,
     }),
-    textBody: `${booking.retreatDate.retreatTitleSnapshot} begins ${reminderLabel} (${dateTime}).\nOpen retreat: ${joinUrl}\nCalendar: ${calendarUrl}`,
-    tag: `retreat-live-reminder-${timing}`,
-    templateKey: `retreat-live-reminder-${timing}`,
+    textBody: `${booking.retreatDate.retreatTitleSnapshot} is coming up ${reminderLabel} (${dateTime}).\nOpen workshop: ${joinUrl}\nCalendar: ${calendarUrl}`,
+    tag: "retreat-live-reminder-24h",
+    templateKey: "retreat-live-reminder-24h",
     category: "transactional",
     dispatchMode: "immediate_best_effort",
-    retryable: true,
-    metadata: { bookingId: booking.id, reminderTiming: timing },
+    // A retry could arrive on the day itself and still say "tomorrow".
+    retryable: false,
+    metadata: { bookingId: booking.id, reminderTiming: "24h" },
   });
 }
 
@@ -130,10 +151,11 @@ export async function resendRetreatLiveAccessEmail(bookingId: string, retreatDat
     throw new Error("NOT_FOUND");
   }
   if (!booking.attendeeEmail) throw new Error("ATTENDEE_EMAIL_MISSING");
-  await sendReminder(booking, "24h");
+  await sendReminder(booking);
   return booking;
 }
 
+/** Sends one reminder per booking, on the day before the workshop. */
 export async function processRetreatLiveReminders() {
   const now = new Date();
   const bookings = await db.retreatBooking.findMany({
@@ -141,7 +163,7 @@ export async function processRetreatLiveReminders() {
       retreatDate: {
         retreatType: "online",
         status: { not: "cancelled" },
-        startsAt: { gt: now, lte: new Date(now.getTime() + 25 * HOUR_MS) },
+        startsAt: { gt: now, lte: new Date(now.getTime() + 48 * HOUR_MS) },
       },
       bookingStatus: { in: ["deposit_paid", "balance_due", "paid_in_full"] },
       paymentStatus: { in: ["deposit_paid", "partially_paid", "paid_in_full"] },
@@ -157,43 +179,24 @@ export async function processRetreatLiveReminders() {
     },
   });
   let sent24h = 0;
-  let sent1h = 0;
   for (const booking of bookings) {
-    const remainingMs = booking.retreatDate.startsAt.getTime() - now.getTime();
-    if (remainingMs <= 90 * 60 * 1000 && !booking.liveReminder1hSentAt) {
-      const claimed = await db.retreatBooking.updateMany({
-        where: { id: booking.id, liveReminder1hSentAt: null },
-        data: { liveReminder1hSentAt: new Date() },
+    const { startsAt, timezone } = booking.retreatDate;
+    if (booking.liveReminder24hSentAt || daysUntil(startsAt, timezone, now) !== 1) continue;
+    const claimed = await db.retreatBooking.updateMany({
+      where: { id: booking.id, liveReminder24hSentAt: null },
+      data: { liveReminder24hSentAt: new Date() },
+    });
+    if (!claimed.count) continue;
+    try {
+      await sendReminder(booking);
+      sent24h += 1;
+    } catch (error) {
+      await db.retreatBooking.updateMany({
+        where: { id: booking.id },
+        data: { liveReminder24hSentAt: null },
       });
-      if (claimed.count) {
-        try {
-          await sendReminder(booking, "1h");
-          sent1h += 1;
-        } catch (error) {
-          await db.retreatBooking.updateMany({
-            where: { id: booking.id },
-            data: { liveReminder1hSentAt: null },
-          });
-          throw error;
-        }
-      }
-    } else if (remainingMs <= 25 * HOUR_MS && !booking.liveReminder24hSentAt) {
-      const claimed = await db.retreatBooking.updateMany({
-        where: { id: booking.id, liveReminder24hSentAt: null },
-        data: { liveReminder24hSentAt: new Date() },
-      });
-      if (claimed.count) {
-        try {
-          await sendReminder(booking, "24h");
-          sent24h += 1;
-        } catch (error) {
-          await db.retreatBooking.updateMany({
-            where: { id: booking.id },
-            data: { liveReminder24hSentAt: null },
-          });
-          throw error;
-        }
-      }
+      // Carry on, so one bad address cannot stop everyone else's reminder.
+      console.error("Failed to send online workshop reminder", { bookingId: booking.id, error });
     }
   }
 
@@ -204,7 +207,7 @@ export async function processRetreatLiveReminders() {
       retreatDate: {
         retreatType: "online",
         status: { not: "cancelled" },
-        startsAt: { gt: now, lte: new Date(now.getTime() + 25 * HOUR_MS) },
+        startsAt: { gt: now, lte: new Date(now.getTime() + 48 * HOUR_MS) },
       },
       cancellationRequests: {
         none: { status: { in: ["requested", "approved", "processing", "failed"] } },
@@ -215,13 +218,11 @@ export async function processRetreatLiveReminders() {
   let giftRemindersSent = 0;
   for (const gift of gifts) {
     if (!gift.retreatDate) continue;
-    const remainingMs = gift.retreatDate.startsAt.getTime() - now.getTime();
-    const timing = remainingMs <= 90 * 60 * 1000 ? "1h" : "24h";
-    const timestampField = timing === "1h" ? "liveReminder1hSentAt" : "liveReminder24hSentAt";
-    if (gift[timestampField]) continue;
+    const { startsAt, timezone } = gift.retreatDate;
+    if (gift.liveReminder24hSentAt || daysUntil(startsAt, timezone, now) !== 1) continue;
     const claimed = await db.giftPurchase.updateMany({
-      where: { id: gift.id, [timestampField]: null },
-      data: { [timestampField]: new Date() },
+      where: { id: gift.id, liveReminder24hSentAt: null },
+      data: { liveReminder24hSentAt: new Date() },
     });
     if (!claimed.count) continue;
     try {
@@ -230,28 +231,28 @@ export async function processRetreatLiveReminders() {
       const sendToBuyer = gift.deliveryTarget === "buyer";
       await sendPostmarkReactEmail({
         to: sendToBuyer ? gift.purchaserEmail : gift.recipientEmail,
-        subject: `${gift.retreatDate.retreatTitleSnapshot} begins ${timing === "1h" ? "in about one hour" : "tomorrow"}`,
+        subject: `${gift.retreatDate.retreatTitleSnapshot} is coming up tomorrow`,
         react: RetreatLiveReminderEmail({
           firstName: sendToBuyer ? gift.purchaserFirstName : gift.recipientFirstName,
           retreatName: gift.retreatDate.retreatTitleSnapshot,
           dateTime,
-          reminderLabel: timing === "1h" ? "in about one hour" : "tomorrow",
+          reminderLabel: "tomorrow",
           joinUrl: redemptionUrl,
           calendarUrl: buildAbsoluteUrl(`/retreats/${gift.retreatDate.retreatSlug}`),
         }),
-        textBody: `${gift.retreatDate.retreatTitleSnapshot} begins ${timing === "1h" ? "in about one hour" : "tomorrow"} (${dateTime}). Redeem and complete setup: ${redemptionUrl}`,
-        tag: `retreat-gift-live-reminder-${timing}`,
-        templateKey: `retreat-gift-live-reminder-${timing}`,
+        textBody: `${gift.retreatDate.retreatTitleSnapshot} is coming up tomorrow (${dateTime}). Redeem and complete setup: ${redemptionUrl}`,
+        tag: "retreat-gift-live-reminder-24h",
+        templateKey: "retreat-gift-live-reminder-24h",
         category: "transactional",
         dispatchMode: "immediate_best_effort",
-        retryable: true,
-        metadata: { giftPurchaseId: gift.id, reminderTiming: timing },
+        retryable: false,
+        metadata: { giftPurchaseId: gift.id, reminderTiming: "24h" },
       });
       giftRemindersSent += 1;
     } catch (error) {
       await db.giftPurchase.update({
         where: { id: gift.id },
-        data: { [timestampField]: null },
+        data: { liveReminder24hSentAt: null },
       });
       console.error("Failed to send online workshop gift reminder", error);
     }
@@ -259,18 +260,27 @@ export async function processRetreatLiveReminders() {
   return {
     processed: bookings.length,
     sent24h,
-    sent1h,
     giftsProcessed: gifts.length,
     giftRemindersSent,
   };
 }
 
 export async function maintainRetreatLiveSessions() {
-  const [rooms, reminders, chat, cancellations] = await Promise.all([
+  // Let every task finish, even if one fails, then report the failure.
+  const [rooms, reminders, chat, cancellations] = await Promise.allSettled([
     prepareUpcomingRetreatLiveRooms(),
     processRetreatLiveReminders(),
     purgeExpiredRetreatChat(),
     retryPendingEventCancellationRefunds(),
   ]);
-  return { rooms, reminders, chat, cancellations };
+  const value = <T>(result: PromiseSettledResult<T>) => {
+    if (result.status === "rejected") throw result.reason;
+    return result.value;
+  };
+  return {
+    rooms: value(rooms),
+    reminders: value(reminders),
+    chat: value(chat),
+    cancellations: value(cancellations),
+  };
 }

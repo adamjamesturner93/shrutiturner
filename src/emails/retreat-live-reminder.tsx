@@ -18,9 +18,9 @@ export default function RetreatLiveReminderEmail({
   calendarUrl: string;
 }) {
   return (
-    <EmailLayout preview={`${retreatName} begins ${reminderLabel}`}>
+    <EmailLayout preview={`${retreatName} is coming up ${reminderLabel}`}>
       <Heading as="h1" style={{ ...headingStyle, fontSize: "24px", lineHeight: "1.3" }}>
-        Your online retreat begins {reminderLabel}
+        Your online workshop is coming up {reminderLabel}
       </Heading>
       <Text style={bodyTextStyle}>Hi {firstName || "there"},</Text>
       <Text style={bodyTextStyle}>
@@ -29,7 +29,7 @@ export default function RetreatLiveReminderEmail({
       </Text>
       <Section style={{ margin: "28px 0", textAlign: "center" }}>
         <Link href={joinUrl} style={buttonStyle}>
-          Open retreat
+          Open workshop
         </Link>
       </Section>
       <Text style={mutedTextStyle}>
