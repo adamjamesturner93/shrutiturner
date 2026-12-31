@@ -25,6 +25,7 @@ import {
   DuplicateWorkshop,
   EducationalSettingsPanel,
 } from "@/components/admin/educational-settings";
+import { EventManagement } from "@/components/admin/event-management";
 import { AdminLayout } from "@/components/admin-layout";
 import { RetreatCancellationDialog } from "@/components/admin/retreat-cancellation-dialog";
 import { DetailSkeleton } from "@/components/dashboard-skeleton";
@@ -76,7 +77,9 @@ export function AdminRetreatDetail({
   const supportsDelivery =
     retreat?.eventKind === "residential_retreat" || retreat?.eventKind === "online_workshop";
   const section =
-    ["overview", "attendees", "delivery", "payments", "setup"].includes(requestedSection || "") &&
+    ["overview", "attendees", "delivery", "payments", "manage", "setup"].includes(
+      requestedSection || ""
+    ) &&
     (requestedSection !== "delivery" || supportsDelivery)
       ? requestedSection!
       : retreat?.status === "draft"
@@ -853,6 +856,7 @@ export function AdminRetreatDetail({
                 ? [["delivery", "Rooms"]]
                 : []),
             ["payments", "Payments"],
+            ["manage", "Changes & messages"],
             ["setup", "Setup"],
           ].map(([key, label]) => (
             <Button
@@ -879,6 +883,9 @@ export function AdminRetreatDetail({
             paymentsOnly={section === "payments"}
             reload={reloadOperations}
           />
+        ) : null}
+        {section === "manage" ? (
+          <EventManagement retreat={retreat} reload={reloadOperations} />
         ) : null}
         {section === "setup" ? (
           <section className="rounded-xl border p-5" aria-labelledby="setup-heading">
@@ -908,8 +915,11 @@ export function AdminRetreatDetail({
               </>
             ) : (
               <p className="mt-3">
-                Prices and inventory are locked after publication. Existing bookings retain their
-                agreed payment terms.
+                To change the date, places, prices or closing time, use{" "}
+                <Link className="underline" href={`/admin/retreats/${retreat.id}?view=manage`}>
+                  Changes &amp; messages
+                </Link>
+                . Existing bookings keep their agreed price and payment terms.
               </p>
             )}
             {requiresAccommodation ? (
