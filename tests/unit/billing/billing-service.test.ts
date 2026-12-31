@@ -529,8 +529,14 @@ describe("billing-service Stripe integration", () => {
       },
     });
     expect(billingEventUpdateMock).toHaveBeenLastCalledWith({
-      where: { id: "billing_event_123" },
-      data: { status: BillingEventStatus.processed, processedAt: expect.any(Date) },
+      where: { providerEventId: "evt_customer_created", processingToken: expect.any(String) },
+      data: {
+        status: BillingEventStatus.processed,
+        processedAt: expect.any(Date),
+        metricsPending: true,
+        processingToken: null,
+        processingUntil: null,
+      },
     });
   });
 

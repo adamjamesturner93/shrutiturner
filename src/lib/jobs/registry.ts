@@ -16,6 +16,12 @@ export type RegisteredJob = {
 
 const registry: RegisteredJob[] = [
   {
+    jobName: "billing_metrics_refresh",
+    triggerTypes: [ScheduledJobTriggerType.cron, ScheduledJobTriggerType.manual],
+    previewSafe: true,
+    run: async () => (await import("@/lib/billing/billing-service")).refreshPendingBillingMetrics(),
+  },
+  {
     jobName: "retreat_live_maintenance",
     triggerTypes: [ScheduledJobTriggerType.cron, ScheduledJobTriggerType.manual],
     previewSafe: false,
@@ -55,6 +61,7 @@ const registry: RegisteredJob[] = [
 export const DAILY_JOBS = [
   "retreat_live_maintenance",
   "transactional_email_retry",
+  "billing_metrics_refresh",
   "scheduled_job_runtime_cleanup",
 ];
 
