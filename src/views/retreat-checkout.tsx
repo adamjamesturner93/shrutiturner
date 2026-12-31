@@ -177,7 +177,7 @@ export function RetreatCheckoutPage({
   const [bedPreference, setBedPreference] = useState<BedPreference>(
     searchParams.get("beds") === "twin" ? "twin" : "double"
   );
-  const [selectedGuestCount, setSelectedGuestCount] = useState(
+  const [chosenGuestCount, setSelectedGuestCount] = useState(
     Number.isFinite(queryGuestCount) && queryGuestCount > 0 ? Math.trunc(queryGuestCount) : 1
   );
   const querySelectionKey = JSON.stringify([
@@ -297,11 +297,20 @@ export function RetreatCheckoutPage({
     if (!cancelledHold || !retreatSlug) return;
     let active = true;
     void (async () => {
-      await fetch(`/api/retreats/${retreatSlug}/checkout/release`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ hold: cancelledHold }),
-      }).catch(() => null);
+      const release = () =>
+        fetch(`/api/retreats/${retreatSlug}/checkout/release`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ hold: cancelledHold }),
+        }).then(
+          (response) => response.ok,
+          () => false
+        );
+      // Try once more after a brief fault. Otherwise the place stays held until the payment window ends.
+      if (!(await release()) && active) {
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        if (active) await release();
+      }
       if (!active) return;
       const params = new URLSearchParams(window.location.search);
       params.delete("hold");
@@ -345,16 +354,12 @@ export function RetreatCheckoutPage({
     [selectedRoom, selectedDate, purchaseMode]
   );
   const selectedRatePlan =
-    selectedRoomRatePlans.find((ratePlan) => ratePlan.guestCount === selectedGuestCount) ||
+    selectedRoomRatePlans.find((ratePlan) => ratePlan.guestCount === chosenGuestCount) ||
     selectedRoomRatePlans[0] ||
     null;
 
-  useEffect(() => {
-    if (!selectedRoom || !selectedRatePlan) return;
-    if (selectedRatePlan.guestCount !== selectedGuestCount) {
-      setSelectedGuestCount(selectedRatePlan.guestCount);
-    }
-  }, [selectedGuestCount, selectedRatePlan, selectedRoom]);
+  // Keep the buyer's choice, so a pair is still a pair once their held places are free again.
+  const selectedGuestCount = selectedRatePlan?.guestCount ?? chosenGuestCount;
 
   if (!retreat) {
     return (

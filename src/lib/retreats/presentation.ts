@@ -149,6 +149,17 @@ export function formatEventDates(event: EventDates) {
   return `${dates} (${place} time)`;
 }
 
+/** Tells people browsing when an event is full or nearly full. */
+export function getPlacesLabel(date: {
+  availableSpaces: number;
+  roomOptions: Array<{ availableSpots: number }>;
+}) {
+  const noRooms =
+    date.roomOptions.length > 0 && date.roomOptions.every((room) => room.availableSpots <= 0);
+  if (date.availableSpaces <= 0 || noRooms) return "Sold out";
+  return date.availableSpaces <= 3 ? "Few places left" : null;
+}
+
 export function getRetreatCardDateLabels(
   start: string,
   end: string,

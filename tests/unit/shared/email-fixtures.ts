@@ -20,6 +20,7 @@ import CoachingPaymentReminderEmail from "@/emails/coaching-payment-reminder";
 import CoachingWaitlistLeftNotificationEmail from "@/emails/coaching-waitlist-left-notification";
 import ContactConfirmationEmail from "@/emails/contact-confirmation";
 import ContactNotificationEmail from "@/emails/contact-notification";
+import EventNoticeEmail from "@/emails/event-notice";
 import GiftPurchaseConfirmationEmail from "@/emails/gift-purchase-confirmation";
 import GiftRedemptionEmail from "@/emails/gift-redemption";
 import HealthProfileReviewRequestedEmail from "@/emails/health-profile-review-requested";
@@ -290,6 +291,16 @@ export const emailFixtures = [
     }),
   },
   {
+    name: "event-notice",
+    element: createElement(EventNoticeEmail, {
+      heading: "Your health check is done",
+      greeting: "Taylor",
+      paragraphs: ["I've reviewed your health check, and you're all set to take part."],
+      button: { label: "View your booking", url: "https://shrutiturner.co.uk/dashboard" },
+      signOff: true,
+    }),
+  },
+  {
     name: "retreat-live-reminder",
     element: createElement(RetreatLiveReminderEmail, {
       firstName: "Taylor",
@@ -416,6 +427,21 @@ export const emailVariants = [
       retreatLocation: "Online",
       totalPrice: "£35.00",
       paidInFull: true,
+    }),
+  },
+  {
+    name: "retreat-live-reminder-health-check",
+    element: createElement(RetreatLiveReminderEmail, {
+      firstName: "Taylor",
+      retreatName: "Stirling retreat",
+      dateTime: "Friday 11 June 2027 at 16:00 BST",
+      reminderLabel: "on 11 June",
+      joinUrl: "https://shrutiturner.co.uk/dashboard",
+      calendarUrl: "https://shrutiturner.co.uk/dashboard",
+      eventNoun: "retreat",
+      isOnline: false,
+      location: "Stirling",
+      healthCheckNeeded: true,
     }),
   },
   {

@@ -36,5 +36,6 @@ export const REGISTRATION_LABELS: Record<string, string> = {
   terms: "Terms",
   health_waiver: "Health agreement",
   health_data: "Health-data consent",
+  health_check: "Health check for this event",
   practical_details: "Confirm contact, dietary and access details",
 };

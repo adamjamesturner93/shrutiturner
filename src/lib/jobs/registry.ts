@@ -3,6 +3,7 @@ import { env } from "@/lib/env";
 import { cleanupScheduledJobRuntimeData } from "@/lib/jobs/runtime-maintenance";
 import { processTransactionalEmailRetries } from "@/lib/jobs/transactional-email";
 import { processDueContentfulCampaigns } from "@/lib/newsletter/campaign-automation";
+import { processEventEmails } from "@/lib/retreats/event-email-jobs";
 import { maintainRetreatLiveSessions } from "@/lib/retreats/live-jobs";
 
 type JobHandlerResult = Record<string, unknown>;
@@ -26,6 +27,12 @@ const registry: RegisteredJob[] = [
     triggerTypes: [ScheduledJobTriggerType.cron, ScheduledJobTriggerType.manual],
     previewSafe: false,
     run: () => maintainRetreatLiveSessions(),
+  },
+  {
+    jobName: "event_emails",
+    triggerTypes: [ScheduledJobTriggerType.cron, ScheduledJobTriggerType.manual],
+    previewSafe: false,
+    run: () => processEventEmails(),
   },
   {
     jobName: "scheduled_job_runtime_cleanup",
@@ -60,6 +67,7 @@ const registry: RegisteredJob[] = [
 /** Run once a day, in this order. See the crons entry in vercel.json. */
 export const DAILY_JOBS = [
   "retreat_live_maintenance",
+  "event_emails",
   "transactional_email_retry",
   "billing_metrics_refresh",
   "scheduled_job_runtime_cleanup",

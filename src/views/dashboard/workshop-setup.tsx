@@ -29,6 +29,7 @@ export function WorkshopSetupPage({
   eventLabel = "Online workshop",
   completionBlocked = false,
   healthInformationOptional = true,
+  onRefresh,
   children,
 }: {
   initialData: SetupData;
@@ -39,6 +40,7 @@ export function WorkshopSetupPage({
   eventLabel?: string;
   completionBlocked?: boolean;
   healthInformationOptional?: boolean;
+  onRefresh?: () => void;
   children?: ReactNode;
 }) {
   const [data, setData] = useState(initialData);
@@ -60,6 +62,7 @@ export function WorkshopSetupPage({
     if (!response.ok) throw new Error("Unable to refresh workshop setup.");
     const payload = (await response.json()) as SetupData | { data: SetupData };
     setData("data" in payload ? payload.data : payload);
+    onRefresh?.();
   };
 
   const saveProfileAndAgreements = async () => {

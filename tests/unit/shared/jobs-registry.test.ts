@@ -6,6 +6,7 @@ const processTransactionalEmailRetriesMock = vi.fn();
 const processDueContentfulCampaignsMock = vi.fn();
 const maintainRetreatLiveSessionsMock = vi.fn();
 
+vi.mock("@/lib/retreats/event-email-jobs", () => ({ processEventEmails: vi.fn() }));
 vi.mock("@/lib/env", () => ({
   env: {
     VERCEL_ENV: "production",

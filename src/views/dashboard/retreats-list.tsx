@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowRight, Calendar, CheckCircle2, Gift, MapPin, Mountain } from "lucide-react";
 import { DashboardLayout } from "@/components/dashboard-layout";
 import { RetreatsListPageSkeleton } from "@/components/dashboard-skeleton";
+import { GiftDelivery } from "@/components/gift-delivery";
 import { LoadingRegion } from "@/components/loading-region";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -62,6 +63,13 @@ export function DashboardRetreats({
       )
   );
 
+  const refreshGifts = async () => {
+    const response = await fetch("/api/me/retreat-gifts", { cache: "no-store" });
+    if (!response.ok) return;
+    const next = (await response.json()) as { data: RetreatGiftPurchaseSummaryDto[] };
+    setGifts(next.data);
+  };
+
   const requestGiftCancellation = async (gift: RetreatGiftPurchaseSummaryDto) => {
     const reason = giftReason;
     setCancellingGiftId(gift.id);
@@ -75,11 +83,7 @@ export function DashboardRetreats({
       const payload = (await response.json().catch(() => null)) as { message?: string } | null;
       if (!response.ok) throw new Error(payload?.message || "Unable to request cancellation.");
       setGiftToCancel(null);
-      const refreshed = await fetch("/api/me/retreat-gifts", { cache: "no-store" });
-      if (refreshed.ok) {
-        const next = (await refreshed.json()) as { data: RetreatGiftPurchaseSummaryDto[] };
-        setGifts(next.data);
-      }
+      await refreshGifts();
     } catch (requestError) {
       setError(
         requestError instanceof Error ? requestError.message : "Unable to request cancellation."
@@ -326,13 +330,13 @@ export function DashboardRetreats({
                         </div>
                         <div>
                           <p className="text-muted-foreground text-xs tracking-wide uppercase">
-                            {booking.refundNotes && booking.paymentStatus === "paid_in_full"
+                            {booking.paymentStatus === "paid_in_full"
                               ? "Paid in full"
                               : "Deposit paid"}
                           </p>
                           <p className="mt-1">
                             {formatCurrency(
-                              booking.refundNotes && booking.paymentStatus === "paid_in_full"
+                              booking.paymentStatus === "paid_in_full"
                                 ? booking.totalPricePence
                                 : booking.depositPaidPence
                             )}
@@ -435,13 +439,24 @@ export function DashboardRetreats({
                       </p>
                       <p className="text-muted-foreground text-sm">
                         {gift.status === "redeemed"
-                          ? "The recipient has claimed this gift."
+                          ? `${gift.recipientName || "The recipient"} redeemed this gift${
+                              gift.redeemedAt
+                                ? ` on ${new Intl.DateTimeFormat("en-GB", {
+                                    timeZone: "Europe/London",
+                                    day: "numeric",
+                                    month: "long",
+                                    year: "numeric",
+                                  }).format(new Date(gift.redeemedAt))}`
+                                : ""
+                            }.`
                           : gift.status === "refunded"
                             ? gift.refundedAmountPence
                               ? "This gift has been cancelled and its refund submitted."
                               : "This gift has been cancelled without a refund."
                             : gift.deliveredAt
-                              ? "The gift email has been sent and is waiting to be claimed."
+                              ? gift.sharedByBuyer
+                                ? "We’ve emailed you the gift link to share. It hasn’t been redeemed yet."
+                                : "The gift email has been sent. It hasn’t been redeemed yet."
                               : "Payment is complete and delivery is being prepared."}
                       </p>
                     </div>
@@ -458,6 +473,7 @@ export function DashboardRetreats({
                             : `Estimated refund ${formatCurrency(gift.cancellation.refundableAmountPence)}`}
                         </p>
                       ) : null}
+                      {gift.canResend ? <GiftDelivery gift={gift} onSent={refreshGifts} /> : null}
                       {gift.canRequestCancellation ? (
                         <Button
                           variant="outline"
@@ -492,19 +508,18 @@ export function DashboardRetreats({
         ) : null}
 
         <section className="space-y-4">
-          <h2 className="text-xl">Explore upcoming retreats</h2>
+          <h2 className="text-xl">Explore upcoming retreats & workshops</h2>
           <Card>
             <CardContent className="flex flex-col gap-4 py-8 md:flex-row md:items-center md:justify-between">
               <div>
-                <p className="text-lg">See current retreat dates</p>
+                <p className="text-lg">See what’s coming up</p>
                 <p className="text-muted-foreground mt-1 text-sm">
-                  Retreat availability is managed from the live retreat listings rather than local
-                  dashboard copy.
+                  Browse the dates that are open for booking.
                 </p>
               </div>
               <Button asChild>
                 <Link href="/retreats">
-                  View retreats
+                  View retreats & workshops
                   <ArrowRight className="ml-2 h-4 w-4" />
                 </Link>
               </Button>

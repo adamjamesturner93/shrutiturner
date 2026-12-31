@@ -9,6 +9,7 @@ const db = {
     findMany: vi.fn(),
   },
   emailDelivery: { findMany: vi.fn() },
+  retreatDate: { findUniqueOrThrow: vi.fn() },
 };
 const setup = vi.fn();
 const send = vi.fn();
@@ -60,6 +61,7 @@ beforeEach(() => {
   db.retreatAttendee.findFirst.mockResolvedValue(attendee);
   db.retreatAttendee.findUnique.mockResolvedValue(attendee);
   db.retreatAttendee.updateMany.mockResolvedValue({ count: 1 });
+  db.retreatDate.findUniqueOrThrow.mockResolvedValue({ requiresOfferingClearance: false });
   setup.mockResolvedValue({
     complete: true,
     missing: [],
@@ -194,8 +196,14 @@ describe("registration invitations", () => {
     expect(send).not.toHaveBeenCalled();
   });
   it("does not resend automatic invitations after the first request", async () => {
-    db.retreatAttendee.findMany.mockResolvedValue([{ id: "guest-2" }]);
-    await inviteRetreatBookingAttendees("booking-1");
+    const buyer = { purchaserEmail: "Buyer@example.com" };
+    db.retreatAttendee.findMany.mockResolvedValue([
+      { id: "buyer", isPrimary: true, email: "buyer@example.com", booking: buyer },
+      { id: "guest-2", isPrimary: false, email: "sam@example.com", booking: buyer },
+    ]);
+    await inviteRetreatBookingAttendees("booking-1", { skipBuyer: true });
+    // The buyer's confirmation already links to their own registration.
+    expect(db.retreatAttendee.updateMany).toHaveBeenCalledTimes(1);
     expect(db.retreatAttendee.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({ where: { id: "guest-2", invitationQueuedAt: null } })
     );

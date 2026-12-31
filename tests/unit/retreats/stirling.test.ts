@@ -209,7 +209,7 @@ describe("Stirling cancellation and booking", () => {
           paidInFull,
         })
       );
-      expect(html).toContain("separate registration email");
+      expect(html).toContain("use the button in this email");
       expect(html).toContain("8 March 2027");
       expect(html.includes("remaining balance is due")).toBe(!paidInFull);
       expect(html.includes("Remaining balance")).toBe(!paidInFull);

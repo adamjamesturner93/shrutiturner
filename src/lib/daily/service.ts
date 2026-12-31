@@ -131,6 +131,24 @@ export async function resizeSessionRoom(roomName: string, maxParticipants: numbe
   }
 }
 
+/** Moves the times a room can be used, after its event is rescheduled. */
+export async function updateSessionRoomTimes(roomName: string, startsAt: Date, expiresAt: Date) {
+  const { baseUrl } = getDailyConfig();
+  const response = await fetch(`${baseUrl}/rooms/${roomName}`, {
+    method: "POST",
+    headers: getDailyHeaders(),
+    body: JSON.stringify({
+      properties: {
+        nbf: Math.floor(startsAt.getTime() / 1000) - PRE_JOIN_WINDOW_SECONDS,
+        exp: Math.floor(expiresAt.getTime() / 1000),
+      },
+    }),
+  });
+  if (!response.ok) {
+    throw new Error(`DAILY_MOVE_ROOM_FAILED:${response.status}:${await response.text()}`);
+  }
+}
+
 export async function ejectRoomParticipant(roomName: string, participantId: string) {
   const { baseUrl } = getDailyConfig();
   const response = await fetch(`${baseUrl}/rooms/${roomName}/eject`, {

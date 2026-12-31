@@ -283,6 +283,9 @@ export type RetreatGiftPurchaseSummaryDto = {
   purchasedAt: string | null;
   deliveredAt: string | null;
   redeemedAt: string | null;
+  /** The buyer passes the link on themselves, so it is never emailed to the recipient. */
+  sharedByBuyer: boolean;
+  canResend: boolean;
   canRequestCancellation: boolean;
   refundNotes?: string;
   cancellation: null | {
@@ -422,6 +425,8 @@ export type AdminRetreatAttendeeDto = {
   status: string;
   complete: boolean;
   missing: string[];
+  /** Null when the event needs no health clearance or no account is linked. */
+  clearance?: import("@prisma/client").ExerciseClearanceStatus | null;
   phone: string;
   emergencyContactName: string;
   emergencyContactPhone: string;
@@ -700,6 +705,16 @@ export type DashboardSummaryDto = {
 
 export type AdminDashboardSummaryDto = {
   coachingTodos: CoachingAdminTodoDto[];
+  eventTodos: EventAdminTodoDto[];
+};
+
+export type EventAdminTodoDto = {
+  id: string;
+  title: string;
+  detail: string;
+  href: string;
+  label: string;
+  urgent: boolean;
 };
 
 export type AdminEmailDeliveryHealthDto = {

@@ -10,6 +10,7 @@ interface RetreatBalanceDueEmailProps {
   balanceAmount: string;
   dueDate: string;
   paymentUrl: string;
+  overdue?: boolean;
 }
 
 export default function RetreatBalanceDueEmail({
@@ -20,16 +21,18 @@ export default function RetreatBalanceDueEmail({
   dueDate,
   paymentUrl,
   eventNoun = "retreat",
+  overdue = false,
 }: RetreatBalanceDueEmailProps) {
   return (
-    <EmailLayout preview={`Balance due for ${retreatName}`}>
+    <EmailLayout preview={`Balance ${overdue ? "overdue" : "due"} for ${retreatName}`}>
       <Heading as="h1" style={headingStyle}>
-        Your {eventNoun} balance is ready
+        Your {eventNoun} balance is {overdue ? "overdue" : "ready"}
       </Heading>
       <Text style={bodyTextStyle}>Hi {firstName},</Text>
       <Text style={bodyTextStyle}>
-        Your place on {retreatName} is secured. The remaining balance can be paid any time up to and
-        including {dueDate}.
+        {overdue
+          ? `The remaining balance for ${retreatName} was due by ${dueDate}, and we haven’t received it yet. Please pay it now using the link below. If something has changed, reply to this email and we’ll talk it through.`
+          : `Your place on ${retreatName} is secured. The remaining balance can be paid any time up to and including ${dueDate}.`}
       </Text>
       <Section
         style={{
@@ -48,7 +51,9 @@ export default function RetreatBalanceDueEmail({
         <Text style={bodyTextStyle}>
           <strong>Balance due:</strong> {balanceAmount}
         </Text>
-        <Text style={mutedTextStyle}>Due by {dueDate}</Text>
+        <Text style={mutedTextStyle}>
+          {overdue ? "Was due by" : "Due by"} {dueDate}
+        </Text>
       </Section>
       <Section style={{ textAlign: "center" }}>
         <Link href={paymentUrl} style={buttonStyle}>

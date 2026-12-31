@@ -8,6 +8,7 @@ import {
   isConfirmedRetreatBooking,
   REGISTRATION_LABELS,
 } from "@/lib/retreats/operations";
+import { adminClearanceLabels, awaitingClearance } from "@/lib/retreats/clearance-policy";
 import { getBedPreferenceLabel } from "@/lib/retreats/bed-preference";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -81,6 +82,9 @@ export function RetreatOperationsOverview({
   );
   const guestCount = guests.length + giftGuestCount;
   const missing = guests.filter((guest) => !guest.complete).length + giftGuestCount;
+  const waiting = guests.filter(
+    (guest) => guest.clearance && awaitingClearance(guest.clearance)
+  ).length;
   const balances = confirmed.map((booking) => getBookingBalance(booking));
   const usesLiveRoom = retreat.eventKind === "online_workshop";
   const requiresAccommodation = retreat.eventKind === "residential_retreat";
@@ -147,6 +151,19 @@ export function RetreatOperationsOverview({
         Counts exclude cancelled bookings and unfinished checkouts. Payment totals refer to
         confirmed bookings; gifts and refunds are listed under Payments.
       </p>
+      {waiting > 0 ? (
+        <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-5">
+          <h3 className="font-medium">Health checks waiting for you</h3>
+          <p className="my-2">
+            {waiting === 1
+              ? "1 person can't take part until you review their health check."
+              : `${waiting} people can't take part until you review their health checks.`}
+          </p>
+          <Button asChild>
+            <Link href={`/admin/retreats/${retreat.id}/clearance`}>Review health checks</Link>
+          </Button>
+        </div>
+      ) : null}
       {missing > 0 ? (
         <div className="rounded-xl border p-5">
           <h3 className="font-medium">Next: help your guests get ready</h3>
@@ -589,6 +606,11 @@ export function RetreatAttendeeWorkspace({
       {!guest.complete && guest.missing.length ? (
         <p className="text-muted-foreground mt-2 text-sm">
           {guest.missing.map((item) => REGISTRATION_LABELS[item] || item).join(" · ")}
+        </p>
+      ) : null}
+      {guest.clearance && guest.clearance !== "pending_confirmation" ? (
+        <p className="text-muted-foreground mt-2 text-sm">
+          Health check: {adminClearanceLabels[guest.clearance]}
         </p>
       ) : null}
       {view === "people" ? (

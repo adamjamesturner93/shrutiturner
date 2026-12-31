@@ -7,12 +7,15 @@ export default function RetreatRegistrationEmail({
   title,
   url,
   shareWith,
+  reminder = false,
 }: {
   name: string;
   title: string;
   url: string;
   /** The guest's name, when this goes to the buyer of a pair to share the link themselves. */
   shareWith?: string;
+  /** Sent shortly before the event to someone who hasn't finished. */
+  reminder?: boolean;
 }) {
   if (shareWith)
     return (
@@ -50,7 +53,9 @@ export default function RetreatRegistrationEmail({
       </Heading>
       <Text style={bodyTextStyle}>Hi {name},</Text>
       <Text style={bodyTextStyle}>
-        Your place is reserved. Next, sign in or create your account to get ready in My Studio.
+        {reminder
+          ? `${title} is coming up, and there’s still something for you to do before you can take part. Sign in to My Studio to see what’s left.`
+          : "Your place is reserved. Next, sign in or create your account to get ready in My Studio."}
       </Text>
       <Text style={bodyTextStyle}>
         We’ll guide you through any details and agreements needed before you attend. If you already

@@ -2,6 +2,8 @@ import { BillingDisputeStatus, type Prisma } from "@prisma/client";
 import type Stripe from "stripe";
 import { createAdminActionLog } from "@/lib/admin/action-log-service";
 import { db } from "@/lib/db";
+import { eventNotice } from "@/lib/retreats/event-emails";
+import { sendRetreatOperationalEmail } from "@/lib/retreats/notification-service";
 
 type StripeDisputeLike = Stripe.Dispute & {
   payment_intent?: string | null;
@@ -101,7 +103,11 @@ export async function processStripeDisputeEvent(event: Stripe.Event) {
         )?.id || null
       : null);
 
-  return db.billingDisputeCase.upsert({
+  const known = await db.billingDisputeCase.findUnique({
+    where: { stripeDisputeId: dispute.id },
+    select: { id: true },
+  });
+  const saved = await db.billingDisputeCase.upsert({
     where: { stripeDisputeId: dispute.id },
     create: {
       stripeDisputeId: dispute.id,
@@ -130,6 +136,47 @@ export async function processStripeDisputeEvent(event: Stripe.Event) {
       payloadJson: event as unknown as Prisma.JsonObject,
     },
   });
+  if (!known && saved.status === BillingDisputeStatus.open)
+    await sendDisputeAlert(saved).catch((error) =>
+      console.error("Could not send the dispute alert", error)
+    );
+  return saved;
+}
+
+export const disputeUrl = (stripeDisputeId: string) =>
+  `https://dashboard.stripe.com/disputes/${encodeURIComponent(stripeDisputeId)}`;
+
+/** The last day Stripe accepts a reply, as "8 January 2027". Null when Stripe hasn't given one. */
+export function getDisputeReplyBy(payload: Prisma.JsonValue | null) {
+  const event = payload as {
+    data?: { object?: { evidence_details?: { due_by?: unknown } | null } };
+  } | null;
+  const dueBy = event?.data?.object?.evidence_details?.due_by;
+  if (typeof dueBy !== "number") return null;
+  return new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: "Europe/London" }).format(
+    new Date(dueBy * 1000)
+  );
+}
+
+async function sendDisputeAlert(dispute: {
+  stripeDisputeId: string;
+  purchaserEmail: string | null;
+  payloadJson: Prisma.JsonValue | null;
+}) {
+  const replyBy = getDisputeReplyBy(dispute.payloadJson);
+  await sendRetreatOperationalEmail(
+    eventNotice({
+      subject: `Card payment disputed${replyBy ? `: reply by ${replyBy}` : ""}`,
+      heading: "A card payment has been disputed",
+      paragraphs: [
+        `${dispute.purchaserEmail || "A customer"} has asked their bank to return a payment.`,
+        `If you don't reply in Stripe${replyBy ? ` by ${replyBy}` : ""}, the bank will usually side with the customer.`,
+      ],
+      button: { label: "Open the dispute in Stripe", url: disputeUrl(dispute.stripeDisputeId) },
+      templateKey: "payment-dispute-opened",
+      metadata: { stripeDisputeId: dispute.stripeDisputeId },
+    })
+  );
 }
 
 export async function getDisputeHoldState(input: {
