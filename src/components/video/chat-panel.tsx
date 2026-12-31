@@ -15,6 +15,12 @@ interface ChatPanelProps {
   onClose: () => void;
   onSendMessage: (text: string) => Promise<void> | void;
   onSendAnnouncement?: (text: string) => Promise<void> | void;
+  /** Hosts of workshops that take questions can add a message to them. */
+  onAddToQuestions?: (messageId: string) => Promise<void>;
+  /** Messages can be read but not sent. */
+  closed?: boolean;
+  /** The panel's own title and close button are left out when it sits inside tabs. */
+  embedded?: boolean;
 }
 
 export function ChatPanel({
@@ -22,10 +28,14 @@ export function ChatPanel({
   onClose,
   onSendMessage,
   onSendAnnouncement,
+  onAddToQuestions,
+  closed = false,
+  embedded = false,
 }: ChatPanelProps) {
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
+  const [added, setAdded] = useState<ReadonlySet<string>>(new Set());
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -59,17 +69,19 @@ export function ChatPanel({
       className="bg-video-panel flex min-h-0 w-full flex-1 flex-col border-l border-white/5"
     >
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-white/5 px-4 py-3">
-        <span className="text-sm text-white/80">Live Chat</span>
-        <button
-          type="button"
-          aria-label="Close live chat"
-          onClick={onClose}
-          className="text-white/40 transition-colors hover:text-white"
-        >
-          <X className="h-4 w-4" />
-        </button>
-      </div>
+      {embedded ? null : (
+        <div className="flex items-center justify-between border-b border-white/5 px-4 py-3">
+          <span className="text-sm text-white/80">Live Chat</span>
+          <button
+            type="button"
+            aria-label="Close live chat"
+            onClick={onClose}
+            className="text-white/40 transition-colors hover:text-white"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
 
       {/* Messages */}
       <div
@@ -93,9 +105,32 @@ export function ChatPanel({
               >
                 {msg.sender}
               </span>
-              <span className="text-micro text-white/30">{msg.time}</span>
+              <span className={`text-micro ${embedded ? "text-white/80" : "text-white/30"}`}>
+                {msg.time}
+              </span>
             </div>
             <p className="mt-0.5 text-sm leading-relaxed text-white/90">{msg.text}</p>
+            {onAddToQuestions ? (
+              <button
+                type="button"
+                disabled={added.has(msg.id)}
+                aria-label={`Add ${msg.sender}’s message to questions: ${msg.text}`}
+                className="mt-1 min-h-6 text-xs text-white/80 underline underline-offset-2 disabled:no-underline"
+                onClick={async () => {
+                  setError("");
+                  try {
+                    await onAddToQuestions(msg.id);
+                    setAdded((current) => new Set(current).add(msg.id));
+                  } catch (addError) {
+                    setError(
+                      addError instanceof Error ? addError.message : "Unable to add this question."
+                    );
+                  }
+                }}
+              >
+                {added.has(msg.id) ? "Added to questions" : "Add to questions"}
+              </button>
+            ) : null}
           </div>
         ))}
         <div ref={messagesEndRef} />
@@ -103,7 +138,8 @@ export function ChatPanel({
 
       {/* Input */}
       <div className="border-t border-white/5 p-3">
-        <div className="flex gap-2">
+        {closed ? <p className="text-sm text-white/80">Chat is closed at the moment.</p> : null}
+        <div className={closed ? "hidden" : "flex gap-2"}>
           <input
             aria-label="Chat message"
             type="text"
@@ -128,7 +164,7 @@ export function ChatPanel({
             {error}
           </p>
         ) : null}
-        {onSendAnnouncement ? (
+        {onSendAnnouncement && !closed ? (
           <button
             type="button"
             onClick={async () => {

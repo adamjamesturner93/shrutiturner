@@ -37,6 +37,30 @@ export function needsExerciseChecks(event: EducationalEvent) {
   return !(event.educationalFeatures && !event.requiresOfferingClearance);
 }
 
+export type LiveTeaching = {
+  attendeesMayUnmute: boolean;
+  captions: boolean;
+  questions: boolean;
+  chat: boolean;
+};
+
+/** Live teaching settings, or null for every other workshop, whose room must not change. */
+export function getLiveTeaching(event: {
+  educationalFeatures: boolean;
+  attendeesMayUnmute: boolean;
+  captionsEnabled: boolean;
+  qaEnabled: boolean;
+  chatEnabled: boolean;
+}): LiveTeaching | null {
+  if (!event.educationalFeatures) return null;
+  return {
+    attendeesMayUnmute: event.attendeesMayUnmute,
+    captions: event.captionsEnabled,
+    questions: event.qaEnabled,
+    chat: event.chatEnabled,
+  };
+}
+
 /** The most tickets an event can sell. */
 export function getCapacityLimit(
   event: { educationalFeatures: boolean; reservedPlaces: number },

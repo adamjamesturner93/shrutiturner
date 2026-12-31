@@ -8,6 +8,7 @@ import {
   getCapacityLimit,
   getRoomSize,
 } from "@/lib/retreats/educational-settings";
+import { syncAttendeePermissions } from "@/lib/retreats/live-service";
 import {
   countReservedGuests,
   getAdminRetreatDetail,
@@ -40,6 +41,10 @@ export async function updateEducationalSettings(input: {
         await getVerifiedRoomSize(tx)
       );
       if (settings.capacity > limit) throw new Error("CAPACITY_ABOVE_ROOM");
+      const helpers = await tx.retreatDateInstructorAssignment.count({
+        where: { retreatDateId: event.id },
+      });
+      if (settings.reservedPlaces < helpers + 1) throw new Error("RESERVED_BELOW_HELPERS");
       const booked = await countReservedGuests(tx, event.id);
       if (settings.capacity < booked) throw new Error("CAPACITY_BELOW_BOOKINGS");
       if (booked > 0) {
@@ -103,5 +108,10 @@ export async function updateEducationalSettings(input: {
       console.error("Could not shrink the live room", error)
     );
   }
+  if (
+    before.liveRoomState === "started" &&
+    before.attendeesMayUnmute !== settings.attendeesMayUnmute
+  )
+    await syncAttendeePermissions({ ...before, ...columns });
   return getAdminRetreatDetail(input.retreatDateId);
 }

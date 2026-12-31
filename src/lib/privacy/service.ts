@@ -43,6 +43,7 @@ export async function buildUserExportData(userId: string) {
     coachingApplications,
     contactSubmissions,
     giftPurchases,
+    workshopQuestions,
   ] = await Promise.all([
     db.user.findUnique({
       where: { id: userId },
@@ -104,6 +105,10 @@ export async function buildUserExportData(userId: string) {
       },
       orderBy: { createdAt: "desc" },
     }),
+    db.workshopQuestion.findMany({
+      where: { askerUserId: userId },
+      orderBy: { createdAt: "desc" },
+    }),
   ]);
 
   return {
@@ -121,6 +126,7 @@ export async function buildUserExportData(userId: string) {
     coachingApplications,
     contactSubmissions,
     giftPurchases,
+    workshopQuestions,
   };
 }
 
@@ -191,6 +197,16 @@ function getPrivacyExportSections(exportData: PrivacyExportData): Array<{
       data: exportData.contactSubmissions,
     },
     { key: "gift-purchases", fileName: "gift-purchases.json", data: exportData.giftPurchases },
+    // Only for people who asked something. Older stored exports don't have it at all.
+    ...(exportData.workshopQuestions?.length
+      ? [
+          {
+            key: "workshop-questions",
+            fileName: "workshop-questions.json",
+            data: exportData.workshopQuestions,
+          },
+        ]
+      : []),
   ];
 }
 
@@ -401,7 +417,11 @@ export async function previewPrivacyDeletion(userId: string) {
       hasHealthProfile: Boolean(healthProfile),
       retreatBookings,
     },
-    deletes: ["Active Auth.js sessions", "Immediate account access and live sessions"],
+    deletes: [
+      "Active Auth.js sessions",
+      "Immediate account access and live sessions",
+      "Questions asked in workshops, and their answers",
+    ],
     anonymises: [
       "Core account profile fields",
       "Retreat booking personal and health fields",
@@ -453,6 +473,9 @@ export async function executePrivacyDeletion(actorUserId: string, userId: string
     await tx.session.deleteMany({
       where: { userId },
     });
+
+    // People may mention their health in a question, so none of the text is kept.
+    await tx.workshopQuestion.deleteMany({ where: { askerUserId: userId } });
 
     await tx.coachingApplication.updateMany({
       where: { userId },

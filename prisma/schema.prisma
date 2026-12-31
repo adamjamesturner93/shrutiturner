@@ -424,6 +424,7 @@ model User {
   retreatInstructorAssignments    RetreatDateInstructorAssignment[]
   retreatLiveAttendance           RetreatLiveAttendance[]
   retreatLiveChatMessages         RetreatLiveChatMessage[]
+  workshopQuestions               WorkshopQuestion[]
   scheduledJobRuns                ScheduledJobRun[]                 @relation("ScheduledJobActor")
   scheduledJobLeases              ScheduledJobLease[]               @relation("ScheduledJobLeaseActor")
   privacyRequestsForSubject       PrivacyRequest[]                  @relation("PrivacyRequestSubject")
@@ -1180,6 +1181,7 @@ model RetreatDate {
   instructorAssignments    RetreatDateInstructorAssignment[]
   liveAttendance           RetreatLiveAttendance[]
   liveChatMessages         RetreatLiveChatMessage[]
+  questions                WorkshopQuestion[]
   emailSends               EventEmailSend[]
   messages                 EventMessage[]
 
@@ -1669,6 +1671,34 @@ model RetreatLiveChatMessage {
   @@index([retreatDateId, createdAt])
   @@index([senderUserId, createdAt])
   @@index([expiresAt])
+}
+
+enum WorkshopQuestionStatus {
+  open
+  answered
+  dismissed
+}
+
+/// Private to the asker and hosts. Sharing shows `sharedText` and the answer, never the asker.
+model WorkshopQuestion {
+  id            String                 @id @default(cuid())
+  retreatDateId String
+  askerUserId   String
+  /// Set when a host adds a chat message. Chat is deleted sooner, so this is not a relation.
+  chatMessageId String?                @unique
+  text          String                 @db.VarChar(1000)
+  status        WorkshopQuestionStatus @default(open)
+  answer        String?                @db.VarChar(4000)
+  sharedText    String?                @db.VarChar(1000)
+  sharedAt      DateTime?
+  createdAt     DateTime               @default(now())
+  updatedAt     DateTime               @updatedAt
+
+  retreatDate RetreatDate @relation(fields: [retreatDateId], references: [id], onDelete: Cascade)
+  asker       User        @relation(fields: [askerUserId], references: [id], onDelete: Cascade)
+
+  @@index([retreatDateId, createdAt])
+  @@index([askerUserId, createdAt])
 }
 
 model GiftPurchase {

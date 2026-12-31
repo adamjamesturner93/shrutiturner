@@ -10,6 +10,9 @@ import { Button } from "@/components/ui/button";
 import { PreJoinLobby } from "@/components/video/pre-join-lobby";
 import { useLiveStatus } from "@/hooks/use-live-status";
 import { LocalMediaPreview } from "@/components/video/local-media-preview";
+import { AttendeeQuestionList } from "@/components/workshop-questions";
+import { useWorkshopQuestions } from "@/hooks/use-workshop-questions";
+import type { LiveTeaching } from "@/lib/retreats/educational-settings";
 import { VideoRoom } from "@/components/video/video-room";
 
 export type RetreatLiveLanding = {
@@ -37,6 +40,7 @@ export type RetreatLiveLanding = {
   chatEnabled: boolean;
   isRecorded: boolean;
   peoplePerPage?: number | null;
+  teaching?: LiveTeaching | null;
   exerciseChecks?: boolean;
   recordingNotice: string | null;
   retentionNotice: string | null;
@@ -130,6 +134,19 @@ function RetreatReplay({ assetId, title }: { assetId: string; title: string }) {
         </p>
       ) : null}
     </StateCard>
+  );
+}
+
+function EndedQuestions({ retreatDateId }: { retreatDateId: string }) {
+  const { questions } = useWorkshopQuestions(`/api/retreats/live/${retreatDateId}/questions`);
+  if (!questions?.length) return null;
+  return (
+    <section aria-labelledby="workshop-questions" className="mt-6 w-full text-left">
+      <h2 id="workshop-questions" className="mb-3 text-xl">
+        Questions and answers
+      </h2>
+      <AttendeeQuestionList questions={questions} />
+    </section>
   );
 }
 
@@ -243,6 +260,9 @@ export function DashboardRetreatLive({
         <Button variant="outline" asChild>
           <Link href="/dashboard/events">Back to events</Link>
         </Button>
+        {initialData.teaching?.questions ? (
+          <EndedQuestions retreatDateId={initialData.retreatDateId} />
+        ) : null}
       </StateCard>
     );
   }
@@ -280,9 +300,11 @@ export function DashboardRetreatLive({
             <LocalMediaPreview cameraEnabled={initialCameraOn} micEnabled={!initialMuted} />
           </div>
           <div className="flex flex-wrap justify-center gap-3">
-            <Button variant="outline" onClick={() => setInitialMuted((value) => !value)}>
-              {initialMuted ? "Unmute" : "Mute"}
-            </Button>
+            {initialData.teaching ? null : (
+              <Button variant="outline" onClick={() => setInitialMuted((value) => !value)}>
+                {initialMuted ? "Unmute" : "Mute"}
+              </Button>
+            )}
             <Button variant="outline" onClick={() => setInitialCameraOn((value) => !value)}>
               {initialCameraOn ? "Stop video" : "Start video"}
             </Button>
@@ -317,6 +339,9 @@ export function DashboardRetreatLive({
         isRecorded={initialData.isRecorded}
         chatEnabled={initialData.chatEnabled}
         peoplePerPage={initialData.peoplePerPage}
+        teaching={initialData.teaching}
+        questionsEndpoint={`/api/retreats/live/${initialData.retreatDateId}/questions`}
+        onStatusChanged={refresh}
         onLeave={() => setEntered(false)}
       />
     );
@@ -336,6 +361,8 @@ export function DashboardRetreatLive({
       defaultCameraOff={initialData.defaultCameraOff}
       isRecorded={initialData.isRecorded}
       chatEnabled={initialData.chatEnabled}
+      joinsMuted={Boolean(initialData.teaching)}
+      includesExercise={!initialData.teaching || initialData.exerciseChecks !== false}
       onJoin={(settings) => {
         if (Date.now() >= deadline) {
           setExpired(true);

@@ -19,6 +19,7 @@ test("an educational workshop is set up, described to buyers and repeated", asyn
   test.setTimeout(240_000);
   const key = randomUUID();
   const email = `e2e-educational-${key}@example.com`;
+  const askerEmail = `e2e-educational-asker-${key}@example.com`;
   const slug = `e2e-educational-${key}`;
   const title = `Sleep and stress ${key}`;
   const content = parseRetreatExperienceContent({
@@ -118,7 +119,67 @@ test("an educational workshop is set up, described to buyers and repeated", asyn
       ).toBeLessThanOrEqual(0);
     }
 
+    // Helpers and questions.
+    const asker = await db.user.create({
+      data: { email: askerEmail, firstName: "Asha", emailVerified: new Date() },
+    });
+    await db.workshopQuestion.create({
+      data: { retreatDateId: workshop.id, askerUserId: asker.id, text: "Does caffeine matter?" },
+    });
+    for (const width of [390, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`/admin/retreats/${workshop.id}?section=delivery`);
+      await expect(page.getByText("Does caffeine matter?")).toBeVisible();
+      await expectAccessible(page, 'section[aria-labelledby="helpers-heading"]');
+      await expectAccessible(page, 'section[aria-labelledby="questions-heading"]');
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+      ).toBeLessThanOrEqual(0);
+    }
+    const helpers = page.getByRole("region", { name: "Helpers" });
+    await helpers.getByLabel("Helper’s email address").fill(`nobody-${key}@example.com`);
+    await helpers.getByRole("button", { name: "Add helper" }).click();
+    await expect(helpers.getByRole("alert")).toContainText("Nobody with a confirmed account");
+    await helpers.getByLabel("Helper’s email address").fill(askerEmail);
+    await helpers.getByLabel("Helper’s email address").press("Enter");
+    await expect(helpers.getByRole("status")).toContainText("Helper added.");
+    if (process.env.LIVE_TEACHING_PICTURES)
+      await page.screenshot({
+        path: `${process.env.LIVE_TEACHING_PICTURES}/7-admin.png`,
+        fullPage: true,
+      });
+    await helpers.getByRole("button", { name: "Remove Asha as a helper" }).click();
+    await expect(helpers.getByText("No helpers yet.")).toBeVisible();
+
+    const questions = page.getByRole("region", { name: "Questions", exact: true });
+    await questions.getByRole("button", { name: "Write an answer" }).click();
+    await questions.getByLabel("Answer", { exact: true }).fill("Yes, avoid it after lunch.");
+    await questions.getByRole("button", { name: "Save for the asker only" }).click();
+    // The development server builds this address the first time it is used.
+    await expect(questions.getByText("No unanswered questions.")).toBeVisible({ timeout: 60_000 });
+    expect(
+      await db.workshopQuestion.findFirstOrThrow({ where: { retreatDateId: workshop.id } })
+    ).toMatchObject({
+      status: "answered",
+      answer: "Yes, avoid it after lunch.",
+      sharedAt: null,
+    });
+    const download = page.waitForEvent("download");
+    await questions.getByRole("link", { name: "Download as a spreadsheet" }).click();
+    expect((await download).suggestedFilename()).toBe(`${slug}-questions.csv`);
+
     // An existing workshop has none of this.
+    await page.goto(`/admin/retreats/${ordinary.id}?section=delivery`);
+    await expect(page.getByText("Online room", { exact: true })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Helpers" })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Questions", exact: true })).toHaveCount(0);
+    expect(
+      (
+        await page.request.patch(`/api/retreats/host/${ordinary.id}/teaching`, {
+          data: { attendeesMayUnmute: false },
+        })
+      ).status()
+    ).toBe(404);
     await page.goto(`/admin/retreats/${ordinary.id}?section=setup`);
     await expect(page.getByRole("heading", { name: "Published event setup" })).toBeVisible();
     await expect(page.getByRole("region", { name: "Workshop settings" })).toHaveCount(0);
@@ -169,5 +230,6 @@ test("an educational workshop is set up, described to buyers and repeated", asyn
     await db.authChallenge.deleteMany({ where: { email } });
     await db.adminActionLog.deleteMany({ where: { actorUserId: admin.id } });
     await db.user.delete({ where: { id: admin.id } });
+    await db.user.deleteMany({ where: { email: askerEmail } });
   }
 });
