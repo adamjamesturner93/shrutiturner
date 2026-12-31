@@ -197,8 +197,8 @@ function getPrivacyExportSections(exportData: PrivacyExportData): Array<{
       data: exportData.contactSubmissions,
     },
     { key: "gift-purchases", fileName: "gift-purchases.json", data: exportData.giftPurchases },
-    // Exports made before workshops took questions don't have this section.
-    ...("workshopQuestions" in exportData
+    // Only for people who asked something. Older stored exports don't have it at all.
+    ...(exportData.workshopQuestions?.length
       ? [
           {
             key: "workshop-questions",

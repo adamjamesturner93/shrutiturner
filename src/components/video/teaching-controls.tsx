@@ -1,8 +1,8 @@
 "use client";
 
 const option = (active: boolean) =>
-  `rounded-md px-3 py-2 transition-colors disabled:cursor-wait disabled:opacity-60 ${
-    active ? "bg-white text-black" : "text-white hover:bg-white/10"
+  `rounded-md px-3 py-2 text-sm transition-colors disabled:cursor-wait disabled:opacity-60 ${
+    active ? "bg-white font-medium text-black" : "font-normal text-white/75 hover:bg-white/10"
   }`;
 
 function Choice({
@@ -22,8 +22,8 @@ function Choice({
 }) {
   return (
     <div>
-      <p className="font-medium text-white">{title}</p>
-      <p className="mt-0.5 text-white/80">{help}</p>
+      <p className="text-sm font-medium text-white">{title}</p>
+      <p className="mt-0.5 text-white/75">{help}</p>
       <div
         role="group"
         aria-label={title}
@@ -69,7 +69,7 @@ export function TeachingControls({
   return (
     <section
       aria-label="Workshop controls"
-      className="shrink-0 space-y-3 border-b border-white/10 px-3 py-3 text-xs"
+      className="shrink-0 space-y-5 border-b border-white/10 px-3 py-3 text-xs"
     >
       <Choice
         title="Attendee microphones"
@@ -86,7 +86,7 @@ export function TeachingControls({
       <button
         type="button"
         onClick={onMuteAll}
-        className="rounded-lg border border-white/30 px-3 py-2 text-white hover:bg-white/10"
+        className="rounded-lg border border-white/30 px-3 py-2 text-sm font-normal text-white hover:bg-white/10"
       >
         Mute all attendees
       </button>

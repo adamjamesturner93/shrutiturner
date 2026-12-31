@@ -155,7 +155,8 @@ test("an educational workshop is set up, described to buyers and repeated", asyn
     await questions.getByRole("button", { name: "Write an answer" }).click();
     await questions.getByLabel("Answer", { exact: true }).fill("Yes, avoid it after lunch.");
     await questions.getByRole("button", { name: "Save for the asker only" }).click();
-    await expect(questions.getByText("No unanswered questions.")).toBeVisible();
+    // The development server builds this address the first time it is used.
+    await expect(questions.getByText("No unanswered questions.")).toBeVisible({ timeout: 60_000 });
     expect(
       await db.workshopQuestion.findFirstOrThrow({ where: { retreatDateId: workshop.id } })
     ).toMatchObject({

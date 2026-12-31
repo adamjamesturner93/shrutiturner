@@ -1250,7 +1250,7 @@ export function VideoRoom({
               type="button"
               aria-pressed={tab === key}
               onClick={() => setPanelTab(key)}
-              className={`rounded-md px-2.5 py-1.5 text-sm ${tab === key ? "bg-white text-black" : "text-white hover:bg-white/10"}`}
+              className={`rounded-md px-2.5 py-1.5 text-sm ${tab === key ? "bg-white font-medium text-black" : "font-normal text-white/75 hover:bg-white/10 hover:text-white"}`}
             >
               {label}
             </button>
