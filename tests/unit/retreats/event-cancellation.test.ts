@@ -42,8 +42,24 @@ vi.mock("@/lib/app-url", () => ({
   buildAbsoluteUrl: (path: string) => `https://studio.example${path}`,
 }));
 
-const { cancelAdminRetreatEvent, getAdminRetreatCancellationPreview } =
-  await import("@/lib/retreats/event-cancellation");
+const {
+  cancelAdminRetreatEvent,
+  getAdminRetreatCancellationPreview,
+  retryPendingEventCancellationRefunds,
+} = await import("@/lib/retreats/event-cancellation");
+
+type Row = { id: string; requestedAt: Date };
+type Find = { where: { id: { notIn: string[] } }; take: number };
+/** Returns waiting refunds the way the database would: untried ones, oldest first. */
+const waiting = (rows: Row[]) => async (query: Find) =>
+  rows.filter((row) => !query.where.id.notIn.includes(row.id)).slice(0, query.take);
+const refundRow = (id: string, minute: number) => ({
+  id,
+  requestedAt: new Date(Date.UTC(2027, 0, 1, 10, minute)),
+  requestedByUserId: "admin_1",
+  reviewedByUserId: null,
+  reason: "Unavailable",
+});
 
 describe("admin retreat event cancellation", () => {
   beforeEach(() => {
@@ -61,6 +77,42 @@ describe("admin retreat event cancellation", () => {
     approveGiftMock.mockResolvedValue({ status: "completed" });
     sendEmailMock.mockResolvedValue({ id: "email" });
     createLogMock.mockResolvedValue(undefined);
+    db.retreatCancellationRequest.findMany.mockResolvedValue([]);
+    db.giftCancellationRequest.findMany.mockResolvedValue([]);
+  });
+
+  it("refunds everyone in one run, oldest first, without repeating a failed refund", async () => {
+    const bookings = Array.from({ length: 30 }, (_, index) => refundRow(`booking_${index}`, index));
+    const gifts = [refundRow("gift_early", 0), refundRow("gift_late", 40)];
+    db.retreatCancellationRequest.findMany.mockImplementation(waiting(bookings));
+    db.giftCancellationRequest.findMany.mockImplementation(waiting(gifts));
+    approveBookingMock.mockImplementation(async ({ requestId }) => {
+      if (requestId === "booking_3") throw new Error("Stripe is unavailable");
+    });
+
+    expect(await retryPendingEventCancellationRefunds()).toEqual({
+      processed: 32,
+      succeeded: 31,
+      failed: 1,
+    });
+    expect(approveBookingMock).toHaveBeenCalledTimes(30);
+    expect(approveGiftMock).toHaveBeenCalledTimes(2);
+    // The early gift goes with the first batch, not after all 30 bookings.
+    expect(approveGiftMock.mock.invocationCallOrder[0]).toBeLessThan(
+      approveBookingMock.mock.invocationCallOrder[5]
+    );
+  });
+
+  it("stops at its time limit and leaves the rest for the next run", async () => {
+    db.retreatCancellationRequest.findMany.mockImplementation(
+      waiting(Array.from({ length: 30 }, (_, index) => refundRow(`booking_${index}`, index)))
+    );
+    expect(await retryPendingEventCancellationRefunds({ timeBudgetMs: 0 })).toMatchObject({
+      processed: 0,
+    });
+    expect(await retryPendingEventCancellationRefunds({ limit: 7 })).toMatchObject({
+      processed: 7,
+    });
   });
 
   it("previews both guests and remaining captured funds without making changes", async () => {
@@ -198,6 +250,12 @@ describe("admin retreat event cancellation", () => {
       ],
     });
 
+    db.retreatCancellationRequest.findMany.mockImplementation(
+      waiting([refundRow("booking-request-booking_paid", 0)])
+    );
+    db.giftCancellationRequest.findMany.mockImplementation(
+      waiting([refundRow("gift-request-gift_paid", 0)])
+    );
     const result = await cancelAdminRetreatEvent({
       retreatDateId: "date_1",
       actorUserId: "admin_1",

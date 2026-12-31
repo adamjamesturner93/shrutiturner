@@ -31,6 +31,9 @@ const dbTransactionMock = vi.fn();
 
 const stripeCustomerCreateMock = vi.fn();
 const stripeCheckoutSessionCreateMock = vi.fn();
+const stripeCheckoutSessionListMock = vi.fn();
+const stripeCheckoutSessionExpireMock = vi.fn();
+const stripeCheckoutSessionRetrieveMock = vi.fn();
 const stripeSubscriptionRetrieveMock = vi.fn();
 const stripeSubscriptionListMock = vi.fn();
 const stripeSubscriptionUpdateMock = vi.fn();
@@ -115,6 +118,9 @@ vi.mock("@/lib/billing/stripe-client", () => ({
     checkout: {
       sessions: {
         create: stripeCheckoutSessionCreateMock,
+        list: stripeCheckoutSessionListMock,
+        expire: stripeCheckoutSessionExpireMock,
+        retrieve: stripeCheckoutSessionRetrieveMock,
       },
     },
     subscriptions: {
@@ -205,6 +211,8 @@ describe("billing-service Stripe integration", () => {
       },
     });
     stripeSubscriptionListMock.mockResolvedValue({ data: [] });
+    stripeCheckoutSessionListMock.mockResolvedValue({ data: [] });
+    stripeCheckoutSessionExpireMock.mockResolvedValue({ status: "expired" });
     stripeSubscriptionUpdateMock.mockResolvedValue({
       id: "sub_123",
       cancel_at: 1772582400,
@@ -252,6 +260,7 @@ describe("billing-service Stripe integration", () => {
     sendPostmarkReactEmailMock.mockResolvedValue({ id: "email_123" });
     dbTransactionMock.mockImplementation(async (callback) =>
       callback({
+        $queryRaw: vi.fn(),
         coachingApplication: { update: coachingApplicationUpdateMock },
         coachingClientProfile: {
           update: coachingClientProfileUpdateMock,
@@ -297,6 +306,51 @@ describe("billing-service Stripe integration", () => {
         }),
       })
     );
+  });
+
+  it("closes an earlier coaching payment page before opening another", async () => {
+    stripeCheckoutSessionListMock.mockResolvedValue({
+      data: [
+        { id: "cs_first_tab", metadata: { kind: "coaching" } },
+        { id: "cs_retreat", metadata: { kind: "retreat_instalment" } },
+      ],
+    });
+    await createCoachingCheckoutSession("user_123", "application_123");
+    expect(stripeCheckoutSessionExpireMock.mock.calls).toEqual([["cs_first_tab"]]);
+    expect(stripeCheckoutSessionExpireMock.mock.invocationCallOrder[0]).toBeLessThan(
+      stripeCheckoutSessionCreateMock.mock.invocationCallOrder[0]
+    );
+  });
+
+  it("does not open a second payment page while the first is being paid", async () => {
+    stripeCheckoutSessionListMock.mockResolvedValue({
+      data: [{ id: "cs_first_tab", metadata: { kind: "coaching" } }],
+    });
+    stripeCheckoutSessionExpireMock.mockRejectedValue(new Error("not open"));
+    stripeCheckoutSessionRetrieveMock.mockResolvedValue({ status: "complete" });
+    await expect(createCoachingCheckoutSession("user_123", "application_123")).rejects.toThrow(
+      "COACHING_PAYMENT_PROCESSING"
+    );
+    expect(stripeCheckoutSessionCreateMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["active", true],
+    ["past_due", true],
+    ["canceled", false],
+  ])("treats a %s coaching subscription as already paying: %s", async (status, blocked) => {
+    stripeSubscriptionListMock.mockResolvedValue({
+      data: [
+        {
+          status,
+          metadata: { coachingOfferKey: "one_to_one_coaching" },
+          items: { data: [{ price: { id: "price_from_last_year" } }] },
+        },
+      ],
+    });
+    const checkout = createCoachingCheckoutSession("user_123", "application_123");
+    if (blocked) await expect(checkout).rejects.toThrow("COACHING_ALREADY_SUBSCRIBED");
+    else await expect(checkout).resolves.toMatchObject({ sessionId: "cs_membership" });
   });
 
   it("creates an idempotent Stripe checkout when a pro-bono client starts paid billing", async () => {

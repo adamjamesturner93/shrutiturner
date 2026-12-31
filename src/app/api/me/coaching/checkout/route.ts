@@ -26,7 +26,7 @@ export async function POST(request: Request) {
     ]);
 
     const checkout = await createCoachingCheckoutSession(user.id, body.applicationId, {
-      successPath: "/dashboard/coaching?checkout=success",
+      successPath: "/dashboard/coaching?checkout=success&session_id={CHECKOUT_SESSION_ID}",
       cancelPath: "/dashboard/coaching?checkout=cancelled",
     });
 
@@ -38,6 +38,21 @@ export async function POST(request: Request) {
     if (error instanceof Error && error.message === "COACHING_APPLICATION_NOT_APPROVED") {
       return NextResponse.json(
         { message: "This coaching recommendation is not ready for payment yet." },
+        { status: 409 }
+      );
+    }
+    if (error instanceof Error && error.message === "COACHING_ALREADY_SUBSCRIBED") {
+      return NextResponse.json(
+        {
+          message:
+            "You already have a coaching subscription, so there is nothing more to pay. If this page doesn't show it within a few minutes, please contact Shruti.",
+        },
+        { status: 409 }
+      );
+    }
+    if (error instanceof Error && error.message === "COACHING_PAYMENT_PROCESSING") {
+      return NextResponse.json(
+        { message: "Your payment is being confirmed. You do not need to pay again." },
         { status: 409 }
       );
     }

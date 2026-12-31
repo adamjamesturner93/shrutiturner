@@ -356,13 +356,22 @@ test.describe("The Nature of Connection", () => {
 
   test("a pair takes both remaining places", async ({ page }) => {
     const slug = lastPairSlug(test.info().project.name);
-    const buyer = newEmail("last");
+    const fillPair = async (buyer: string) => {
+      await fillBuyer(page, buyer);
+      await page.locator("#guestTwoFirstName").fill("Sam");
+      await page.locator("#guestTwoLastName").fill("Lee");
+      await page.locator("#guestTwoEmail").fill(newEmail("last-guest"));
+      await pay(page, /£50/, 5000);
+    };
     await page.goto(checkout(2, slug));
-    await fillBuyer(page, buyer);
-    await page.locator("#guestTwoFirstName").fill("Sam");
-    await page.locator("#guestTwoLastName").fill("Lee");
-    await page.locator("#guestTwoEmail").fill(newEmail("last-guest"));
-    await pay(page, /£50/, 5000);
+    const changedMind = newEmail("changed-mind");
+    await fillPair(changedMind);
+    // Going back frees both places, so the same buyer can book them straight away.
+    await page.getByRole("link", { name: "Back to the website" }).click();
+    await expect(page.getByText(/Checkout was cancelled/)).toHaveCount(1);
+    await expect(page).not.toHaveURL(/hold=/);
+    expect((await bookingFor(changedMind)).bookingStatus).toBe("cancelled");
+    await fillPair(newEmail("last"));
     await page.getByRole("button", { name: "Pay", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Payment received" })).toBeVisible();
     const date = await db.retreatDate.findFirstOrThrow({ where: { retreatSlug: slug } });
