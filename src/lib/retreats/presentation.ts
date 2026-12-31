@@ -142,13 +142,11 @@ export function getEventNoun(
 export function formatEventDates(event: EventDates) {
   const dates = formatRetreatDateTimeRange(event.startsAt, event.endsAt, event.timezone);
   if (event.retreatType !== "online" && event.eventKind !== "online_workshop") return dates;
-  const zone = new Intl.DateTimeFormat("en-GB", {
-    timeZone: event.timezone || DEFAULT_RETREAT_TIMEZONE,
-    timeZoneName: "short",
-  })
-    .formatToParts(new Date(event.startsAt))
-    .find((part) => part.type === "timeZoneName")?.value;
-  return zone ? `${dates} (${zone})` : dates;
+  // Browsers and the server abbreviate the same timezone differently ("GMT", "GMT+0").
+  const timezone = event.timezone || DEFAULT_RETREAT_TIMEZONE;
+  const place =
+    timezone === "Europe/London" ? "UK" : timezone.split("/").pop()!.replaceAll("_", " ");
+  return `${dates} (${place} time)`;
 }
 
 export function getRetreatCardDateLabels(

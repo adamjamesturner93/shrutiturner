@@ -151,7 +151,7 @@ describe("booking messages and links", () => {
   });
 
   it.each<[RetreatEventKind, string, string, RegExp]>([
-    ["online_workshop", "workshop", "10:00-11:30 14th February 2098 (GMT)", /\/setup$/],
+    ["online_workshop", "workshop", "10:00-11:30 14th February 2098 (UK time)", /\/setup$/],
     ["in_person_workshop", "workshop", "10:00-11:30 14th February 2098", /retreats\/[^/]+$/],
     ["day_retreat", "retreat", "10:00-11:30 14th February 2098", /retreats\/[^/]+$/],
     ["residential_retreat", "retreat", "10:00-11:30 14th February 2098", /retreats\/[^/]+$/],

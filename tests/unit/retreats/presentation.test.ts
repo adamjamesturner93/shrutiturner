@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { RetreatCombinedContent, RetreatRoomOptionContent } from "@/lib/content/types";
 import {
+  formatEventDates,
   formatRetreatDateTimeRange,
   getRetreatCardDateLabels,
   getRetreatPriceSummary,
@@ -209,5 +210,20 @@ describe("retreat date and time presentation", () => {
         "UTC"
       )
     ).toBe(`08:30-11:00 ${ordinal} October 2027`);
+  });
+});
+
+describe("formatEventDates", () => {
+  const event = { startsAt: "2027-02-14T10:00:00Z", endsAt: "2027-02-14T11:30:00Z" };
+  it.each([
+    [undefined, "10:00-11:30 14th February 2027 (UK time)"],
+    ["America/New_York", "05:00-06:30 14th February 2027 (New York time)"],
+  ])("names the timezone of an online event in %s", (timezone, expected) => {
+    expect(formatEventDates({ ...event, timezone, retreatType: "online" })).toBe(expected);
+  });
+  it("leaves the timezone out in person", () => {
+    expect(formatEventDates({ ...event, eventKind: "in_person_workshop" })).toBe(
+      "10:00-11:30 14th February 2027"
+    );
   });
 });
