@@ -1516,6 +1516,25 @@ export async function getOperationalRetreatBySlug(
   return buildOperationalRetreatFromTemplate({ template, dates: operationalDates, venues });
 }
 
+/** An event page that existed but can no longer be booked. Never a draft, cancelled or unopened one. */
+export async function getClosedRetreatBySlug(slug: string) {
+  "use cache";
+  cacheLife({ stale: 30, revalidate: 60, expire: 300 });
+  cacheTag("retreats-public");
+
+  const now = new Date();
+  const date = await db.retreatDate.findFirst({
+    where: {
+      OR: [{ experience: { slug } }, { experienceId: null, retreatSlug: slug }],
+      status: { in: ["open", "sold_out", "closed", "completed"] },
+      AND: [{ OR: [{ bookingOpensAt: null }, { bookingOpensAt: { lte: now } }] }],
+    },
+    orderBy: { startsAt: "desc" },
+    select: { retreatTitleSnapshot: true, endsAt: true },
+  });
+  return date ? { title: date.retreatTitleSnapshot, ended: date.endsAt <= now } : null;
+}
+
 export async function listOperationalRetreats(): Promise<RetreatCombinedContent[]> {
   "use cache";
   cacheLife({ stale: 30, revalidate: 60, expire: 300 });

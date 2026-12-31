@@ -2,8 +2,9 @@ import { getApprovedTestimonials } from "@/lib/content/testimonials";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { RetreatClosedPage } from "@/views/retreat-closed";
 import { RetreatDetailPage } from "@/views/retreat-detail";
-import { getOperationalRetreatBySlug } from "@/lib/retreats/service";
+import { getClosedRetreatBySlug, getOperationalRetreatBySlug } from "@/lib/retreats/service";
 import { JsonLd } from "@/components/json-ld";
 import { createRetreatEventSchemas } from "@/lib/seo/structured-data";
 import RetreatDetailLoading from "./loading";
@@ -16,7 +17,12 @@ type RetreatPageProps = {
 export async function generateMetadata({ params }: RetreatPageProps): Promise<Metadata> {
   const { slug } = await params;
   const retreat = await getOperationalRetreatBySlug(slug);
-  if (!retreat) return {};
+  if (!retreat) {
+    const closed = await getClosedRetreatBySlug(slug);
+    return closed
+      ? { title: { absolute: `${closed.title} | Shruti Turner` }, robots: { index: false } }
+      : {};
+  }
 
   return {
     title: { absolute: retreat.seoTitle || `${retreat.title} | Shruti Turner` },
@@ -52,7 +58,11 @@ async function RetreatContent({ params, searchParams }: RetreatPageProps) {
   const { slug } = await params;
   const { date } = await searchParams;
   const retreat = await getOperationalRetreatBySlug(slug);
-  if (!retreat) notFound();
+  if (!retreat) {
+    const closed = await getClosedRetreatBySlug(slug);
+    if (!closed) notFound();
+    return <RetreatClosedPage {...closed} />;
+  }
   const testimonials = retreat.testimonialIds?.length
     ? await getApprovedTestimonials("retreats-workshops", retreat.testimonialIds)
     : await getApprovedTestimonials(

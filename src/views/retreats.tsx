@@ -24,6 +24,7 @@ import { Button } from "@/components/ui/button";
 import { getRetreatCardImageSrc, getRetreatImageStyle } from "@/lib/retreats/images";
 import { getEffectiveRetreatRatePricePence } from "@/lib/retreats/pricing";
 import {
+  getPlacesLabel,
   getRetreatCardDateLabels,
   getRetreatRoomRatePlans,
   getRetreatStartingPrice,
@@ -270,6 +271,7 @@ export function RetreatsPage({ retreats, now, faqs, testimonials = [] }: Retreat
               const rates = ticket ? getRetreatRoomRatePlans(ticket) : [];
               const one = rates.find((rate) => rate.guestCount === 1);
               const two = rates.find((rate) => rate.guestCount === 2);
+              const placesLabel = getPlacesLabel(date);
               const LocationIcon = isOnline ? MonitorPlay : MapPin;
               return (
                 <article
@@ -295,6 +297,11 @@ export function RetreatsPage({ retreats, now, faqs, testimonials = [] }: Retreat
                     <span className="bg-background text-foreground absolute bottom-4 left-4 rounded-full px-3 py-1.5 text-xs font-medium shadow-sm">
                       {getFormatLabel(retreat, date)}
                     </span>
+                    {placesLabel ? (
+                      <span className="bg-brand-dark text-brand-white absolute right-4 bottom-4 rounded-full px-3 py-1.5 text-xs font-medium shadow-sm">
+                        {placesLabel}
+                      </span>
+                    ) : null}
                   </div>
                   <div className="flex flex-1 flex-col p-6">
                     <h3
