@@ -68,3 +68,46 @@ test("admin retreat list and detail show the event-local start and end times", a
   await expect(page.getByRole("heading", { level: 1, name: "The Middle Ground" })).toBeVisible();
   await expect(page.getByText(MIDDLE_GROUND_DATE_TIME, { exact: true }).first()).toBeVisible();
 });
+
+test.describe("from another timezone", () => {
+  test.use({ timezoneId: "America/New_York" });
+
+  test("early-bird deadlines are shown and saved in the event's own time", async ({ page }) => {
+    const email = `${EMAIL_PREFIX}${Date.now()}@example.com`;
+    await db.user.create({ data: { email, role: "admin", emailVerified: new Date() } });
+    const date = await db.retreatDate.findFirstOrThrow({
+      where: { retreatTitleSnapshot: "The Middle Ground" },
+      include: { roomOptions: { include: { ratePlans: true } } },
+    });
+    const ratePlan = date.roomOptions[0].ratePlans[0];
+    const original = {
+      earlyBirdPricePence: ratePlan.earlyBirdPricePence,
+      earlyBirdEndsAt: ratePlan.earlyBirdEndsAt,
+    };
+    // 17:00 in London, during summer time.
+    await db.retreatRatePlan.update({
+      where: { id: ratePlan.id },
+      data: { earlyBirdPricePence: 100, earlyBirdEndsAt: new Date("2099-05-01T16:00:00Z") },
+    });
+    try {
+      await signInAsAdmin(page, email);
+      let saved: { ratePlans: Array<{ ratePlanId: string; earlyBirdEndsAt: string }> } | undefined;
+      await page.route(`**/api/admin/retreats/${date.id}`, async (route) => {
+        if (route.request().method() !== "PATCH") return route.continue();
+        saved = route.request().postDataJSON();
+        await route.fulfill({ status: 400, json: { message: "Not saved in this test" } });
+      });
+      await page.goto(`/admin/retreats/${date.id}?section=setup&step=rooms`);
+      await page.getByText("Early-bird prices · optional").click();
+      const deadline = page.locator(`#early-end-${ratePlan.id}`);
+      await expect(deadline).toHaveValue("2099-05-01T17:00");
+      await deadline.fill("2099-05-02T09:30");
+      await page.getByRole("button", { name: "Save early-bird prices" }).click();
+      await expect
+        .poll(() => saved?.ratePlans.find((plan) => plan.ratePlanId === ratePlan.id))
+        .toMatchObject({ earlyBirdEndsAt: "2099-05-02T08:30:00.000Z" });
+    } finally {
+      await db.retreatRatePlan.update({ where: { id: ratePlan.id }, data: original });
+    }
+  });
+});

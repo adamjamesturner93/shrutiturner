@@ -12,7 +12,7 @@ import { ImageWithFallback } from "@/components/figma/ImageWithFallback";
 import { getRetreatCardImageSrc, getRetreatCardImagePosition } from "@/lib/retreats/images";
 import { useRouter, useSearchParams } from "next/navigation";
 import { signOut } from "next-auth/react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   ArrowLeft,
@@ -228,6 +228,8 @@ export function RetreatCheckoutPage({
     invitationDelivery: "recipient" as "recipient" | "buyer",
   });
 
+  const prefilledUserId = useRef("");
+
   useEffect(() => {
     if (!retreat) return;
     if (invalidQueryDate && !selectedDateId) return;
@@ -288,7 +290,9 @@ export function RetreatCheckoutPage({
   }, [purchaseMode, selectedDate]);
 
   useEffect(() => {
-    if (!user) return;
+    // Once only, so a detail the buyer clears stays clear.
+    if (!user || prefilledUserId.current === user.id) return;
+    prefilledUserId.current = user.id;
     setFormData((current) => ({
       ...current,
       purchaserFirstName: current.purchaserFirstName || user.firstName || "",
@@ -424,9 +428,9 @@ export function RetreatCheckoutPage({
   const balanceAmountPence = isPayingInFull ? 0 : depositBalanceAmountPence;
   const termsSatisfied = Boolean(termsState ? termsState.isCurrent : formData.agreedToTerms);
 
-  const purchaserFirstName = formData.purchaserFirstName || user?.firstName || "";
-  const purchaserLastName = formData.purchaserLastName || user?.lastName || "";
-  const purchaserEmail = formData.purchaserEmail || user?.email || "";
+  const purchaserFirstName = formData.purchaserFirstName;
+  const purchaserLastName = formData.purchaserLastName;
+  const purchaserEmail = formData.purchaserEmail;
   const bookingForAnotherAttendee =
     requiresPracticalRegistration && formData.bookingForAnotherAttendee;
   const attendeeFirstName = bookingForAnotherAttendee

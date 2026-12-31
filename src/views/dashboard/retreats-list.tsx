@@ -12,15 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import type { RetreatBookingSummaryDto, RetreatGiftPurchaseSummaryDto } from "@/lib/api/types";
-
-function formatDateRange(start: string, end: string) {
-  const formatter = new Intl.DateTimeFormat("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
-  return `${formatter.format(new Date(start))} - ${formatter.format(new Date(end))}`;
-}
+import { formatEventDates, getEventNoun } from "@/lib/retreats/presentation";
 
 function formatCurrency(pence: number) {
   return new Intl.NumberFormat("en-GB", {
@@ -195,9 +187,8 @@ export function DashboardRetreats({
           <DialogContent>
             <DialogTitle>Request gift cancellation</DialogTitle>
             <DialogDescription>
-              {giftToCancel?.retreatTitle} —{" "}
-              {giftToCancel ? formatDateRange(giftToCancel.startsAt, giftToCancel.endsAt) : ""}. The
-              gift stays reserved until Shruti reviews your request. Any refund is confirmed
+              {giftToCancel?.retreatTitle} — {giftToCancel ? formatEventDates(giftToCancel) : ""}.
+              The gift stays reserved until Shruti reviews your request. Any refund is confirmed
               separately.
             </DialogDescription>
             <label className="space-y-2">
@@ -286,7 +277,7 @@ export function DashboardRetreats({
                           </span>
                           <span className="flex items-center gap-1.5">
                             <Calendar className="h-4 w-4" />
-                            {formatDateRange(booking.startsAt, booking.endsAt)}
+                            {formatEventDates(booking)}
                           </span>
                         </div>
                       </div>
@@ -386,14 +377,16 @@ export function DashboardRetreats({
                           <ArrowRight className="ml-2 h-4 w-4" />
                         </Link>
                       </Button>
-                      <Button asChild variant="outline" className="w-full">
-                        <Link
-                          href={`/retreats/${booking.retreatSlug}${booking.retreatDateId ? `?date=${encodeURIComponent(booking.retreatDateId)}` : ""}`}
-                        >
-                          Public retreat page
-                          <ArrowRight className="ml-2 h-4 w-4" />
-                        </Link>
-                      </Button>
+                      {booking.eventPageAvailable ? (
+                        <Button asChild variant="outline" className="w-full">
+                          <Link
+                            href={`/retreats/${booking.retreatSlug}${booking.retreatDateId ? `?date=${encodeURIComponent(booking.retreatDateId)}` : ""}`}
+                          >
+                            Public {getEventNoun(booking)} page
+                            <ArrowRight className="ml-2 h-4 w-4" />
+                          </Link>
+                        </Button>
+                      ) : null}
                     </div>
                   </CardContent>
                 </Card>
@@ -405,7 +398,7 @@ export function DashboardRetreats({
         {gifts.length > 0 ? (
           <section className="space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-xl">Retreat gifts you purchased</h2>
+              <h2 className="text-xl">Gifts you purchased</h2>
               <Badge variant="outline">{gifts.length}</Badge>
             </div>
             <div className="space-y-4">
@@ -431,12 +424,12 @@ export function DashboardRetreats({
                           </span>
                           <span className="flex items-center gap-1.5">
                             <Calendar className="h-4 w-4" aria-hidden="true" />
-                            {formatDateRange(gift.startsAt, gift.endsAt)}
+                            {formatEventDates(gift)}
                           </span>
                         </div>
                       </div>
                       <p className="text-sm">
-                        {gift.roomType || "Retreat place"} · {gift.guestCount}{" "}
+                        {gift.roomType || "Place"} · {gift.guestCount}{" "}
                         {gift.guestCount === 1 ? "guest" : "guests"} ·{" "}
                         {formatCurrency(gift.totalPaidPence - gift.refundedAmountPence)} paid
                       </p>
@@ -478,14 +471,18 @@ export function DashboardRetreats({
                           {cancellingGiftId === gift.id ? "Sending…" : "Request cancellation"}
                         </Button>
                       ) : null}
-                      <Button asChild variant="outline">
-                        <Link
-                          href={`/retreats/${gift.retreatSlug}${gift.retreatDateId ? `?date=${encodeURIComponent(gift.retreatDateId)}` : ""}`}
-                        >
-                          Retreat details
-                          <ArrowRight className="ml-2 h-4 w-4" aria-hidden="true" />
-                        </Link>
-                      </Button>
+                      {gift.eventPageAvailable ? (
+                        <Button asChild variant="outline">
+                          <Link
+                            href={`/retreats/${gift.retreatSlug}${gift.retreatDateId ? `?date=${encodeURIComponent(gift.retreatDateId)}` : ""}`}
+                          >
+                            {getEventNoun(gift) === "workshop"
+                              ? "Workshop details"
+                              : "Retreat details"}
+                            <ArrowRight className="ml-2 h-4 w-4" aria-hidden="true" />
+                          </Link>
+                        </Button>
+                      ) : null}
                     </div>
                   </CardContent>
                 </Card>

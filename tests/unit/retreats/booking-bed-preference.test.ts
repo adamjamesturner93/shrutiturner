@@ -762,6 +762,7 @@ describe("balance payment agreements", () => {
     balancePaymentUrlToken: "balance-token",
     balanceAmountPence: 67500,
     paymentStatus: "deposit_paid",
+    bookingStatus: "balance_due",
     purchaserEmail: "test@example.com",
     currency: "GBP",
     retreatDate: date,

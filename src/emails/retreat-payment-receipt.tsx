@@ -3,6 +3,7 @@ import { EmailLayout } from "./components/email-layout";
 import { bodyTextStyle, buttonStyle, headingStyle, mutedTextStyle } from "./styles";
 
 type RetreatPaymentReceiptEmailProps = {
+  eventNoun?: "retreat" | "workshop";
   firstName: string;
   retreatName: string;
   retreatDates: string;
@@ -18,11 +19,12 @@ export default function RetreatPaymentReceiptEmail({
   amountPaid,
   totalPaid,
   retreatDetailsUrl,
+  eventNoun = "retreat",
 }: RetreatPaymentReceiptEmailProps) {
   return (
     <EmailLayout preview={`Payment received for ${retreatName}`}>
       <Heading as="h1" style={{ ...headingStyle, fontSize: "24px", lineHeight: "1.3" }}>
-        Your retreat balance is paid.
+        Your {eventNoun} balance is paid.
       </Heading>
       <Text style={bodyTextStyle}>Hi {firstName},</Text>
       <Text style={bodyTextStyle}>
@@ -34,7 +36,7 @@ export default function RetreatPaymentReceiptEmail({
       </Section>
       <Section style={{ textAlign: "center" }}>
         <Link href={retreatDetailsUrl} style={buttonStyle}>
-          View retreat details
+          View your booking
         </Link>
       </Section>
     </EmailLayout>

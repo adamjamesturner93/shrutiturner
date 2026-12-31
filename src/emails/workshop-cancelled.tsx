@@ -8,7 +8,11 @@ export default function WorkshopCancelledEmail({
   purchaser,
   refundExpected = purchaser,
   supportUrl,
+  eventNoun = "workshop",
+  isOnline = false,
 }: {
+  eventNoun?: "retreat" | "workshop";
+  isOnline?: boolean;
   firstName: string;
   workshopName: string;
   purchaser: boolean;
@@ -18,12 +22,12 @@ export default function WorkshopCancelledEmail({
   return (
     <EmailLayout preview={`${workshopName} has been cancelled`}>
       <Heading as="h1" style={headingStyle}>
-        This workshop has been cancelled
+        This {eventNoun} has been cancelled
       </Heading>
       <Text style={bodyTextStyle}>Hi {firstName},</Text>
       <Text style={bodyTextStyle}>
-        Unfortunately, {workshopName} will not go ahead. Live-room and replay access have been
-        closed.
+        Unfortunately, {workshopName} will not go ahead.
+        {isOnline ? " Live-room and replay access have been closed." : ""}
       </Text>
       <Text style={bodyTextStyle}>
         {purchaser && refundExpected

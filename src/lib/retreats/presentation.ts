@@ -121,6 +121,36 @@ export function formatRetreatDateTimeRange(
   return `${startTime} ${formatRetreatFullDate(startsAt, timezone)} - ${endTime} ${formatRetreatFullDate(endsAt, timezone)}`;
 }
 
+type EventDates = {
+  startsAt: Date | string;
+  endsAt: Date | string;
+  timezone?: string;
+  eventKind?: string | null;
+  retreatType?: string | null;
+};
+
+/** What to call an event when writing to the people booked on it. */
+export function getEventNoun(
+  event: Pick<EventDates, "eventKind" | "retreatType">
+): "retreat" | "workshop" {
+  return event.retreatType === "online" || event.eventKind?.endsWith("_workshop")
+    ? "workshop"
+    : "retreat";
+}
+
+/** When an event happens, in its own timezone. Online events name it, as people join from anywhere. */
+export function formatEventDates(event: EventDates) {
+  const dates = formatRetreatDateTimeRange(event.startsAt, event.endsAt, event.timezone);
+  if (event.retreatType !== "online" && event.eventKind !== "online_workshop") return dates;
+  const zone = new Intl.DateTimeFormat("en-GB", {
+    timeZone: event.timezone || DEFAULT_RETREAT_TIMEZONE,
+    timeZoneName: "short",
+  })
+    .formatToParts(new Date(event.startsAt))
+    .find((part) => part.type === "timeZoneName")?.value;
+  return zone ? `${dates} (${zone})` : dates;
+}
+
 export function getRetreatCardDateLabels(
   start: string,
   end: string,

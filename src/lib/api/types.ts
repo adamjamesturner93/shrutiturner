@@ -198,6 +198,10 @@ export type RetreatBookingSummaryDto = {
   retreatSlug: string;
   retreatTitle: string;
   retreatType: string;
+  eventKind: string;
+  timezone: string;
+  /** False once the public page is closed, so nothing links to a missing page. */
+  eventPageAvailable: boolean;
   location: string;
   startsAt: string;
   endsAt: string;
@@ -262,6 +266,10 @@ export type RetreatGiftPurchaseSummaryDto = {
   retreatDateId?: string;
   retreatSlug: string;
   retreatTitle: string;
+  retreatType: string;
+  eventKind: string;
+  timezone: string;
+  eventPageAvailable: boolean;
   location: string;
   startsAt: string;
   endsAt: string;
@@ -537,7 +545,6 @@ export type AdminRetreatDetailDto = {
     deliveryTarget: string;
     deliveryEmailSentAt: string | null;
     liveReminder24hSentAt: string | null;
-    liveReminder1hSentAt: string | null;
     minimumRefundPence?: number;
     cancellationRequest: null | {
       manualReview?: boolean;
@@ -560,7 +567,6 @@ export type AdminRetreatDetailDto = {
     setupMissing: string[];
     liveAccessEnabled: boolean;
     liveReminder24hSentAt: string | null;
-    liveReminder1hSentAt: string | null;
     attendeeCount: number;
     roomType: string | null;
     roomOptionId: string | null;

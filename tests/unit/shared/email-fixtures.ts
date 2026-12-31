@@ -20,6 +20,7 @@ import CoachingPaymentReminderEmail from "@/emails/coaching-payment-reminder";
 import CoachingWaitlistLeftNotificationEmail from "@/emails/coaching-waitlist-left-notification";
 import ContactConfirmationEmail from "@/emails/contact-confirmation";
 import ContactNotificationEmail from "@/emails/contact-notification";
+import GiftPurchaseConfirmationEmail from "@/emails/gift-purchase-confirmation";
 import GiftRedemptionEmail from "@/emails/gift-redemption";
 import HealthProfileReviewRequestedEmail from "@/emails/health-profile-review-requested";
 import HealthProfileUpdatedNotificationEmail from "@/emails/health-profile-updated-notification";
@@ -195,6 +196,18 @@ export const emailFixtures = [
       email: "taylor@example.test",
       topic: "Your update",
       message: "Your programme begins soon. Review your setup in My Studio.",
+    }),
+  },
+  {
+    name: "gift-purchase-confirmation",
+    element: createElement(GiftPurchaseConfirmationEmail, {
+      firstName: "Taylor",
+      recipientName: "Robin Lee",
+      recipientEmail: "robin.lee.with.a.long.address@example.test",
+      eventName: "The Middle Ground",
+      eventDates: "10:00-11:30 14th February 2027 (GMT)",
+      amountPaid: "£35.00",
+      manageUrl: "https://shrutiturner.co.uk/dashboard/retreats",
     }),
   },
   {
@@ -390,6 +403,40 @@ export const emailVariants = [
       workshopName: "The Middle Ground",
       purchaser: false,
       supportUrl: "https://shrutiturner.co.uk/contact",
+    }),
+  },
+  {
+    name: "retreat-booking-online-workshop",
+    element: createElement(RetreatBookingEmail, {
+      firstName: "Taylor",
+      eventNoun: "workshop",
+      isOnline: true,
+      retreatName: "The Middle Ground",
+      retreatDates: "10:00-11:30 14th February 2027 (GMT)",
+      retreatLocation: "Online",
+      totalPrice: "£35.00",
+      paidInFull: true,
+    }),
+  },
+  {
+    name: "retreat-live-reminder-gift",
+    element: createElement(RetreatLiveReminderEmail, {
+      firstName: "Taylor",
+      retreatName: "The Middle Ground",
+      dateTime: "Sunday 14 February 2027 at 10:00 GMT",
+      reminderLabel: "tomorrow",
+      joinUrl: "https://shrutiturner.co.uk/gift/redeem/example",
+      unclaimedGiftFor: "Robin",
+    }),
+  },
+  {
+    name: "gift-redemption-claimed",
+    element: createElement(GiftRedemptionEmail, {
+      recipientName: "Taylor",
+      purchaserName: "Alex",
+      productTitle: "The Middle Ground",
+      redemptionUrl: "https://shrutiturner.co.uk/dashboard/retreats/example",
+      claimed: true,
     }),
   },
   {

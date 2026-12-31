@@ -180,6 +180,7 @@ describe("admin retreat event cancellation", () => {
           purchaserEmail: "gift-buyer@example.com",
           recipientFirstName: "Recipient",
           recipientEmail: "recipient@example.com",
+          deliveryTarget: "recipient",
           stripeCheckoutSessionId: "cs_gift_paid",
           cancellationRequests: [],
         },
@@ -192,7 +193,21 @@ describe("admin retreat event cancellation", () => {
           purchaserEmail: "pending-gift@example.com",
           recipientFirstName: "Pending recipient",
           recipientEmail: "pending-recipient@example.com",
+          deliveryTarget: "recipient",
           stripeCheckoutSessionId: "cs_gift_pending",
+          cancellationRequests: [],
+        },
+        {
+          id: "gift_surprise",
+          status: "purchased",
+          totalPaidPence: 3500,
+          refundedAmountPence: 0,
+          purchaserFirstName: "Surprise buyer",
+          purchaserEmail: "surprise-buyer@example.com",
+          recipientFirstName: "Surprised",
+          recipientEmail: "surprised@example.com",
+          deliveryTarget: "buyer",
+          stripeCheckoutSessionId: "cs_gift_surprise",
           cancellationRequests: [],
         },
       ],
@@ -204,12 +219,12 @@ describe("admin retreat event cancellation", () => {
       reason: "Instructor unavailable",
     });
 
-    expect(result).toMatchObject({ status: "cancelled", refundsQueued: 2, failedRefunds: 0 });
+    expect(result).toMatchObject({ status: "cancelled", refundsQueued: 3, failedRefunds: 0 });
     expect(approveBookingMock).toHaveBeenCalledTimes(1);
     expect(approveBookingMock).toHaveBeenCalledWith(
       expect.objectContaining({ requestId: "booking-request-booking_paid" })
     );
-    expect(approveGiftMock).toHaveBeenCalledTimes(1);
+    expect(approveGiftMock).toHaveBeenCalledTimes(2);
     expect(approveGiftMock).toHaveBeenCalledWith(
       expect.objectContaining({ requestId: "gift-request-gift_paid" })
     );
@@ -222,5 +237,14 @@ describe("admin retreat event cancellation", () => {
     expect(expireCheckoutMock).toHaveBeenCalledWith("cs_pending");
     expect(expireCheckoutMock).toHaveBeenCalledWith("cs_pending_instalment");
     expect(expireCheckoutMock).toHaveBeenCalledWith("cs_gift_pending");
+    // Only a recipient who has been sent their gift hears that the event is off.
+    expect(sendEmailMock.mock.calls.map(([message]) => message.to).sort()).toEqual([
+      "gift-buyer@example.com",
+      "paid@example.com",
+      "pending-gift@example.com",
+      "pending@example.com",
+      "recipient@example.com",
+      "surprise-buyer@example.com",
+    ]);
   });
 });

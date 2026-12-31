@@ -17,6 +17,7 @@ import WorkshopCancelledEmail from "@/emails/workshop-cancelled";
 import { approveGiftCancellation } from "@/lib/gifts/service";
 import { sendPostmarkReactEmail } from "@/lib/postmark/client";
 import { approveRetreatCancellation } from "@/lib/retreats/service";
+import { getEventNoun } from "@/lib/retreats/presentation";
 
 const CANCELLABLE_BOOKING_STATUSES: RetreatBookingStatus[] = [
   RetreatBookingStatus.pending,
@@ -324,6 +325,10 @@ export async function cancelAdminRetreatEvent(input: {
     });
   }
 
+  const eventWording = {
+    eventNoun: getEventNoun(prepared.retreatDate),
+    isOnline: prepared.retreatDate.retreatType === "online",
+  };
   const notifications: Promise<unknown>[] = [];
   for (const booking of prepared.retreatDate.bookings) {
     notifications.push(
@@ -331,6 +336,7 @@ export async function cancelAdminRetreatEvent(input: {
         to: booking.purchaserEmail,
         subject: `${prepared.retreatDate.retreatTitleSnapshot} has been cancelled`,
         react: WorkshopCancelledEmail({
+          ...eventWording,
           firstName: booking.purchaserFirstName,
           workshopName: prepared.retreatDate.retreatTitleSnapshot,
           purchaser: true,
@@ -371,6 +377,7 @@ export async function cancelAdminRetreatEvent(input: {
           to: attendee.email,
           subject: `${prepared.retreatDate.retreatTitleSnapshot} has been cancelled`,
           react: WorkshopCancelledEmail({
+            ...eventWording,
             firstName: attendee.firstName,
             workshopName: prepared.retreatDate.retreatTitleSnapshot,
             purchaser: false,
@@ -395,6 +402,7 @@ export async function cancelAdminRetreatEvent(input: {
         to: gift.purchaserEmail,
         subject: `${prepared.retreatDate.retreatTitleSnapshot} has been cancelled`,
         react: WorkshopCancelledEmail({
+          ...eventWording,
           firstName: gift.purchaserFirstName,
           workshopName: prepared.retreatDate.retreatTitleSnapshot,
           purchaser: true,
@@ -408,11 +416,14 @@ export async function cancelAdminRetreatEvent(input: {
         dispatchMode: "immediate_best_effort",
       })
     );
+    // An unpaid gift, or one the buyer kept to share themselves, is news to the recipient.
+    if (gift.status !== GiftPurchaseStatus.purchased || gift.deliveryTarget === "buyer") continue;
     notifications.push(
       sendPostmarkReactEmail({
         to: gift.recipientEmail,
         subject: `${prepared.retreatDate.retreatTitleSnapshot} has been cancelled`,
         react: WorkshopCancelledEmail({
+          ...eventWording,
           firstName: gift.recipientFirstName,
           workshopName: prepared.retreatDate.retreatTitleSnapshot,
           purchaser: false,

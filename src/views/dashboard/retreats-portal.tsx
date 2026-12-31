@@ -25,15 +25,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import type { RetreatBookingDetailDto } from "@/lib/api/types";
-
-function formatDateRange(start: string, end: string) {
-  const formatter = new Intl.DateTimeFormat("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
-  return `${formatter.format(new Date(start))} - ${formatter.format(new Date(end))}`;
-}
+import { formatEventDates, getEventNoun } from "@/lib/retreats/presentation";
 
 function formatDate(value: string | null) {
   if (!value) return null;
@@ -269,7 +261,7 @@ export function DashboardRetreatDetail({
   }
 
   return (
-    <DashboardLayout title="Retreat Booking - Private Studio">
+    <DashboardLayout title="Your booking - Private Studio">
       <div className="space-y-6">
         <Link
           href="/dashboard/events"
@@ -282,7 +274,7 @@ export function DashboardRetreatDetail({
         <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
           <div>
             <p className="text-brand-accent mb-3 text-sm tracking-[0.18em] uppercase">
-              Retreat booking
+              {getEventNoun(booking) === "workshop" ? "Workshop booking" : "Retreat booking"}
             </p>
             <h1 className="text-3xl">{booking.retreatTitle}</h1>
             <div className="text-muted-foreground mt-3 flex flex-wrap gap-4 text-sm">
@@ -292,7 +284,7 @@ export function DashboardRetreatDetail({
               </span>
               <span className="flex items-center gap-1.5">
                 <Calendar className="h-4 w-4" />
-                {formatDateRange(booking.startsAt, booking.endsAt)}
+                {formatEventDates(booking)}
               </span>
             </div>
           </div>
@@ -355,7 +347,7 @@ export function DashboardRetreatDetail({
               ) : (
                 <p className="text-muted-foreground">
                   The online room is not ready yet. Shruti will share joining details before the
-                  retreat starts.
+                  workshop starts.
                 </p>
               )}
             </CardContent>
@@ -371,7 +363,9 @@ export function DashboardRetreatDetail({
               <CardContent className="grid gap-4 sm:grid-cols-2">
                 {booking.roomType && (
                   <div>
-                    <p className="text-muted-foreground text-xs tracking-wide uppercase">Room</p>
+                    <p className="text-muted-foreground text-xs tracking-wide uppercase">
+                      {getEventNoun(booking) === "workshop" ? "Ticket" : "Room"}
+                    </p>
                     <p className="mt-1">{booking.roomType || "Not selected"}</p>
                   </div>
                 )}
@@ -654,13 +648,15 @@ export function DashboardRetreatDetail({
                         : "Pay balance"
                       : "Online payment unavailable"}
                   </Button>
-                  <Button asChild variant="outline">
-                    <Link
-                      href={`/retreats/${booking.retreatSlug}${booking.retreatDateId ? `?date=${encodeURIComponent(booking.retreatDateId)}` : ""}`}
-                    >
-                      View event page
-                    </Link>
-                  </Button>
+                  {booking.eventPageAvailable ? (
+                    <Button asChild variant="outline">
+                      <Link
+                        href={`/retreats/${booking.retreatSlug}${booking.retreatDateId ? `?date=${encodeURIComponent(booking.retreatDateId)}` : ""}`}
+                      >
+                        View event page
+                      </Link>
+                    </Button>
+                  ) : null}
                 </div>
               </CardContent>
             </Card>
@@ -741,8 +737,7 @@ export function DashboardRetreatDetail({
                       <DialogContent>
                         <DialogTitle>Request cancellation</DialogTitle>
                         <DialogDescription>
-                          {booking.retreatTitle} —{" "}
-                          {formatDateRange(booking.startsAt, booking.endsAt)}. Your booking stays
+                          {booking.retreatTitle} — {formatEventDates(booking)}. Your booking stays
                           active until Shruti reviews the request. Any refund will be confirmed
                           separately.
                         </DialogDescription>
