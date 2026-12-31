@@ -1,3 +1,4 @@
+import { z } from "zod";
 import {
   stirlingGiftTerms,
   stirlingGiftRefund,
@@ -215,6 +216,13 @@ async function sendGiftPurchaseConfirmationEmail(giftId: string) {
   });
 }
 
+const openGiftCancellation = [
+  RetreatCancellationStatus.requested,
+  RetreatCancellationStatus.approved,
+  RetreatCancellationStatus.processing,
+  RetreatCancellationStatus.failed,
+];
+
 export async function correctRetreatGiftRecipient(input: {
   retreatDateId: string;
   giftPurchaseId: string;
@@ -277,6 +285,54 @@ export async function resendRetreatGiftInvitation(input: {
     targetId: gift.id,
   });
   return { id: gift.id, resent: true };
+}
+
+/**
+ * Lets a buyer send their gift again, to a corrected address if they give one. Only that address can
+ * redeem it, so a link sent to the wrong person stops working. A gift the buyer is sharing themselves
+ * always goes back to the buyer, because it may be a surprise.
+ */
+export async function resendMyRetreatGift(input: {
+  giftPurchaseId: string;
+  userId: string;
+  recipientEmail?: string;
+}) {
+  const recipientEmail =
+    input.recipientEmail === undefined ? undefined : normalizeEmail(input.recipientEmail);
+  if (recipientEmail !== undefined && !z.email().safeParse(recipientEmail).success)
+    throw new Error("INVALID_EMAIL");
+  const gift = await db.giftPurchase.findFirst({
+    where: { id: input.giftPurchaseId, purchaserUserId: input.userId, type: "retreat" },
+    select: { id: true, status: true },
+  });
+  if (!gift) throw new Error("NOT_FOUND");
+  if (gift.status === GiftPurchaseStatus.redeemed) throw new Error("GIFT_ALREADY_REDEEMED");
+  const available = {
+    id: gift.id,
+    status: GiftPurchaseStatus.purchased,
+    retreatDate: { status: { not: "cancelled" as const }, startsAt: { gt: new Date() } },
+    cancellationRequests: {
+      none: { status: { in: openGiftCancellation } },
+    },
+  };
+  // Checked and changed in one step, so it can't cross with someone redeeming the gift.
+  const { count } = await db.giftPurchase.updateMany({
+    where: {
+      ...available,
+      OR: [
+        { deliveryEmailSentAt: null },
+        { deliveryEmailSentAt: { lt: new Date(Date.now() - 60_000) } },
+      ],
+    },
+    data: { deliveryEmailSentAt: null, ...(recipientEmail ? { recipientEmail } : {}) },
+  });
+  if (!count)
+    throw new Error(
+      (await db.giftPurchase.count({ where: available }))
+        ? "GIFT_RECENTLY_SENT"
+        : "GIFT_NOT_AVAILABLE"
+    );
+  await sendGiftDeliveryEmail(gift.id);
 }
 
 async function refundGiftPaymentReceivedAfterEventCancellation(giftPurchaseId: string) {
@@ -1073,6 +1129,14 @@ export async function getMyRetreatGiftPurchases(userId: string) {
             purchasedAt: gift.purchasedAt?.toISOString() || null,
             deliveredAt: gift.deliveryEmailSentAt?.toISOString() || null,
             redeemedAt: gift.redeemedAt?.toISOString() || null,
+            sharedByBuyer: gift.deliveryTarget === "buyer",
+            canResend:
+              gift.status === GiftPurchaseStatus.purchased &&
+              gift.retreatDate.status !== "cancelled" &&
+              gift.retreatDate.startsAt > new Date() &&
+              !openGiftCancellation.some(
+                (status) => status === gift.cancellationRequests[0]?.status
+              ),
             refundNotes: stirlingGiftTerms(gift.code, gift.retreatDate)?.notice,
             cancellation: gift.cancellationRequests[0]
               ? {

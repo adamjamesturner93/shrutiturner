@@ -283,6 +283,9 @@ export type RetreatGiftPurchaseSummaryDto = {
   purchasedAt: string | null;
   deliveredAt: string | null;
   redeemedAt: string | null;
+  /** The buyer passes the link on themselves, so it is never emailed to the recipient. */
+  sharedByBuyer: boolean;
+  canResend: boolean;
   canRequestCancellation: boolean;
   refundNotes?: string;
   cancellation: null | {
