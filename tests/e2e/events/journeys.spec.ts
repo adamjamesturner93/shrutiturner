@@ -369,6 +369,10 @@ test.describe("The Nature of Connection", () => {
     const changedMind = newEmail("changed-mind");
     await fillPair(changedMind);
     // Going back frees both places, so the same buyer can book them straight away.
+    // The first try fails here. Development runs each effect twice, so that is two requests.
+    await page.route("**/checkout/release", (route) => route.fulfill({ status: 502, json: {} }), {
+      times: 2,
+    });
     await page.getByRole("link", { name: "Back to the website" }).click();
     await expect(page.getByText(/Checkout was cancelled/)).toHaveCount(1);
     await expect(page).not.toHaveURL(/hold=/);

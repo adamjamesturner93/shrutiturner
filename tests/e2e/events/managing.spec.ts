@@ -199,8 +199,16 @@ test("Shruti can message everyone, move an event and change its offer", async ({
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("Send to 1 person?");
   await check(page, "admin-message-confirm");
+  // Said straight away, even while the page is slow to refresh. Otherwise it might be sent twice.
+  let refresh = () => {};
+  const held = new Promise<void>((resolve) => (refresh = resolve));
+  await page.route(/\/api\/admin\/retreats\/[^/]+(\/manage)?$/, async (route) => {
+    await held;
+    await route.continue();
+  });
   await dialog.getByRole("button", { name: "Send message" }).click();
   await expect(main(page)).toContainText("Your message is being sent to 1 person.");
+  refresh();
   await expect.poll(() => emailsTo(guest, "event-message")).toBe(1);
   await expect(main(page)).toContainText("sent to 1 person");
 

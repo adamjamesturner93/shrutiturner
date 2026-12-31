@@ -71,6 +71,11 @@ export function EventManagement({
     await Promise.all([load(), reload()]).catch((loadError) => setError(messageOf(loadError)));
     setNotice(message);
   };
+  // A message changes nothing in the forms, so say it is on its way without waiting for a refresh.
+  const onSent = (message: string) => {
+    setNotice(message);
+    void load().catch((loadError) => setError(messageOf(loadError)));
+  };
 
   if (!management)
     return error ? <p role="alert">{error}</p> : <p role="status">Loading changes and messages…</p>;
@@ -94,7 +99,7 @@ export function EventManagement({
       </div>
       {error ? <p role="alert">{error}</p> : null}
       {!["draft", "cancelled"].includes(retreat.status) ? (
-        <MessageSection retreat={retreat} management={management} onChanged={onChanged} />
+        <MessageSection retreat={retreat} management={management} onSent={onSent} />
       ) : null}
       {finished ? (
         <p className="text-muted-foreground">
@@ -122,7 +127,11 @@ export function EventManagement({
   );
 }
 
-function MessageSection({ retreat, management, onChanged }: SectionProps) {
+function MessageSection({
+  retreat,
+  management,
+  onSent,
+}: Omit<SectionProps, "onChanged"> & { onSent: (notice: string) => void }) {
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
   const [confirming, setConfirming] = useState(false);
@@ -137,7 +146,7 @@ function MessageSection({ retreat, management, onChanged }: SectionProps) {
       setConfirming(false);
       setSubject("");
       setBody("");
-      await onChanged(`Your message is being sent to ${people(recipientCount)}.`);
+      onSent(`Your message is being sent to ${people(recipientCount)}.`);
     } catch (submitError) {
       setError(messageOf(submitError));
     } finally {
