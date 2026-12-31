@@ -228,11 +228,14 @@ test("article structured data matches the article", async ({ page }) => {
   expect(schemas.filter((item) => item["@type"] === "BreadcrumbList")).toHaveLength(1);
 });
 
-test("the security check loads only when a form is near", async ({ page }) => {
+test("the security check loads only once someone starts the footer form", async ({ page }) => {
   const visitLog = await visit(page, "/about");
   await page.waitForLoadState("load");
   expect(visitLog.cloudflare).toHaveLength(0);
   await page.locator("footer form").scrollIntoViewIfNeeded();
+  await expect(page.getByPlaceholder("Your first name")).toBeInViewport();
+  expect(visitLog.cloudflare).toHaveLength(0);
+  await page.locator("footer form").getByPlaceholder("Your first name").focus();
   await expect.poll(() => visitLog.cloudflare.length).toBe(1);
 });
 

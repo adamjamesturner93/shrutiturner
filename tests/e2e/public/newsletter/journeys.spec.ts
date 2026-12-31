@@ -113,6 +113,51 @@ test("homepage footer signup submits with the footer source", async ({ page }) =
   });
 });
 
+test("the phone footer stays short, keeps every link and names the current guide", async ({
+  page,
+}) => {
+  await page.addInitScript(() => sessionStorage.setItem("newsletter_shown", "true"));
+  // The guide is chosen in Contentful, so the footer must follow it.
+  await page.route("**/api/content/newsletter-signup", (route) =>
+    route.fulfill({ json: { leadMagnetTitle: "A Guide Chosen In Contentful" } })
+  );
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/");
+    const footer = page.locator("footer").last();
+    await expect(footer).toContainText("plus my free guide, A Guide Chosen In Contentful.");
+    for (const name of [
+      ...["About", "Coaching", "Retreats", "Blog", "Newsletter", "Contact"],
+      ...["Login", "Email preferences"],
+      ...["Follow on YouTube", "Follow on Instagram", "Follow on Facebook"],
+      ...["Terms", "Privacy", "Cookies", "Refund policy", "Health declaration", "Acceptable use"],
+    ])
+      await expect(footer.getByRole("link", { name, exact: true })).toBeVisible();
+    await expect(footer.getByRole("button", { name: "Analytics preferences" })).toBeVisible();
+    await expect(footer.getByTestId("turnstile-bypass")).toHaveCount(0);
+    expect((await footer.boundingBox())!.height).toBeLessThan(1150);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true
+    );
+    const { violations } = await new AxeBuilder({ page })
+      .include("footer")
+      .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+      .analyze();
+    expect(violations).toEqual([]);
+
+    // Fields, consent, then the button, with the spam check appearing once the form is started.
+    await footer.getByPlaceholder("Your first name").focus();
+    await expect(footer.getByTestId("turnstile-bypass")).toBeVisible();
+    await page.keyboard.press("Tab");
+    await expect(footer.getByPlaceholder("your.email@example.com")).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(footer.getByRole("checkbox")).toBeFocused();
+    await page.keyboard.press("Space");
+    await page.keyboard.press("Tab");
+    await expect(footer.getByRole("button", { name: "Join my newsletter" })).toBeFocused();
+  }
+});
+
 test("manual unsubscribe requires confirmation and then shows the secure-link state", async ({
   page,
 }) => {

@@ -107,6 +107,8 @@ function MarketingFooter({ showNewsletter = true }: { showNewsletter?: boolean }
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [subscribed, setSubscribed] = useState(false);
+  // The spam check waits until someone starts the form, so it takes no room before then.
+  const [started, setStarted] = useState(false);
   const [successMessage, setSuccessMessage] = useState("");
   const signupCopy = useNewsletterSignupCopy();
 
@@ -141,14 +143,14 @@ function MarketingFooter({ showNewsletter = true }: { showNewsletter?: boolean }
 
   return (
     <footer className="bg-brand-dark text-brand-white mt-24 border-t">
-      <div className="container mx-auto max-w-7xl px-4 py-16">
-        <div className="grid grid-cols-1 gap-10 sm:grid-cols-2 lg:grid-cols-6">
+      <div className="container mx-auto max-w-7xl px-4 py-10 sm:py-16">
+        <div className="grid grid-cols-2 gap-x-6 gap-y-8 sm:gap-10 lg:grid-cols-6">
           {/* Brand + Newsletter */}
-          <div className="space-y-6 sm:col-span-2 lg:col-span-2">
+          <div className="col-span-2 space-y-6">
             <div role="img" aria-label={businessName}>
               <IconHorizontal tone="white" className="h-12 w-auto" />
             </div>
-            <p className="text-brand-white/70 max-w-md leading-relaxed">
+            <p className="text-brand-white/70 hidden max-w-md leading-relaxed sm:block">
               Personal coaching, strength training and yoga to help you understand your body,
               improve your fitness and enjoy doing more of the things you love.
             </p>
@@ -159,19 +161,16 @@ function MarketingFooter({ showNewsletter = true }: { showNewsletter?: boolean }
                 <h4 className="text-brand-accent-light text-sm tracking-wide uppercase">
                   A little something for your inbox.
                 </h4>
-                <p className="text-brand-white/90 mt-2 text-sm">
-                  Personal reflections, accessible science and practical coaching ideas, alongside
-                  news of upcoming workshops and retreats.
-                </p>
-                <p className="text-brand-white/75 mt-2 mb-3 text-sm leading-relaxed">
-                  I'll also send you my free guide,{" "}
-                  {welcomeGiftDisplayTitle(signupCopy.leadMagnetTitle)}, when you confirm your
-                  email.
+                <p className="text-brand-white/90 mt-2 mb-3 text-sm leading-relaxed">
+                  Personal reflections, practical coaching ideas and news of upcoming events, plus
+                  my free guide, {welcomeGiftDisplayTitle(signupCopy.leadMagnetTitle)}.
                 </p>
                 {!subscribed ? (
                   <form
                     id="footer-newsletter"
                     onSubmit={handleNewsletterSubmit}
+                    onFocus={() => setStarted(true)}
+                    onChange={() => setStarted(true)}
                     className="max-w-sm space-y-2"
                   >
                     <Label htmlFor="footer-newsletter-first-name" className="sr-only">
@@ -186,48 +185,24 @@ function MarketingFooter({ showNewsletter = true }: { showNewsletter?: boolean }
                       required
                       className="border-brand-white/20 bg-brand-white/10 text-brand-white placeholder:text-brand-white/40"
                     />
-                    <div className="flex flex-col gap-2">
-                      <Label htmlFor="footer-newsletter-email" className="sr-only">
-                        Email address
-                      </Label>
-                      <Input
-                        id="footer-newsletter-email"
-                        type="email"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        placeholder={signupCopy.formPlaceholder}
-                        required
-                        className="border-brand-white/20 bg-brand-white/10 text-brand-white placeholder:text-brand-white/40"
-                      />
-                      <Button
-                        type="submit"
-                        className="bg-brand-accent-light text-brand-dark hover:bg-brand-accent-light/90 shrink-0"
-                        disabled={isSubmitting || !consent || !turnstileToken}
-                      >
-                        {isSubmitting ? "Subscribing..." : signupCopy.buttonLabel}
-                      </Button>
-                    </div>
-                  </form>
-                ) : (
-                  <p className="text-brand-accent-light text-sm">{successMessage}</p>
-                )}
-                {!subscribed ? (
-                  <div className="mt-3">
-                    <TurnstileWidget
-                      onTokenChange={setTurnstileToken}
-                      className="border-brand-white/30 bg-brand-white/8 text-brand-white/80"
+                    <Label htmlFor="footer-newsletter-email" className="sr-only">
+                      Email address
+                    </Label>
+                    <Input
+                      id="footer-newsletter-email"
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder={signupCopy.formPlaceholder}
+                      required
+                      className="border-brand-white/20 bg-brand-white/10 text-brand-white placeholder:text-brand-white/40"
                     />
-                  </div>
-                ) : null}
-                {!subscribed && (
-                  <>
-                    <label className="text-brand-white/80 mt-2 flex cursor-pointer items-start gap-2 text-xs">
+                    <label className="text-brand-white/80 flex cursor-pointer items-start gap-2 py-1 text-xs">
                       <input
                         type="checkbox"
-                        form="footer-newsletter"
                         checked={consent}
                         onChange={(e) => setConsent(e.target.checked)}
-                        className="accent-brand-accent-light mt-0.5 h-3.5 w-3.5"
+                        className="accent-brand-accent-light mt-0.5 h-3.5 w-3.5 shrink-0"
                         required
                         aria-describedby="footer-newsletter-consent-copy"
                       />
@@ -236,20 +211,32 @@ function MarketingFooter({ showNewsletter = true }: { showNewsletter?: boolean }
                         articles, coaching and offers. I can unsubscribe at any time.
                       </span>
                     </label>
-                    <p
-                      id="footer-newsletter-consent-copy"
-                      className="text-brand-white/70 mt-1 text-xs"
+                    {started ? (
+                      <TurnstileWidget
+                        onTokenChange={setTurnstileToken}
+                        className="border-brand-white/30 bg-brand-white/8 text-brand-white/80"
+                      />
+                    ) : null}
+                    <Button
+                      type="submit"
+                      className="bg-brand-accent-light text-brand-dark hover:bg-brand-accent-light/90 w-full"
+                      disabled={isSubmitting || !consent || !turnstileToken}
                     >
+                      {isSubmitting ? "Subscribing..." : signupCopy.buttonLabel}
+                    </Button>
+                    <p id="footer-newsletter-consent-copy" className="text-brand-white/70 text-xs">
                       {signupCopy.consentText}
                     </p>
-                  </>
+                  </form>
+                ) : (
+                  <p className="text-brand-accent-light text-sm">{successMessage}</p>
                 )}
                 {error ? <p className="mt-1 text-xs text-red-300">{error}</p> : null}
               </div>
             ) : null}
           </div>
 
-          <nav aria-label="Explore">
+          <nav aria-label="Explore" className="row-span-2 sm:row-span-1">
             <h4 className="text-brand-accent-light mb-4">Explore</h4>
             <ul className="text-brand-white/70 space-y-2">
               <li>
@@ -337,9 +324,9 @@ function MarketingFooter({ showNewsletter = true }: { showNewsletter?: boolean }
             </div>
           </div>
 
-          <nav aria-label="Legal">
-            <h4 className="text-brand-accent-light mb-4">Legal</h4>
-            <ul className="text-brand-white/70 space-y-2">
+          <nav aria-label="Legal" className="col-span-2 sm:col-span-1">
+            <h4 className="text-brand-accent-light mb-4 hidden sm:block">Legal</h4>
+            <ul className="text-brand-white/70 flex flex-wrap gap-x-5 gap-y-2 text-sm sm:block sm:space-y-2 sm:text-base [&_button]:text-sm sm:[&_button]:text-base">
               <li>
                 <Link href="/terms" className="hover:text-brand-accent-light transition-colors">
                   Terms
@@ -387,7 +374,7 @@ function MarketingFooter({ showNewsletter = true }: { showNewsletter?: boolean }
         </div>
 
         {/* Bottom bar */}
-        <div className="border-brand-white/10 text-brand-white/50 mt-12 border-t pt-8 text-center text-sm">
+        <div className="border-brand-white/10 text-brand-white/50 mt-6 border-t pt-6 text-center text-sm sm:mt-12 sm:pt-8">
           <p>Copyright {businessName}. All rights reserved.</p>
         </div>
       </div>
