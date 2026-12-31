@@ -269,7 +269,7 @@ describe("admin retreat event cancellation", () => {
       waiting([refundRow("booking-request-booking_paid", 0)])
     );
     db.giftCancellationRequest.findMany.mockImplementation(
-      waiting([refundRow("gift-request-gift_paid", 0)])
+      waiting([refundRow("gift-request-gift_paid", 0), refundRow("gift-request-gift_surprise", 0)])
     );
     const result = await cancelAdminRetreatEvent({
       retreatDateId: "date_1",
@@ -285,6 +285,9 @@ describe("admin retreat event cancellation", () => {
     expect(approveGiftMock).toHaveBeenCalledTimes(2);
     expect(approveGiftMock).toHaveBeenCalledWith(
       expect.objectContaining({ requestId: "gift-request-gift_paid" })
+    );
+    expect(approveGiftMock).toHaveBeenCalledWith(
+      expect.objectContaining({ requestId: "gift-request-gift_surprise" })
     );
     expect(tx.retreatBooking.update).toHaveBeenCalledWith(
       expect.objectContaining({ where: { id: "booking_pending" } })
