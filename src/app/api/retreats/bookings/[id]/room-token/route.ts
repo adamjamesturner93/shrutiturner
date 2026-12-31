@@ -25,6 +25,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
       permissions: buildRetreatParticipantPermissions({
         mode: access.displayMode,
         focusedPresenterUserId: access.focusedPresenterUserId,
+        teaching: access.teaching,
       }),
     });
     return NextResponse.json({

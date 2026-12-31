@@ -16,6 +16,7 @@ const CONFLICTS: Record<string, string> = {
   EVENT_FINISHED: "This workshop has finished or was cancelled, so its settings can't change.",
   CAPACITY_ABOVE_ROOM: "That is more tickets than the live room can hold after reserved places.",
   CAPACITY_BELOW_BOOKINGS: "That is fewer tickets than have already been booked.",
+  RESERVED_BELOW_HELPERS: "Keep a place for yourself and each helper, or remove a helper first.",
   RECORDING_PROMISED_OFF:
     "People have booked on the understanding that this workshop won't be recorded, so recording can't be switched on.",
   REPLAY_PROMISED:

@@ -225,6 +225,32 @@ export async function updateRoomPermissions(params: {
   return response.json().catch(() => null);
 }
 
+/** Starts live captions. Daily sends them to everyone in the room and does not store them. */
+export async function startRoomCaptions(roomName: string) {
+  const { baseUrl } = getDailyConfig();
+  const response = await fetch(`${baseUrl}/rooms/${roomName}/transcription/start`, {
+    method: "POST",
+    headers: getDailyHeaders(),
+    // Speech is processed in the EU.
+    body: JSON.stringify({ language: "en", punctuate: true, transcription_geo: "eu" }),
+  });
+  if (response.ok) return;
+  const text = await response.text();
+  // Already running, for example when a second host joins.
+  if (response.status === 400 && /active stream/i.test(text)) return;
+  throw new Error(`DAILY_START_CAPTIONS_FAILED:${response.status}:${text}`);
+}
+
+export async function stopRoomCaptions(roomName: string) {
+  const { baseUrl } = getDailyConfig();
+  const response = await fetch(`${baseUrl}/rooms/${roomName}/transcription/stop`, {
+    method: "POST",
+    headers: getDailyHeaders(),
+  });
+  if (!response.ok && response.status !== 404)
+    throw new Error(`DAILY_STOP_CAPTIONS_FAILED:${response.status}:${await response.text()}`);
+}
+
 const WEBHOOK_MAX_AGE_MS = 60 * 60 * 1000;
 
 function webhookTimestampMs(value: string) {

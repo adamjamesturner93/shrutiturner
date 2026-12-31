@@ -32,7 +32,7 @@ export async function POST(
       displayVersion: access.displayVersion,
       focusedPresenterUserId: access.focusedPresenterUserId,
       communityModeEnabled: access.displayMode === "gallery",
-      defaultMicMuted: false,
+      defaultMicMuted: access.defaultMicMuted,
       defaultCameraOff: false,
       isRecorded: access.isRecorded,
       chatEnabled: access.chatEnabled,

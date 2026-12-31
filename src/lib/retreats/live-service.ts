@@ -7,6 +7,7 @@ import {
   RetreatLiveChatMessageType,
   RetreatLiveDisplayMode,
   RetreatLiveRoomState,
+  type RetreatDate,
 } from "@prisma/client";
 import { canManageRetreatDate } from "@/lib/authz/access";
 import { isStaffAdminRole } from "@/lib/authz/roles";
@@ -14,6 +15,8 @@ import { db } from "@/lib/db";
 import {
   type DailyParticipantPermissions,
   listRoomParticipants,
+  startRoomCaptions,
+  stopRoomCaptions,
   updateRoomPermissions,
 } from "@/lib/daily/service";
 import {
@@ -22,7 +25,11 @@ import {
   assertCurrentAcceptances,
 } from "@/lib/legal/acceptance-service";
 import { setUpRetreatOnlineRoom } from "@/lib/retreats/service";
-import { needsExerciseChecks } from "@/lib/retreats/educational-settings";
+import {
+  getLiveTeaching,
+  needsExerciseChecks,
+  type LiveTeaching,
+} from "@/lib/retreats/educational-settings";
 import { getWorkshopSetupState } from "@/lib/retreats/workshop-setup";
 
 const CHAT_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
@@ -44,10 +51,14 @@ export async function updateRetreatLiveRecordingState(
 export function buildRetreatParticipantPermissions(input: {
   mode: RetreatLiveDisplayMode;
   focusedPresenterUserId: string | null;
+  teaching?: LiveTeaching | null;
 }): DailyParticipantPermissions {
+  // Only hosts can share, so in a taught workshop any shared screen is meant for everyone.
+  const sharedScreen = Boolean(input.teaching);
   return {
     hasPresence: true,
-    canSend: ["video", "audio"],
+    // Without "audio", Daily silences a live microphone and refuses to switch it on again.
+    canSend: input.teaching?.attendeesMayUnmute === false ? ["video"] : ["video", "audio"],
     canReceive:
       input.mode === RetreatLiveDisplayMode.gallery
         ? { base: true }
@@ -55,8 +66,8 @@ export function buildRetreatParticipantPermissions(input: {
             base: {
               audio: true,
               video: false,
-              screenVideo: false,
-              screenAudio: false,
+              screenVideo: sharedScreen,
+              screenAudio: sharedScreen,
               customVideo: { "*": false },
               customAudio: { "*": false },
             },
@@ -68,7 +79,7 @@ export function buildRetreatParticipantPermissions(input: {
   };
 }
 
-function displayName(user: {
+export function displayName(user: {
   firstName: string | null;
   lastName: string | null;
   name: string | null;
@@ -105,7 +116,7 @@ function serializeMessage(message: {
   };
 }
 
-function normalizeChatText(value: string) {
+export function normalizeChatText(value: string) {
   return value
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "")
     .replace(/\s+/g, " ")
@@ -250,7 +261,9 @@ export async function getRetreatLiveLandingState(bookingId: string, userId: stri
     retentionNotice: booking.retreatDate.isRecorded
       ? "Published replay access expires on the date shown in your dashboard."
       : null,
-    defaultMicMuted: booking.retreatDate.participantMicDefaultMuted,
+    teaching: getLiveTeaching(booking.retreatDate),
+    defaultMicMuted:
+      booking.retreatDate.educationalFeatures || booking.retreatDate.participantMicDefaultMuted,
     defaultCameraOff: booking.retreatDate.participantCameraDefaultOff,
     registrationIncomplete,
     exerciseClearance,
@@ -315,7 +328,9 @@ export async function getRetreatParticipantTokenContext(bookingId: string, userI
     canRecord: false,
     canModerate: false,
     canPublishReplay: false,
-    defaultMicMuted: booking.retreatDate.participantMicDefaultMuted,
+    teaching: getLiveTeaching(booking.retreatDate),
+    defaultMicMuted:
+      booking.retreatDate.educationalFeatures || booking.retreatDate.participantMicDefaultMuted,
     defaultCameraOff: booking.retreatDate.participantCameraDefaultOff,
     isRecorded: booking.retreatDate.isRecorded,
   };
@@ -343,7 +358,7 @@ export async function getRetreatHostTokenContext(retreatDateId: string, userId: 
     canRecord: retreatDate.isRecorded,
     canModerate: true,
     canPublishReplay: isStaffAdminRole(user.role),
-    defaultMicMuted: false,
+    defaultMicMuted: retreatDate.educationalFeatures,
     defaultCameraOff: false,
     isRecorded: retreatDate.isRecorded,
     recordingState: retreatDate.liveRecordingState,
@@ -375,6 +390,7 @@ export async function getRetreatHostPageState(retreatDateId: string, userId: str
     capacity: retreatDate.capacity,
     registeredCount: registeredCount._sum.attendeeCount || 0,
     peoplePerPage: retreatDate.educationalFeatures ? retreatDate.peoplePerPage : null,
+    teaching: getLiveTeaching(retreatDate),
     roomState: retreatDate.liveRoomState,
     displayMode: retreatDate.liveDisplayMode,
     displayVersion: retreatDate.liveDisplayVersion,
@@ -407,6 +423,10 @@ export async function updateRetreatLiveLifecycle(input: {
       data: {
         liveRoomState: RetreatLiveRoomState.started,
         liveStartedAt: retreatDate.liveStartedAt || now,
+        // Whoever starts is the presenter, until a host chooses someone else.
+        ...(retreatDate.educationalFeatures && !retreatDate.focusedPresenterUserId
+          ? { focusedPresenterUserId: input.userId }
+          : {}),
       },
     });
     const current = await db.retreatDate.findUniqueOrThrow({ where: { id: retreatDate.id } });
@@ -422,6 +442,10 @@ export async function updateRetreatLiveLifecycle(input: {
         liveChatDisabledAt: now,
       },
     });
+    if (retreatDate.educationalFeatures && retreatDate.captionsEnabled && retreatDate.dailyRoomName)
+      await stopRoomCaptions(retreatDate.dailyRoomName).catch((error) =>
+        console.error("Could not stop live captions", error)
+      );
     return db.retreatDate.findUniqueOrThrow({ where: { id: retreatDate.id } });
   }
 
@@ -475,10 +499,20 @@ export async function updateRetreatDisplayMode(input: {
   focusedPresenterUserId?: string | null;
 }) {
   const existing = await getHostAccess(input.retreatDateId, input.userId);
-  const focusedPresenterUserId =
+  let focusedPresenterUserId =
     input.mode === RetreatLiveDisplayMode.presenter
       ? input.focusedPresenterUserId || input.userId
       : null;
+  if (existing.educationalFeatures) {
+    // A helper changing the view must not become the presenter.
+    if (
+      input.focusedPresenterUserId &&
+      !(await canManageRetreatDate(input.focusedPresenterUserId, input.retreatDateId))
+    )
+      throw new Error("FORBIDDEN");
+    focusedPresenterUserId =
+      input.focusedPresenterUserId || existing.focusedPresenterUserId || input.userId;
+  }
   const retreatDate = await db.retreatDate.update({
     where: { id: input.retreatDateId },
     data: {
@@ -488,26 +522,40 @@ export async function updateRetreatDisplayMode(input: {
     },
   });
 
-  if (!existing.dailyRoomName) {
-    return { retreatDate, dailySyncStatus: "skipped" as const };
-  }
+  return { retreatDate, ...(await syncAttendeePermissions(retreatDate)) };
+}
 
+/** Applies the saved view and microphone settings to attendees who are in the room now. */
+export async function syncAttendeePermissions(
+  retreatDate: Pick<
+    RetreatDate,
+    | "id"
+    | "dailyRoomName"
+    | "liveDisplayMode"
+    | "focusedPresenterUserId"
+    | "educationalFeatures"
+    | "attendeesMayUnmute"
+    | "captionsEnabled"
+    | "qaEnabled"
+    | "chatEnabled"
+  >
+): Promise<{ dailySyncStatus: "synced" | "skipped" | "failed"; dailySyncError?: string }> {
+  if (!retreatDate.dailyRoomName) return { dailySyncStatus: "skipped" };
   try {
     const participantIds = await getLiveAttendeeSessionIds(
-      input.retreatDateId,
-      existing.dailyRoomName
+      retreatDate.id,
+      retreatDate.dailyRoomName
     );
-    if (participantIds.length === 0) {
-      return { retreatDate, dailySyncStatus: "skipped" as const };
-    }
+    if (participantIds.length === 0) return { dailySyncStatus: "skipped" };
 
     const permissions = buildRetreatParticipantPermissions({
-      mode: input.mode,
-      focusedPresenterUserId,
+      mode: retreatDate.liveDisplayMode,
+      focusedPresenterUserId: retreatDate.focusedPresenterUserId,
+      teaching: getLiveTeaching(retreatDate),
     });
     for (let start = 0; start < participantIds.length; start += PERMISSION_BATCH_SIZE) {
       await updateRoomPermissions({
-        roomName: existing.dailyRoomName,
+        roomName: retreatDate.dailyRoomName,
         data: Object.fromEntries(
           participantIds
             .slice(start, start + PERMISSION_BATCH_SIZE)
@@ -515,18 +563,49 @@ export async function updateRetreatDisplayMode(input: {
         ),
       });
     }
-    return { retreatDate, dailySyncStatus: "synced" as const };
+    return { dailySyncStatus: "synced" };
   } catch (error) {
     return {
-      retreatDate,
-      dailySyncStatus: "failed" as const,
+      dailySyncStatus: "failed",
       dailySyncError:
-        error instanceof Error ? error.message : "Failed to sync display mode with Daily",
+        error instanceof Error ? error.message : "Failed to sync attendee permissions with Daily",
     };
   }
 }
 
-async function assertChatAccess(retreatDateId: string, userId: string) {
+async function getTeachingHostAccess(retreatDateId: string, userId: string) {
+  const retreatDate = await getHostAccess(retreatDateId, userId);
+  if (!retreatDate.educationalFeatures) throw new Error("NOT_EDUCATIONAL_WORKSHOP");
+  if (retreatDate.liveRoomState === RetreatLiveRoomState.ended) throw new Error("ROOM_CLOSED");
+  return retreatDate;
+}
+
+/** Lets attendees unmute, or stops them. Saved on the event, so rejoining does not get round it. */
+export async function updateAttendeeMicrophones(input: {
+  retreatDateId: string;
+  userId: string;
+  attendeesMayUnmute: boolean;
+}) {
+  await getTeachingHostAccess(input.retreatDateId, input.userId);
+  const retreatDate = await db.retreatDate.update({
+    where: { id: input.retreatDateId },
+    data: { attendeesMayUnmute: input.attendeesMayUnmute },
+  });
+  return {
+    attendeesMayUnmute: retreatDate.attendeesMayUnmute,
+    ...(await syncAttendeePermissions(retreatDate)),
+  };
+}
+
+export async function startLiveCaptions(retreatDateId: string, userId: string) {
+  const retreatDate = await getTeachingHostAccess(retreatDateId, userId);
+  if (!retreatDate.captionsEnabled) throw new Error("CAPTIONS_DISABLED");
+  if (retreatDate.liveRoomState !== RetreatLiveRoomState.started || !retreatDate.dailyRoomName)
+    throw new Error("ROOM_NOT_READY");
+  await startRoomCaptions(retreatDate.dailyRoomName);
+}
+
+export async function assertLiveMemberAccess(retreatDateId: string, userId: string) {
   const host = await canManageRetreatDate(userId, retreatDateId);
   const entitlement = host
     ? null
@@ -541,7 +620,7 @@ async function assertChatAccess(retreatDateId: string, userId: string) {
 }
 
 export async function listRetreatChatMessages(retreatDateId: string, userId: string) {
-  const { host, retreatDate } = await assertChatAccess(retreatDateId, userId);
+  const { host, retreatDate } = await assertLiveMemberAccess(retreatDateId, userId);
   if (!host && retreatDate.liveRoomState === RetreatLiveRoomState.ended) return [];
   const messages = await db.retreatLiveChatMessage.findMany({
     where: {
@@ -565,7 +644,7 @@ export async function createRetreatChatMessage(input: {
   text: string;
   type?: RetreatLiveChatMessageType;
 }) {
-  const { host, retreatDate } = await assertChatAccess(input.retreatDateId, input.userId);
+  const { host, retreatDate } = await assertLiveMemberAccess(input.retreatDateId, input.userId);
   if (retreatDate.liveRoomState === RetreatLiveRoomState.ended) throw new Error("ROOM_CLOSED");
   if (!retreatDate.chatEnabled || retreatDate.liveChatDisabledAt) throw new Error("CHAT_DISABLED");
   const type = input.type || RetreatLiveChatMessageType.message;
