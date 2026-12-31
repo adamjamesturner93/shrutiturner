@@ -43,6 +43,7 @@ import {
   processGiftPurchaseCheckoutCompleted,
   processGiftPurchaseCheckoutFailed,
 } from "@/lib/gifts/service";
+import { releaseCancelledCheckout } from "@/lib/retreats/checkout-release";
 import { getRetreatCheckoutSuccessState } from "@/lib/retreats/checkout-success";
 
 if (!["localhost", "127.0.0.1"].includes(new URL(process.env.DATABASE_URL || "").hostname))
@@ -69,6 +70,9 @@ const book = (purchaseMode: "self" | "gift" = "self", paymentOption = "pay_in_fu
         }
       : {}),
   });
+/** The value Stripe hands back in the return address when a buyer cancels. */
+const lastHold = () =>
+  new URL(stripe.create.mock.lastCall![0].cancel_url).searchParams.get("hold")!;
 const lastSession = () => [...stripe.sessions.values()].at(-1) as Session;
 const paid = (session: Session, paymentIntent = `pi_${session.id}`) =>
   ({
@@ -229,6 +233,51 @@ describe("payments and the hold on a place", () => {
       expect(closes).toBeGreaterThan(before + 30 * 60_000);
       expect(closes).toBeLessThanOrEqual(Date.now() + 31 * 60_000);
       await expect(book()).rejects.toThrow("ROOM_OPTION_UNAVAILABLE");
+    }
+  );
+
+  it.each(["self", "gift"] as const)(
+    "lets the last place be booked again once a %s buyer cancels",
+    async (mode) => {
+      await book(mode);
+      const session = lastSession();
+      const hold = lastHold();
+      expect(await releaseCancelledCheckout(`${hold}x`)).toBe(false);
+      await expect(book()).rejects.toThrow("ROOM_OPTION_UNAVAILABLE");
+
+      expect(await releaseCancelledCheckout(hold)).toBe(true);
+      expect(session.status).toBe("expired");
+      expect(await releaseCancelledCheckout(hold)).toBe(false);
+      const next = (await book()).bookingId!;
+      await processRetreatCheckoutCompleted(paid(lastSession()));
+      expect((await booking(next)).paymentStatus).toBe("paid_in_full");
+      expect(email).not.toHaveBeenCalledWith(
+        expect.objectContaining({ templateKey: "retreat-payment-returned" })
+      );
+    }
+  );
+
+  it("keeps the place when payment finishes as the buyer cancels", async () => {
+    const id = (await book()).bookingId!;
+    const session = lastSession();
+    const hold = lastHold();
+    // Paid just after we looked, so Stripe refuses to close the page.
+    stripe.expire.mockRejectedValueOnce(new Error("This session is not open"));
+    await expect(releaseCancelledCheckout(hold)).rejects.toThrow("not open");
+    session.status = "complete";
+    expect(await releaseCancelledCheckout(hold)).toBe(false);
+    expect((await booking(id)).bookingStatus).toBe("pending");
+    await processRetreatCheckoutCompleted(paid(session));
+    expect(await releaseCancelledCheckout(hold)).toBe(false);
+    expect((await booking(id)).paymentStatus).toBe("paid_in_full");
+  });
+
+  it.each(["self", "gift"] as const)(
+    "does not hold the place when Stripe cannot open a %s payment page",
+    async (mode) => {
+      stripe.create.mockRejectedValueOnce(new Error("Stripe is unavailable"));
+      await expect(book(mode)).rejects.toThrow("Stripe is unavailable");
+      await expect(book()).resolves.toMatchObject({ bookingId: expect.any(String) });
     }
   );
 

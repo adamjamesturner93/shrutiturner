@@ -179,7 +179,8 @@ function checkoutCancelUrl(
     roomOptionId: string;
     purchaseMode: "self" | "gift";
   },
-  selection: { guests: number; beds: string | null; payInFull?: boolean }
+  selection: { guests: number; beds: string | null; payInFull?: boolean },
+  hold: { id: string; token: string }
 ) {
   const params = new URLSearchParams({
     date: input.retreatDateId,
@@ -189,12 +190,47 @@ function checkoutCancelUrl(
     ...(selection.payInFull ? { pay: "full" } : {}),
     ...(input.purchaseMode === "gift" ? { gift: "1" } : {}),
     checkout: "cancelled",
+    hold: `${hold.id}.${hold.token}`,
   });
   return `${getBaseSiteUrl()}/retreats/${input.retreatSlug}/checkout?${params}`;
 }
 
 function createBalanceToken() {
   return crypto.randomUUID().replace(/-/g, "");
+}
+
+/** Gives back the place held for a booking nobody has paid for. Leaves any other booking alone. */
+export async function releaseUnpaidBooking(bookingId: string) {
+  return db.$transaction(async (tx) => {
+    const booking = await tx.retreatBooking.findUnique({
+      where: { id: bookingId },
+      select: { retreatDateId: true },
+    });
+    if (!booking) return false;
+    await lockRetreatDate(tx, booking.retreatDateId);
+    const { count } = await tx.retreatBooking.updateMany({
+      where: {
+        id: bookingId,
+        bookingStatus: RetreatBookingStatus.pending,
+        paymentStatus: RetreatPaymentStatus.unpaid,
+      },
+      data: { bookingStatus: RetreatBookingStatus.cancelled, cancelledAt: new Date() },
+    });
+    if (!count) return false;
+    await tx.retreatBookingInstalment.updateMany({
+      where: { bookingId, status: RetreatInstalmentStatus.pending },
+      data: { status: RetreatInstalmentStatus.cancelled },
+    });
+    return true;
+  });
+}
+
+export async function releaseUnpaidGift(giftPurchaseId: string) {
+  const { count } = await db.giftPurchase.updateMany({
+    where: { id: giftPurchaseId, status: GiftPurchaseStatus.pending_payment },
+    data: { status: GiftPurchaseStatus.cancelled },
+  });
+  return count > 0;
 }
 
 const RETREAT_LIVE_JOIN_LEAD_MS = 30 * 60 * 1000;
@@ -1793,58 +1829,67 @@ export async function createRetreatCheckout(input: {
     });
 
     const successUrl = `${getBaseSiteUrl()}/retreats/checkout/success?session_id={CHECKOUT_SESSION_ID}`;
-    const cancelUrl = checkoutCancelUrl(input, {
-      guests: quote.totalGuestCount,
-      beds: bedPreference,
-    });
+    const holdToken = createBalanceToken();
+    const cancelUrl = checkoutCancelUrl(
+      input,
+      { guests: quote.totalGuestCount, beds: bedPreference },
+      { id: gift.id, token: holdToken }
+    );
 
-    const session = await stripe.checkout.sessions.create({
-      mode: "payment",
-      expires_at: retreatCheckoutExpiry(),
-      customer: customerId,
-      customer_email: customerId ? undefined : purchaserEmail,
-      success_url: successUrl,
-      cancel_url: cancelUrl,
-      billing_address_collection: "auto",
-      allow_promotion_codes: workshopProductId ? true : undefined,
-      line_items: workshopProductId
-        ? [
-            {
-              price_data: {
-                currency: retreatDate.currency.toLowerCase(),
-                product: workshopProductId,
-                unit_amount: quote.totalPricePence,
-              },
-              quantity: 1,
-            },
-          ]
-        : [
-            {
-              price_data: {
-                currency: retreatDate.currency.toLowerCase(),
-                product_data: {
-                  name: `${retreatDate.retreatTitleSnapshot} gift`,
-                  description: `${roomOption.label} · ${formatDateRange(
-                    retreatDate.startsAt,
-                    retreatDate.endsAt
-                  )}`,
+    const session = await stripe.checkout.sessions
+      .create({
+        mode: "payment",
+        expires_at: retreatCheckoutExpiry(),
+        customer: customerId,
+        customer_email: customerId ? undefined : purchaserEmail,
+        success_url: successUrl,
+        cancel_url: cancelUrl,
+        billing_address_collection: "auto",
+        allow_promotion_codes: workshopProductId ? true : undefined,
+        line_items: workshopProductId
+          ? [
+              {
+                price_data: {
+                  currency: retreatDate.currency.toLowerCase(),
+                  product: workshopProductId,
+                  unit_amount: quote.totalPricePence,
                 },
-                unit_amount: giftTotalPence,
+                quantity: 1,
               },
-              quantity: 1,
-            },
-          ],
-      metadata: {
-        kind: "retreat_gift",
-        ...(workshopProductId ? { workshopDiscountVersion: "2" } : {}),
-        giftPurchaseId: gift.id,
-        retreatSlug: input.retreatSlug,
-        retreatDateId: retreatDate.externalDateId,
-        roomOptionId: roomOption.externalRoomOptionId,
-        payInFullDiscountPence: String(giftPayInFullDiscountPence),
-        userId: input.purchaserUserId || "",
-      },
-    });
+            ]
+          : [
+              {
+                price_data: {
+                  currency: retreatDate.currency.toLowerCase(),
+                  product_data: {
+                    name: `${retreatDate.retreatTitleSnapshot} gift`,
+                    description: `${roomOption.label} · ${formatDateRange(
+                      retreatDate.startsAt,
+                      retreatDate.endsAt
+                    )}`,
+                  },
+                  unit_amount: giftTotalPence,
+                },
+                quantity: 1,
+              },
+            ],
+        metadata: {
+          kind: "retreat_gift",
+          ...(workshopProductId ? { workshopDiscountVersion: "2" } : {}),
+          giftPurchaseId: gift.id,
+          retreatSlug: input.retreatSlug,
+          retreatDateId: retreatDate.externalDateId,
+          roomOptionId: roomOption.externalRoomOptionId,
+          payInFullDiscountPence: String(giftPayInFullDiscountPence),
+          userId: input.purchaserUserId || "",
+          holdToken,
+        },
+      })
+      .catch(async (error) => {
+        // Nobody can pay without a payment page, so don't keep the place from other buyers.
+        await releaseUnpaidGift(gift.id);
+        throw error;
+      });
 
     if (!session.url) throw new Error("STRIPE_CHECKOUT_URL_MISSING");
 
@@ -2109,11 +2154,16 @@ export async function createRetreatCheckout(input: {
   });
 
   const successUrl = `${getBaseSiteUrl()}/retreats/checkout/success?session_id={CHECKOUT_SESSION_ID}`;
-  const cancelUrl = checkoutCancelUrl(input, {
-    guests: quote.totalGuestCount,
-    beds: bedPreference,
-    payInFull: !requiresFullPayment && effectivePaymentOption === "pay_in_full",
-  });
+  const holdToken = createBalanceToken();
+  const cancelUrl = checkoutCancelUrl(
+    input,
+    {
+      guests: quote.totalGuestCount,
+      beds: bedPreference,
+      payInFull: !requiresFullPayment && effectivePaymentOption === "pay_in_full",
+    },
+    { id: booking.id, token: holdToken }
+  );
 
   // Time has passed since the deposit was allowed, so check again as the payment page is made.
   const expiresAt =
@@ -2121,74 +2171,71 @@ export async function createRetreatCheckout(input: {
       ? depositCheckoutExpiry(terms.balanceDueAt, appNow())
       : retreatCheckoutExpiry();
   if (!expiresAt) {
-    await db.retreatBooking.update({
-      where: { id: booking.id },
-      data: {
-        bookingStatus: RetreatBookingStatus.cancelled,
-        cancelledAt: new Date(),
-        instalments: {
-          updateMany: { where: {}, data: { status: RetreatInstalmentStatus.cancelled } },
-        },
-      },
-    });
+    await releaseUnpaidBooking(booking.id);
     throw new Error("RETREAT_DEPOSIT_CLOSED");
   }
 
-  const session = await stripe.checkout.sessions.create({
-    mode: "payment",
-    expires_at: expiresAt,
-    customer: customerId,
-    customer_email: customerId ? undefined : purchaserEmail,
-    success_url: successUrl,
-    cancel_url: cancelUrl,
-    billing_address_collection: "auto",
-    allow_promotion_codes: workshopProductId ? true : undefined,
-    line_items: workshopProductId
-      ? [
-          {
-            price_data: {
-              currency: retreatDate.currency.toLowerCase(),
-              product: workshopProductId,
-              unit_amount: quote.totalPricePence,
-            },
-            quantity: 1,
-          },
-          ...selectedAddons.map((selection) => ({
-            price_data: {
-              currency: retreatDate.currency.toLowerCase(),
-              product_data: {
-                name: selection.addon.name,
-                metadata: { addonId: selection.addon.id },
+  const session = await stripe.checkout.sessions
+    .create({
+      mode: "payment",
+      expires_at: expiresAt,
+      customer: customerId,
+      customer_email: customerId ? undefined : purchaserEmail,
+      success_url: successUrl,
+      cancel_url: cancelUrl,
+      billing_address_collection: "auto",
+      allow_promotion_codes: workshopProductId ? true : undefined,
+      line_items: workshopProductId
+        ? [
+            {
+              price_data: {
+                currency: retreatDate.currency.toLowerCase(),
+                product: workshopProductId,
+                unit_amount: quote.totalPricePence,
               },
-              unit_amount: selection.totalPricePence,
+              quantity: 1,
             },
-            quantity: 1,
-          })),
-        ]
-      : [
-          {
-            price_data: {
-              currency: retreatDate.currency.toLowerCase(),
-              product_data: {
-                name: `${retreatDate.retreatTitleSnapshot} ${initialInstalment.label.toLowerCase()}`,
-                description: `${roomOption.label}${selectedAddons.length ? ` + ${selectedAddons.length} extra${selectedAddons.length === 1 ? "" : "s"}` : ""} · ${formatDateRange(retreatDate.startsAt, retreatDate.endsAt)}`,
+            ...selectedAddons.map((selection) => ({
+              price_data: {
+                currency: retreatDate.currency.toLowerCase(),
+                product_data: {
+                  name: selection.addon.name,
+                  metadata: { addonId: selection.addon.id },
+                },
+                unit_amount: selection.totalPricePence,
               },
-              unit_amount: initialInstalment.amountPence,
+              quantity: 1,
+            })),
+          ]
+        : [
+            {
+              price_data: {
+                currency: retreatDate.currency.toLowerCase(),
+                product_data: {
+                  name: `${retreatDate.retreatTitleSnapshot} ${initialInstalment.label.toLowerCase()}`,
+                  description: `${roomOption.label}${selectedAddons.length ? ` + ${selectedAddons.length} extra${selectedAddons.length === 1 ? "" : "s"}` : ""} · ${formatDateRange(retreatDate.startsAt, retreatDate.endsAt)}`,
+                },
+                unit_amount: initialInstalment.amountPence,
+              },
+              quantity: 1,
             },
-            quantity: 1,
-          },
-        ],
-    metadata: {
-      kind: "retreat_instalment",
-      ...(workshopProductId ? { workshopDiscountVersion: "2" } : {}),
-      bookingId: booking.id,
-      instalmentSequence: String(initialInstalment.sequence),
-      retreatSlug: input.retreatSlug,
-      retreatDateId: retreatDate.externalDateId,
-      roomOptionId: roomOption.externalRoomOptionId,
-      userId: input.purchaserUserId || "",
-    },
-  });
+          ],
+      metadata: {
+        kind: "retreat_instalment",
+        ...(workshopProductId ? { workshopDiscountVersion: "2" } : {}),
+        bookingId: booking.id,
+        instalmentSequence: String(initialInstalment.sequence),
+        retreatSlug: input.retreatSlug,
+        retreatDateId: retreatDate.externalDateId,
+        roomOptionId: roomOption.externalRoomOptionId,
+        userId: input.purchaserUserId || "",
+        holdToken,
+      },
+    })
+    .catch(async (error) => {
+      await releaseUnpaidBooking(booking.id);
+      throw error;
+    });
 
   if (!session.url) {
     throw new Error("STRIPE_CHECKOUT_URL_MISSING");

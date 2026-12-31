@@ -487,6 +487,41 @@ async function sendCoachingCancellationNotification(input: {
   ]);
 }
 
+/**
+ * Leaves a client with at most one coaching payment page and one subscription. Pages are closed
+ * before subscriptions are read, so a payment cannot slip in between the two.
+ */
+async function assertNoOtherCoachingPayment(customerId: string) {
+  const stripe = getStripeClient();
+  const openPages = await stripe.checkout.sessions.list({
+    customer: customerId,
+    status: "open",
+    limit: 100,
+  });
+  for (const page of openPages.data) {
+    if (page.metadata?.kind !== "coaching") continue;
+    try {
+      await stripe.checkout.sessions.expire(page.id);
+    } catch (error) {
+      const latest = await stripe.checkout.sessions.retrieve(page.id);
+      if (latest.status === "complete") throw new Error("COACHING_PAYMENT_PROCESSING");
+      if (latest.status !== "expired") throw error;
+    }
+  }
+
+  const [subscriptions, coachingPriceIds] = await Promise.all([
+    stripe.subscriptions.list({ customer: customerId, status: "all", limit: 100 }),
+    getConfiguredCoachingPriceIds(),
+  ]);
+  const existing = subscriptions.data.some(
+    (item) =>
+      isOpenSubscriptionStatus(item.status) &&
+      // The price may have changed since they subscribed, so check the label we add as well.
+      (item.metadata?.coachingOfferKey || subscriptionUsesPrice(item, coachingPriceIds))
+  );
+  if (existing) throw new Error("COACHING_ALREADY_SUBSCRIBED");
+}
+
 export async function createCoachingCheckoutSession(
   userId: string,
   applicationId: string,
@@ -577,7 +612,17 @@ export async function createCoachingCheckoutSession(
     ? await stripe.checkout.sessions.create(sessionParams, {
         idempotencyKey: `coaching-paid-start-${options.paidStartRequestId}`,
       })
-    : await stripe.checkout.sessions.create(sessionParams);
+    : await db.$transaction(
+        async (tx) => {
+          // One at a time for each client, so two tabs cannot both open a payment page.
+          await tx.$queryRaw`
+            SELECT pg_advisory_xact_lock(hashtext(${`coaching-checkout:${userId}`})) IS NULL AS "acquired"
+          `;
+          await assertNoOtherCoachingPayment(customerId);
+          return stripe.checkout.sessions.create(sessionParams);
+        },
+        { maxWait: 10_000, timeout: 30_000 }
+      );
 
   if (!session.url) throw new Error("STRIPE_CHECKOUT_URL_MISSING");
 

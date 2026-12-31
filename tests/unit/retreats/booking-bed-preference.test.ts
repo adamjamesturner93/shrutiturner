@@ -27,6 +27,7 @@ const db = {
     aggregate: vi.fn(),
     create: vi.fn(),
     update: vi.fn(),
+    updateMany: vi.fn(),
   },
   giftCancellationRequest: { findUnique: vi.fn(), update: vi.fn() },
   giftPurchase: {
@@ -528,6 +529,7 @@ describe("online pair tickets", () => {
       room: "private-room",
       guests: "2",
       checkout: "cancelled",
+      hold: expect.stringMatching(/^booking-1\.[0-9a-f]{32}$/),
     });
   });
   it.each([
@@ -665,11 +667,13 @@ describe("Stirling gift cancellation review", () => {
     expect(open).toBeLessThan(30 * 60_000 + 59_500);
 
     stripeCreate.mockClear();
+    db.retreatBooking.findUnique.mockResolvedValue({ retreatDateId: "date-1" });
+    db.retreatBooking.updateMany.mockResolvedValue({ count: 1 });
     await expect(depositSavedAt("2027-03-08T23:29:55Z")).rejects.toThrow("RETREAT_DEPOSIT_CLOSED");
     expect(stripeCreate).not.toHaveBeenCalled();
-    expect(db.retreatBooking.update).toHaveBeenLastCalledWith(
+    expect(db.retreatBooking.updateMany).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        where: { id: "booking-1" },
+        where: expect.objectContaining({ id: "booking-1", bookingStatus: "pending" }),
         data: expect.objectContaining({ bookingStatus: "cancelled" }),
       })
     );

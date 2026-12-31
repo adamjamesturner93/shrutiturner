@@ -428,16 +428,12 @@ export async function cancelAdminRetreatEvent(input: {
   }
   await Promise.allSettled(notifications);
 
-  const refundWork = [
-    ...prepared.bookingRequestIds.map((requestId) =>
-      approveRetreatCancellation({ requestId, actorUserId: input.actorUserId, reason })
-    ),
-    ...prepared.giftRequestIds.map((requestId) =>
-      approveGiftCancellation({ requestId, actorUserId: input.actorUserId, reason })
-    ),
-  ];
-  const refundResults = await Promise.allSettled(refundWork.slice(0, 10));
-  const failedRefunds = refundResults.filter((result) => result.status === "rejected").length;
+  const refundsQueued = prepared.bookingRequestIds.length + prepared.giftRequestIds.length;
+  // Send a first batch now. The caller continues with the rest after replying.
+  const { failed: failedRefunds } = await retryPendingEventCancellationRefunds({
+    retreatDateId: input.retreatDateId,
+    limit: 10,
+  });
   await createAdminActionLog({
     actorUserId: input.actorUserId,
     actionType: "retreat_event_cancelled",
@@ -452,50 +448,80 @@ export async function cancelAdminRetreatEvent(input: {
   });
   return {
     status: "cancelled" as const,
-    refundsQueued: refundWork.length,
+    refundsQueued,
     failedRefunds,
   };
 }
 
-export async function retryPendingEventCancellationRefunds(limit = 10) {
-  const [bookingRequests, giftRequests] = await Promise.all([
-    db.retreatCancellationRequest.findMany({
-      where: {
-        source: RetreatCancellationSource.event_cancelled,
-        status: { in: [RetreatCancellationStatus.requested, RetreatCancellationStatus.failed] },
-      },
-      orderBy: { requestedAt: "asc" },
-      take: limit,
-    }),
-    db.giftCancellationRequest.findMany({
-      where: {
-        source: RetreatCancellationSource.event_cancelled,
-        status: { in: [RetreatCancellationStatus.requested, RetreatCancellationStatus.failed] },
-      },
-      orderBy: { requestedAt: "asc" },
-      take: limit,
-    }),
-  ]);
-  const work = [
-    ...bookingRequests.map((request) =>
-      approveRetreatCancellation({
-        requestId: request.id,
-        actorUserId: request.reviewedByUserId || request.requestedByUserId!,
-        reason: request.reason,
-      })
-    ),
-    ...giftRequests.map((request) =>
-      approveGiftCancellation({
-        requestId: request.id,
-        actorUserId: request.reviewedByUserId || request.requestedByUserId!,
-        reason: request.reason,
-      })
-    ),
-  ];
-  const results = await Promise.allSettled(work.slice(0, limit));
-  return {
-    processed: results.length,
-    succeeded: results.filter((result) => result.status === "fulfilled").length,
-    failed: results.filter((result) => result.status === "rejected").length,
-  };
+const REFUNDS_AT_ONCE = 5;
+
+/**
+ * Sends refunds for cancelled events until none are left, or the limit or time runs out. Each one
+ * is tried once per run, and whatever remains is picked up by the next run.
+ */
+export async function retryPendingEventCancellationRefunds(
+  options: { retreatDateId?: string; limit?: number; timeBudgetMs?: number } = {}
+) {
+  const { retreatDateId, limit = Infinity, timeBudgetMs = 60_000 } = options;
+  const deadline = Date.now() + timeBudgetMs;
+  const tried: string[] = [];
+  let succeeded = 0;
+  let failed = 0;
+
+  while (tried.length < limit && Date.now() < deadline) {
+    const take = Math.min(REFUNDS_AT_ONCE, limit - tried.length);
+    const waiting = {
+      id: { notIn: tried },
+      source: RetreatCancellationSource.event_cancelled,
+      status: { in: [RetreatCancellationStatus.requested, RetreatCancellationStatus.failed] },
+    };
+    const select = {
+      id: true,
+      reason: true,
+      requestedAt: true,
+      requestedByUserId: true,
+      reviewedByUserId: true,
+    };
+    const [bookings, gifts] = await Promise.all([
+      db.retreatCancellationRequest.findMany({
+        where: { ...waiting, ...(retreatDateId ? { booking: { retreatDateId } } : {}) },
+        orderBy: { requestedAt: "asc" },
+        take,
+        select,
+      }),
+      db.giftCancellationRequest.findMany({
+        where: { ...waiting, ...(retreatDateId ? { giftPurchase: { retreatDateId } } : {}) },
+        orderBy: { requestedAt: "asc" },
+        take,
+        select,
+      }),
+    ]);
+    // Oldest first across both, so gifts don't wait for every booking.
+    const batch = [
+      ...bookings.map((request) => ({ request, approve: approveRetreatCancellation })),
+      ...gifts.map((request) => ({ request, approve: approveGiftCancellation })),
+    ]
+      .sort((a, b) => a.request.requestedAt.getTime() - b.request.requestedAt.getTime())
+      .slice(0, take);
+    if (!batch.length) break;
+
+    const results = await Promise.allSettled(
+      batch.map(({ request, approve }) =>
+        approve({
+          requestId: request.id,
+          actorUserId: request.reviewedByUserId || request.requestedByUserId!,
+          reason: request.reason,
+        })
+      )
+    );
+    tried.push(...batch.map(({ request }) => request.id));
+    for (const result of results) {
+      if (result.status === "fulfilled") succeeded += 1;
+      else {
+        failed += 1;
+        console.error("Refund for a cancelled event failed and will be retried", result.reason);
+      }
+    }
+  }
+  return { processed: tried.length, succeeded, failed };
 }

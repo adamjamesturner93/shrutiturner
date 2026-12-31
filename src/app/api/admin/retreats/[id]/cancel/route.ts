@@ -1,9 +1,10 @@
-import { connection } from "next/server";
+import { after, connection } from "next/server";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { badRequest, conflict, handleApiRoute, notFound, parseJsonBody } from "@/lib/api/route";
 import {
   cancelAdminRetreatEvent,
   getAdminRetreatCancellationPreview,
+  retryPendingEventCancellationRefunds,
 } from "@/lib/retreats/event-cancellation";
 import { getAdminRetreatDetail } from "@/lib/retreats/service";
 
@@ -39,6 +40,10 @@ export const POST = handleApiRoute(
         expectedVersion:
           typeof body.expectedVersion === "string" ? body.expectedVersion : undefined,
       });
+      // The daily job picks up anything still left, for example if this is cut short.
+      after(() =>
+        retryPendingEventCancellationRefunds({ retreatDateId: id, timeBudgetMs: 120_000 })
+      );
       revalidatePath("/retreats");
       revalidatePath("/admin/retreats");
       revalidatePath(`/admin/retreats/${id}`);

@@ -287,6 +287,29 @@ export function RetreatCheckoutPage({
     );
   }, [purchaseMode, selectedDate]);
 
+  // Back from Stripe without paying: give the place back, then show what is available now.
+  const cancelledHold = checkoutState === "cancelled" ? searchParams.get("hold") : null;
+  const retreatSlug = retreat?.slug;
+  useEffect(() => {
+    if (!cancelledHold || !retreatSlug) return;
+    let active = true;
+    void (async () => {
+      await fetch(`/api/retreats/${retreatSlug}/checkout/release`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ hold: cancelledHold }),
+      }).catch(() => null);
+      if (!active) return;
+      const params = new URLSearchParams(window.location.search);
+      params.delete("hold");
+      router.replace(`/retreats/${retreatSlug}/checkout?${params}`, { scroll: false });
+      router.refresh();
+    })();
+    return () => {
+      active = false;
+    };
+  }, [cancelledHold, retreatSlug, router]);
+
   useEffect(() => {
     if (!user) return;
     setFormData((current) => ({
