@@ -458,6 +458,11 @@ export type AdminRetreatDetailDto = {
   roomSetupStatus: string;
   roomSetupError: string | null;
   capacity: number;
+  /** Only set for educational workshops. */
+  educational: null | {
+    verifiedRoomSize: number;
+    settings: import("@/lib/retreats/educational-settings").EducationalSettings;
+  };
   revenuePence: number;
   depositAmountPence: number;
   pricePence: number;
@@ -782,6 +787,7 @@ export type PlatformSettingsDto = {
   defaultSeoTitle: string | null;
   defaultSeoDescription: string | null;
   gaMeasurementId: string | null;
+  verifiedRoomSize: number;
 };
 
 export type AdminMemberListItemDto = {

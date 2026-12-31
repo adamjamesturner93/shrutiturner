@@ -18,6 +18,7 @@ type HostState = {
   displayMode: "gallery" | "presenter";
   chatEnabled: boolean;
   isRecorded: boolean;
+  peoplePerPage?: number | null;
   recordingState: "idle" | "recording" | "stopped" | "failed";
 };
 
@@ -91,6 +92,7 @@ export function DashboardRetreatHostLive({
         initialRecording={initialData.recordingState === "recording"}
         isRecorded={initialData.isRecorded}
         chatEnabled={initialData.chatEnabled}
+        peoplePerPage={initialData.peoplePerPage}
         onLeave={(reason) => {
           if (reason === "ended") {
             setRoomState("ended");

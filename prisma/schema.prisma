@@ -624,6 +624,8 @@ model PlatformSetting {
   defaultSeoTitle       String?
   defaultSeoDescription String?
   gaMeasurementId       String?
+  /// The largest live room Daily has approved, including the host and helpers.
+  verifiedRoomSize      Int      @default(200)
   updatedByUserId       String?
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
@@ -1101,7 +1103,18 @@ model RetreatVenueRoomTemplate {
 
 model RetreatDate {
   stripeWorkshopProductId     String?                   @unique
+  /// False only for educational workshops without exercise, which skip every health check.
   requiresOfferingClearance   Boolean                   @default(true)
+  /// Set when the event is created and never changed. Gates every educational workshop feature.
+  educationalFeatures         Boolean                   @default(false)
+  recordingAutoStart          Boolean                   @default(false)
+  attendeesMayUnmute          Boolean                   @default(true)
+  captionsEnabled             Boolean                   @default(false)
+  qaEnabled                   Boolean                   @default(false)
+  /// Places in the live room kept for the host and helpers, so not sold.
+  reservedPlaces              Int                       @default(4)
+  /// Most people shown on one gallery page. Null fits as many as the screen allows.
+  peoplePerPage               Int?
   id                          String                    @id @default(cuid())
   externalDateId              String                    @unique
   retreatSlug                 String

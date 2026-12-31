@@ -68,6 +68,8 @@ export async function createRetreatFormat(input: {
   const capabilities = getRetreatEventCapabilities(input.eventKind);
   const normalizedDefaults = {
     ...operationalDefaults,
+    // The provided Educational workshop format is the only way to get these features.
+    educational: undefined,
     paymentPolicy:
       capabilities.paymentPolicy === "full_payment"
         ? ("full_payment" as const)
@@ -108,9 +110,15 @@ export async function updateRetreatFormat(input: {
       ? null
       : parseRetreatFormatDefaults(input.operationalDefaults);
   const capabilities = getRetreatEventCapabilities(existing.eventKind);
+  const educationalDefaults = parseRetreatFormatDefaults(
+    existing.operationalDefaultsJson
+  ).educational;
   const normalizedDefaults = operationalDefaults
     ? {
         ...operationalDefaults,
+        educational: educationalDefaults
+          ? (operationalDefaults.educational ?? educationalDefaults)
+          : undefined,
         paymentPolicy:
           capabilities.paymentPolicy === "full_payment"
             ? ("full_payment" as const)

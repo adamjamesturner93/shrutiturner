@@ -329,6 +329,8 @@ export interface RetreatCombinedContent {
     bookingOpen?: boolean;
     id: string;
     isRecorded?: boolean;
+    /** Only set for educational workshops. */
+    educational?: import("@/lib/retreats/educational-settings").EducationalPublicDetails;
     eventKind?: "residential_retreat" | "day_retreat" | "in_person_workshop" | "online_workshop";
     retreatType?: "in_person" | "online";
     timezone?: string;
