@@ -4,6 +4,7 @@ import { useLiveStatus } from "@/hooks/use-live-status";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { DashboardLayout } from "@/components/dashboard-layout";
+import type { LiveTeaching } from "@/lib/retreats/educational-settings";
 import { VideoRoom } from "@/components/video/video-room";
 
 type HostState = {
@@ -19,6 +20,7 @@ type HostState = {
   chatEnabled: boolean;
   isRecorded: boolean;
   peoplePerPage?: number | null;
+  teaching?: LiveTeaching | null;
   recordingState: "idle" | "recording" | "stopped" | "failed";
 };
 
@@ -33,6 +35,7 @@ export function DashboardRetreatHostLive({
     data: initialData,
     error: statusError,
     setData,
+    refresh,
   } = useLiveStatus(`/api/retreats/host/${snapshot.retreatDateId}/status`, snapshot);
   const roomState = initialData.roomState;
   const setRoomState = (roomState: HostState["roomState"]) =>
@@ -93,6 +96,13 @@ export function DashboardRetreatHostLive({
         isRecorded={initialData.isRecorded}
         chatEnabled={initialData.chatEnabled}
         peoplePerPage={initialData.peoplePerPage}
+        teaching={initialData.teaching}
+        teachingEndpoint={`/api/retreats/host/${initialData.retreatDateId}/teaching`}
+        questionsEndpoint={`/api/retreats/live/${initialData.retreatDateId}/questions`}
+        onSetChatOpen={async (open) => {
+          await lifecycle(open ? "enable_chat" : "disable_chat");
+        }}
+        onStatusChanged={refresh}
         onLeave={(reason) => {
           if (reason === "ended") {
             setRoomState("ended");

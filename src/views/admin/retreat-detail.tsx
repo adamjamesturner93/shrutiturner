@@ -26,6 +26,7 @@ import {
   EducationalSettingsPanel,
 } from "@/components/admin/educational-settings";
 import { EventManagement } from "@/components/admin/event-management";
+import { WorkshopTeaching } from "@/components/admin/workshop-teaching";
 import { AdminLayout } from "@/components/admin-layout";
 import { RetreatCancellationDialog } from "@/components/admin/retreat-cancellation-dialog";
 import { DetailSkeleton } from "@/components/dashboard-skeleton";
@@ -883,6 +884,9 @@ export function AdminRetreatDetail({
             paymentsOnly={section === "payments"}
             reload={reloadOperations}
           />
+        ) : null}
+        {section === "delivery" && retreat.educational ? (
+          <WorkshopTeaching retreatId={retreat.id} />
         ) : null}
         {section === "manage" ? (
           <EventManagement retreat={retreat} reload={reloadOperations} />

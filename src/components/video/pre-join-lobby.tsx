@@ -29,6 +29,10 @@ interface PreJoinLobbyProps {
   defaultCameraOff?: boolean;
   isRecorded?: boolean;
   chatEnabled?: boolean;
+  /** Everyone starts muted, so there is no microphone choice to make here. */
+  joinsMuted?: boolean;
+  /** False for a talk, where exercise equipment and safety advice would confuse. */
+  includesExercise?: boolean;
   onJoin: (settings: { isMuted: boolean; isCameraOn: boolean }) => void;
   onBack: () => void;
 }
@@ -45,10 +49,12 @@ export function PreJoinLobby({
   defaultCameraOff = false,
   isRecorded = false,
   chatEnabled = true,
+  joinsMuted = false,
+  includesExercise = true,
   onJoin,
   onBack,
 }: PreJoinLobbyProps) {
-  const [isMuted, setIsMuted] = useState(defaultMicMuted);
+  const [isMuted, setIsMuted] = useState(defaultMicMuted || joinsMuted);
   const [isCameraOn, setIsCameraOn] = useState(!defaultCameraOff);
   const [showDeviceSelector, setShowDeviceSelector] = useState(false);
 
@@ -83,19 +89,21 @@ export function PreJoinLobby({
 
               {/* Quick controls */}
               <div className="flex items-center justify-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => setIsMuted(!isMuted)}
-                  className={`rounded-full p-3 transition-colors ${
-                    isMuted
-                      ? "bg-red-500/20 text-red-400"
-                      : "bg-white/10 text-white hover:bg-white/15"
-                  }`}
-                  aria-label={isMuted ? "Turn microphone on" : "Turn microphone off"}
-                  aria-pressed={!isMuted}
-                >
-                  {isMuted ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
-                </button>
+                {joinsMuted ? null : (
+                  <button
+                    type="button"
+                    onClick={() => setIsMuted(!isMuted)}
+                    className={`rounded-full p-3 transition-colors ${
+                      isMuted
+                        ? "bg-red-500/20 text-red-400"
+                        : "bg-white/10 text-white hover:bg-white/15"
+                    }`}
+                    aria-label={isMuted ? "Turn microphone on" : "Turn microphone off"}
+                    aria-pressed={!isMuted}
+                  >
+                    {isMuted ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setIsCameraOn(!isCameraOn)}
@@ -118,36 +126,45 @@ export function PreJoinLobby({
                   <Settings className="h-5 w-5" />
                 </button>
               </div>
+              {joinsMuted ? (
+                <p className="text-center text-sm text-white/80">
+                  You’ll join with your microphone off. Your camera is up to you.
+                </p>
+              ) : null}
             </div>
 
             {/* Class info & join */}
             <div className="flex flex-col justify-center space-y-6">
               {/* Equipment reminder */}
-              <div className="rounded-lg bg-white/5 p-4">
-                <p className="mb-2 text-xs tracking-wider text-white/50 uppercase">
-                  Equipment needed
-                </p>
-                <ul className="space-y-1">
-                  {equipment.slice(0, 4).map((item) => (
-                    <li key={item} className="flex items-start gap-2 text-sm text-white/70">
-                      <span className="text-brand-accent-light mt-1">·</span>
-                      {item}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              <div className="space-y-3 rounded-lg bg-white/5 p-4 text-sm text-white/75">
-                <div className="flex items-start gap-3">
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
-                  <div>
-                    <p className="text-white">Safety reminder</p>
-                    <p className="mt-1 text-white/60">
-                      Work within your limits, stop if pain increases and make sure your space and
-                      equipment feel safe before class starts.
-                    </p>
-                  </div>
+              {includesExercise ? (
+                <div className="rounded-lg bg-white/5 p-4">
+                  <p className="mb-2 text-xs tracking-wider text-white/50 uppercase">
+                    Equipment needed
+                  </p>
+                  <ul className="space-y-1">
+                    {equipment.slice(0, 4).map((item) => (
+                      <li key={item} className="flex items-start gap-2 text-sm text-white/70">
+                        <span className="text-brand-accent-light mt-1">·</span>
+                        {item}
+                      </li>
+                    ))}
+                  </ul>
                 </div>
+              ) : null}
+
+              <div className="space-y-3 rounded-lg bg-white/5 p-4 text-sm text-white/75 empty:hidden">
+                {includesExercise ? (
+                  <div className="flex items-start gap-3">
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
+                    <div>
+                      <p className="text-white">Safety reminder</p>
+                      <p className="mt-1 text-white/60">
+                        Work within your limits, stop if pain increases and make sure your space and
+                        equipment feel safe before class starts.
+                      </p>
+                    </div>
+                  </div>
+                ) : null}
 
                 {isRecorded ? (
                   <div className="rounded-md border border-amber-300/25 bg-amber-300/10 p-3 text-white/80">

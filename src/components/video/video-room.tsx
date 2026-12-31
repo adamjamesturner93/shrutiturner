@@ -15,6 +15,10 @@ import {
   VolumeX,
   MonitorUp,
   Hand,
+  Captions,
+  CircleHelp,
+  Presentation,
+  X,
 } from "lucide-react";
 import { ResponsiveGallery } from "./responsive-gallery";
 import { Badge } from "../ui/badge";
@@ -31,6 +35,11 @@ import {
   type DailyParticipant,
 } from "@/lib/daily/client";
 import { planVideoSubscriptions, type VisibleTiles } from "@/lib/daily/video-subscriptions";
+import { useWorkshopQuestions } from "@/hooks/use-workshop-questions";
+import type { LiveTeaching } from "@/lib/retreats/educational-settings";
+import { AskQuestionForm, AttendeeQuestionList, HostQuestionList } from "../workshop-questions";
+import { LiveCaptions, type CaptionLine } from "./live-captions";
+import { TeachingControls } from "./teaching-controls";
 
 export type RoomMode = "small-group" | "retreat";
 
@@ -54,6 +63,13 @@ type VideoRoomProps = {
   isRecorded?: boolean;
   chatEnabled?: boolean;
   peoplePerPage?: number | null;
+  /** Set only for educational workshops. Without it the room has none of these features. */
+  teaching?: LiveTeaching | null;
+  teachingEndpoint?: string | null;
+  questionsEndpoint?: string | null;
+  onSetChatOpen?: (open: boolean) => Promise<void>;
+  /** Fetches the workshop's saved settings again. */
+  onStatusChanged?: () => Promise<void> | void;
   onLeave: (reason: "left" | "ended" | "removed") => void;
   onStartSession?: () => Promise<void> | void;
   onEndSession?: () => Promise<void> | void;
@@ -89,8 +105,15 @@ type AcceptanceRequirementState = {
 };
 
 // Messages that change the room for other people. Only hosts may send them.
-const OWNER_MESSAGES = new Set(["community-mode", "display-mode", "moderation", "room-ended"]);
+const OWNER_MESSAGES = new Set([
+  "community-mode",
+  "display-mode",
+  "moderation",
+  "room-ended",
+  "status-changed",
+]);
 const MAX_ROOM_JOIN_RETRIES = 3;
+const CAPTION_RETRY_DELAYS_MS = [0, 2000, 4000, 6000];
 const ROOM_JOIN_RETRY_DELAYS_MS = [1500, 3000, 5000];
 
 async function changeDevices(callObject: DailyCallObject, settings: SavedDeviceSettings) {
@@ -143,6 +166,11 @@ export function VideoRoom({
   chatEnabled = true,
   peoplePerPage = null,
   initialRecording = false,
+  teaching = null,
+  teachingEndpoint,
+  questionsEndpoint,
+  onSetChatOpen,
+  onStatusChanged,
   onLeave,
   onStartSession,
   onEndSession,
@@ -161,7 +189,29 @@ export function VideoRoom({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showSelfView, setShowSelfView] = useState(true);
   const [showDeviceSelector, setShowDeviceSelector] = useState(false);
-  const [showChat, setShowChat] = useState(chatEnabled);
+  const joinsMuted = Boolean(teaching);
+  // On a phone the panel would cover the presenter.
+  const [showChat, setShowChat] = useState(
+    () => chatEnabled && !(joinsMuted && !isInstructor && window.innerWidth < 640)
+  );
+  const [panelTab, setPanelTab] = useState<"controls" | "chat" | "questions">(
+    isInstructor ? "controls" : "chat"
+  );
+  const [mayUnmute, setMayUnmute] = useState(true);
+  const [teachingBusy, setTeachingBusy] = useState(false);
+  const [teachingNotice, setTeachingNotice] = useState("");
+  const [showCaptions, setShowCaptions] = useState(true);
+  const [captionsFailed, setCaptionsFailed] = useState(false);
+  const [captionLines, setCaptionLines] = useState<CaptionLine[]>([]);
+  const captionId = useRef(0);
+  const questions = useWorkshopQuestions(
+    teaching?.questions ? questionsEndpoint || null : null,
+    isInstructor ? 30_000 : 0
+  );
+  const roomEventsRef = useRef({ refreshQuestions: questions.refresh, onStatusChanged });
+  useEffect(() => {
+    roomEventsRef.current = { refreshQuestions: questions.refresh, onStatusChanged };
+  }, [onStatusChanged, questions.refresh]);
   const [communityMode, setCommunityMode] = useState(initialCommunityMode);
   const [isCommunityModeUpdating, setIsCommunityModeUpdating] = useState(false);
   const [communityModeNotice, setCommunityModeNotice] = useState("");
@@ -210,7 +260,7 @@ export function VideoRoom({
   }, []);
 
   useEffect(() => {
-    if (!chatEndpoint || !chatEnabled) return;
+    if (!chatEndpoint || !(chatEnabled || joinsMuted)) return;
     let active = true;
     void fetch(chatEndpoint, { cache: "no-store" })
       .then(async (response) => (response.ok ? response.json() : []))
@@ -246,7 +296,7 @@ export function VideoRoom({
     return () => {
       active = false;
     };
-  }, [chatEnabled, chatEndpoint, joinAttempt]);
+  }, [chatEnabled, chatEndpoint, joinAttempt, joinsMuted]);
 
   const mapParticipants = useCallback((nextCallObject: DailyCallObject) => {
     const nextParticipants = Object.values(nextCallObject.participants() || {}).map((participant) =>
@@ -254,12 +304,19 @@ export function VideoRoom({
     );
     setParticipants(nextParticipants);
     const local = Object.values(nextCallObject.participants() || {}).find((p) => p.local);
-    if (local)
+    if (local) {
+      const canSend = local.permissions?.canSend;
+      setMayUnmute(
+        canSend === undefined || typeof canSend === "boolean"
+          ? canSend !== false
+          : new Set(canSend).has("audio")
+      );
       setIsMuted(
         nextCallObject.localAudio
           ? !nextCallObject.localAudio()
           : local.tracks?.audio?.state !== "playable"
       );
+    }
   }, []);
 
   const applyDeviceSettings = useCallback(
@@ -479,11 +536,13 @@ export function VideoRoom({
         if (cancelled) return;
 
         const rejoinWith = rejoinWithRef.current;
-        const startAudioOff = rejoinWith
-          ? rejoinWith.muted
-          : mode === "retreat" && !isInstructor
-            ? initialMuted
-            : (payload.defaultMicMuted ?? initialMuted);
+        const startAudioOff = joinsMuted
+          ? true
+          : rejoinWith
+            ? rejoinWith.muted
+            : mode === "retreat" && !isInstructor
+              ? initialMuted
+              : (payload.defaultMicMuted ?? initialMuted);
         const startVideoOff = rejoinWith
           ? !rejoinWith.cameraOn
           : mode === "retreat" && !isInstructor
@@ -574,6 +633,19 @@ export function VideoRoom({
             window.setTimeout(() => setReaction(""), 1800);
           }
 
+          if (payloadData.type === "status-changed") void roomEventsRef.current.onStatusChanged?.();
+          // Only hosts need to hear about a new question. Attendees hear when a host answers.
+          if (payloadData.type === "questions-changed" && (isInstructor || sender?.owner))
+            void roomEventsRef.current.refreshQuestions();
+
+          if (payloadData.type === "moderation" && payloadData.action === "mute-all") {
+            if (isInstructor || !joinsMuted || !nextCallObject?.localAudio()) return;
+            nextCallObject.setLocalAudio(false);
+            setIsMuted(true);
+            setModerationNotice("Everyone has been muted.");
+            return;
+          }
+
           if (payloadData.type === "moderation") {
             const local = Object.values(nextCallObject?.participants() || {}).find(
               (item) => item.local
@@ -625,6 +697,21 @@ export function VideoRoom({
         nextCallObject.on("participant-updated", syncParticipants);
         nextCallObject.on("participant-left", syncParticipants);
         nextCallObject.on("app-message", handleRoomMessage);
+        if (joinsMuted) {
+          nextCallObject.on("transcription-started", () => setCaptionsFailed(false));
+          nextCallObject.on("transcription-stopped", () => setCaptionsFailed(true));
+          nextCallObject.on("transcription-error", () => setCaptionsFailed(true));
+          nextCallObject.on("transcription-message", ({ participantId, text }) => {
+            if (cancelled || !text.trim()) return;
+            // Daily lists this person under "local", not their session ID.
+            const speaker = Object.values(nextCallObject?.participants() || {}).find(
+              (item) => item.session_id === participantId
+            );
+            const name = speaker?.user_name || "Speaker";
+            const line = { id: ++captionId.current, name, text: text.trim() };
+            setCaptionLines((current) => [...current.slice(-3), line]);
+          });
+        }
 
         const deviceSettings = loadSavedDeviceSettings();
         setSpeakerId(deviceSettings.speakerId);
@@ -726,6 +813,7 @@ export function VideoRoom({
     initialCameraOn,
     initialMuted,
     joinAttempt,
+    joinsMuted,
     leaveRoom,
     mapParticipants,
     roomTokenEndpoint,
@@ -733,8 +821,139 @@ export function VideoRoom({
     attendanceEndpoint,
   ]);
 
+  // Told once, when a host changes it. Daily itself mutes them and refuses to unmute them.
+  const canSpeak = !teaching || isInstructor || mayUnmute;
+  const couldSpeakRef = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (!isReady) {
+      couldSpeakRef.current = null;
+      return;
+    }
+    const before = couldSpeakRef.current;
+    couldSpeakRef.current = canSpeak;
+    if (before === null || before === canSpeak) return;
+    setModerationNotice(
+      canSpeak
+        ? "You can now unmute when you’d like to speak."
+        : "Attendee microphones are off for now."
+    );
+  }, [canSpeak, isReady]);
+
+  const patchTeaching = useCallback(
+    async (change: { attendeesMayUnmute: boolean } | { captions: "start" }) => {
+      const response = await fetch(teachingEndpoint || "", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(change),
+      });
+      const payload = (await response.json().catch(() => null)) as {
+        data?: { dailySyncStatus?: string };
+        error?: { message?: string };
+      } | null;
+      if (!response.ok)
+        throw new Error(payload?.error?.message || "That didn’t work. Please try again.");
+      return payload?.data;
+    },
+    [teachingEndpoint]
+  );
+  const startCaptions = useCallback(
+    async (isCurrent: () => boolean = () => true) => {
+      // Daily refuses for the first few seconds after a room fills, so try again before giving up.
+      for (const delay of CAPTION_RETRY_DELAYS_MS) {
+        if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+        if (!isCurrent()) return;
+        try {
+          await patchTeaching({ captions: "start" });
+          if (isCurrent()) setCaptionsFailed(false);
+          return;
+        } catch {
+          // Tried again below, or reported once every attempt has failed.
+        }
+      }
+      if (isCurrent()) setCaptionsFailed(true);
+    },
+    [patchTeaching]
+  );
+  const sessionStarted = !onStartSession;
+  const hostsCaptions = Boolean(isInstructor && teachingEndpoint && teaching?.captions);
+  useEffect(() => {
+    // Also covers a host returning after the room emptied. Starting twice does no harm.
+    if (!hostsCaptions || !sessionStarted || !isReady) return;
+    let current = true;
+    void startCaptions(() => current);
+    return () => {
+      current = false;
+    };
+  }, [hostsCaptions, isReady, sessionStarted, startCaptions]);
+
+  const attendeeIds = () => participants.filter((item) => !item.isLocal && !item.isInstructor);
+  const muteAll = () => {
+    if (!callObject) return;
+    try {
+      // Tell them first, while their browser still knows it was unmuted.
+      callObject.sendAppMessage({ type: "moderation", action: "mute-all" }, "*");
+      const updates = Object.fromEntries(attendeeIds().map(({ id }) => [id, { setAudio: false }]));
+      if (Object.keys(updates).length) callObject.updateParticipants(updates);
+      setTeachingNotice("All attendees have been muted.");
+    } catch {
+      setTeachingNotice("Unable to mute everyone. Please try again.");
+    }
+  };
+  const changeTeaching = async (action: () => Promise<string>) => {
+    setTeachingBusy(true);
+    setTeachingNotice("");
+    try {
+      const notice = await action();
+      await onStatusChanged?.();
+      callObject?.sendAppMessage({ type: "status-changed" }, "*");
+      setTeachingNotice(notice);
+    } catch (changeError) {
+      setTeachingNotice(
+        changeError instanceof Error ? changeError.message : "That didn’t work. Please try again."
+      );
+    } finally {
+      setTeachingBusy(false);
+    }
+  };
+  const announceQuestions = () => {
+    try {
+      // Says only that something changed. The questions themselves come from the server.
+      callObject?.sendAppMessage({ type: "questions-changed" }, "*");
+    } catch {
+      // Hosts also check for new questions every 30 seconds.
+    }
+  };
+  const makePresenter = async (presenter: string) => {
+    if (!displayModeEndpoint) return;
+    const response = await fetch(displayModeEndpoint, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        mode: communityMode ? "gallery" : "presenter",
+        focusedPresenterUserId: presenter,
+      }),
+    }).catch(() => null);
+    if (!response?.ok) {
+      setModerationNotice("Unable to change the presenter. Please try again.");
+      return;
+    }
+    setPresenterUserId(presenter);
+    callObject?.sendAppMessage(
+      {
+        type: "display-mode",
+        mode: communityMode ? "gallery" : "presenter",
+        presenterUserId: presenter,
+      },
+      "*"
+    );
+  };
+
   const toggleLocalAudio = async () => {
     if (!callObject) return;
+    if (!canSpeak) {
+      setModerationNotice("Attendee microphones are off for now.");
+      return;
+    }
     const nextValue = !isMuted;
     try {
       await callObject.setLocalAudio(!nextValue);
@@ -828,6 +1047,7 @@ export function VideoRoom({
       }
 
       setCommunityMode(nextValue);
+      if (teaching) setPresenterUserId(payload?.focusedPresenterUserId || null);
       try {
         await callObject?.sendAppMessage?.(
           displayModeEndpoint
@@ -954,6 +1174,169 @@ export function VideoRoom({
       setIsRecordingAcceptanceSubmitting(false);
     }
   };
+
+  const isPresenter =
+    !presenterUserId || presenterUserId === (localParticipant?.userId || user?.id);
+  const openQuestions =
+    questions.questions?.filter((question) => question.status === "open").length || 0;
+  const panelTabs = [
+    ...(isInstructor ? [["controls", "Controls"] as const] : []),
+    ...(teaching?.chat ? [["chat", "Chat"] as const] : []),
+    ...(teaching?.questions
+      ? [
+          [
+            "questions",
+            isInstructor && openQuestions ? `Questions (${openQuestions})` : "Questions",
+          ] as const,
+        ]
+      : []),
+  ];
+  const tab = (panelTabs.find(([key]) => key === panelTab) || panelTabs[0])?.[0];
+  const visibilityControls =
+    isReady && isInstructor && displayModeEndpoint ? (
+      <div className="bg-video-panel flex flex-col gap-3 rounded-lg border border-white/5 px-3 py-2.5 text-xs text-white/70">
+        <div>
+          <p className="font-medium text-white">Participant visibility</p>
+          <p className="mt-0.5">
+            {communityMode
+              ? "Community mode: attendees can see the instructor, themselves and each other."
+              : "Focus mode: attendees can see only the instructor and themselves; the instructor can still see everyone."}
+          </p>
+          {communityModeNotice ? (
+            <p className="mt-1 text-white" role="status" aria-live="polite">
+              {communityModeNotice}
+            </p>
+          ) : null}
+        </div>
+        <div
+          className="flex shrink-0 rounded-lg border border-white/10 bg-black/20 p-1"
+          role="group"
+          aria-label="Participant visibility mode"
+        >
+          <button
+            type="button"
+            aria-pressed={!communityMode}
+            disabled={isCommunityModeUpdating}
+            onClick={() => void updateCommunityMode(false)}
+            className={`flex items-center gap-1.5 rounded-md px-3 py-2 transition-colors disabled:cursor-wait disabled:opacity-60 ${
+              !communityMode ? "bg-white text-black" : "text-white/70 hover:bg-white/10"
+            }`}
+          >
+            <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+            Focus
+          </button>
+          <button
+            type="button"
+            aria-pressed={communityMode}
+            disabled={isCommunityModeUpdating}
+            onClick={() => void updateCommunityMode(true)}
+            className={`flex items-center gap-1.5 rounded-md px-3 py-2 transition-colors disabled:cursor-wait disabled:opacity-60 ${
+              communityMode ? "bg-brand-accent text-white" : "text-white/70 hover:bg-white/10"
+            }`}
+          >
+            <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+            Community
+          </button>
+        </div>
+      </div>
+    ) : null;
+  const teachingPanel = teaching ? (
+    <>
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/10 px-3 py-2">
+        <div role="group" aria-label="Panel" className="flex gap-1 text-sm">
+          {panelTabs.map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={tab === key}
+              onClick={() => setPanelTab(key)}
+              className={`rounded-md px-2.5 py-1.5 text-sm ${tab === key ? "bg-white text-black" : "text-white hover:bg-white/10"}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <button
+          type="button"
+          aria-label="Close panel"
+          onClick={() => setShowChat(false)}
+          className="rounded p-1 text-white hover:bg-white/10"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+      {tab === "controls" ? (
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          {visibilityControls}
+          <TeachingControls
+            attendeesMayUnmute={teaching.attendeesMayUnmute}
+            chatAvailable={teaching.chat && Boolean(onSetChatOpen)}
+            chatOpen={chatEnabled}
+            busy={teachingBusy}
+            notice={teachingNotice}
+            onMuteAll={muteAll}
+            onMicrophones={(attendeesMayUnmute) =>
+              void changeTeaching(async () => {
+                const result = await patchTeaching({ attendeesMayUnmute });
+                if (result?.dailySyncStatus === "failed")
+                  throw new Error(
+                    "Saved, but not everyone in the room was updated. Choose the other option, then this one again."
+                  );
+                return attendeesMayUnmute
+                  ? "Attendees can now unmute. Nobody’s microphone was switched on."
+                  : "Attendees have been muted and can’t unmute.";
+              })
+            }
+            onChat={(open) =>
+              void changeTeaching(async () => {
+                await onSetChatOpen?.(open);
+                return open
+                  ? "Chat is open."
+                  : "Chat is closed. Earlier messages can still be read.";
+              })
+            }
+          />
+        </div>
+      ) : tab === "questions" ? (
+        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-3 text-white">
+          {isInstructor ? (
+            <HostQuestionList
+              questions={questions.questions}
+              error={questions.error}
+              onChange={async (id, change) => {
+                await questions.change(id, change);
+                announceQuestions();
+              }}
+            />
+          ) : (
+            <>
+              <AskQuestionForm
+                onAsk={async (text) => {
+                  await questions.ask(text);
+                  announceQuestions();
+                }}
+              />
+              <AttendeeQuestionList questions={questions.questions} />
+            </>
+          )}
+        </div>
+      ) : tab === "chat" ? (
+        <ChatPanel
+          embedded
+          closed={!chatEnabled}
+          messages={chatMessages}
+          onClose={() => setShowChat(false)}
+          onSendMessage={(text) => sendChatMessage(text)}
+          onSendAnnouncement={
+            isInstructor && chatEndpoint
+              ? (text) => sendChatMessage(text, "announcement")
+              : undefined
+          }
+          onAddToQuestions={isInstructor && teaching.questions ? questions.addFromChat : undefined}
+        />
+      ) : null}
+    </>
+  ) : null;
 
   if (disconnected) {
     return (
@@ -1182,6 +1565,19 @@ export function VideoRoom({
               setStartSessionError("");
               try {
                 await onStartSession();
+                const starter = localParticipant?.userId || user?.id;
+                if (teaching && !presenterUserId && starter) {
+                  // The server made whoever started the presenter. Tell any helpers already here.
+                  setPresenterUserId(starter);
+                  callObject?.sendAppMessage(
+                    {
+                      type: "display-mode",
+                      mode: communityMode ? "gallery" : "presenter",
+                      presenterUserId: starter,
+                    },
+                    "*"
+                  );
+                }
               } catch (error) {
                 setStartSessionError(
                   error instanceof Error
@@ -1212,6 +1608,36 @@ export function VideoRoom({
                 onClick={() => setModerationNotice("")}
               >
                 Dismiss
+              </button>
+            </div>
+          ) : null}
+          {teaching && isInstructor && isReady && isMuted && isPresenter ? (
+            <div className="flex items-center justify-between gap-3 rounded-lg bg-amber-300/15 px-3 py-2 text-sm text-amber-100">
+              <span>Your microphone is off, so nobody can hear you.</span>
+              <button
+                type="button"
+                className="rounded border border-current px-2 py-1"
+                onClick={() => void toggleLocalAudio()}
+              >
+                Unmute now
+              </button>
+            </div>
+          ) : null}
+          {hostsCaptions && sessionStarted && captionsFailed && isReady ? (
+            <div
+              role="status"
+              className="flex items-center justify-between gap-3 rounded-lg bg-amber-300/15 px-3 py-2 text-sm text-amber-100"
+            >
+              <span>Live captions have stopped.</span>
+              <button
+                type="button"
+                className="rounded border border-current px-2 py-1"
+                onClick={() => {
+                  setCaptionsFailed(false);
+                  void startCaptions();
+                }}
+              >
+                Start captions again
               </button>
             </div>
           ) : null}
@@ -1274,6 +1700,10 @@ export function VideoRoom({
               onRemove={(participant) =>
                 void broadcastModeration("remove", participant.id, participant.userId)
               }
+              presenterUserId={presenterUserId}
+              onMakePresenter={
+                teaching ? (participant) => void makePresenter(participant.userId) : undefined
+              }
             />
           ) : (
             <ParticipantView
@@ -1287,6 +1717,10 @@ export function VideoRoom({
               peoplePerPage={peoplePerPage}
             />
           )}
+
+          {isReady && teaching?.captions && showCaptions && sessionStarted ? (
+            <LiveCaptions lines={captionLines} available={!captionsFailed} />
+          ) : null}
 
           {/* Separate from the tiles, so people on other gallery pages are still heard. */}
           <div className="hidden">
@@ -1308,58 +1742,12 @@ export function VideoRoom({
           </div>
         </div>
 
-        {showChat && (chatEnabled || isInstructor) ? (
+        {showChat && (chatEnabled || isInstructor || teaching) ? (
           <div className="bg-video-panel absolute inset-y-0 right-0 z-30 flex w-72 max-w-full shrink-0 flex-col overflow-hidden sm:relative sm:inset-auto lg:w-80">
-            {isReady && isInstructor && displayModeEndpoint ? (
-              <div className="bg-video-panel flex flex-col gap-3 rounded-lg border border-white/5 px-3 py-2.5 text-xs text-white/70">
-                <div>
-                  <p className="font-medium text-white">Participant visibility</p>
-                  <p className="mt-0.5">
-                    {communityMode
-                      ? "Community mode: attendees can see the instructor, themselves and each other."
-                      : "Focus mode: attendees can see only the instructor and themselves; the instructor can still see everyone."}
-                  </p>
-                  {communityModeNotice ? (
-                    <p className="mt-1 text-white" role="status" aria-live="polite">
-                      {communityModeNotice}
-                    </p>
-                  ) : null}
-                </div>
-                <div
-                  className="flex shrink-0 rounded-lg border border-white/10 bg-black/20 p-1"
-                  role="group"
-                  aria-label="Participant visibility mode"
-                >
-                  <button
-                    type="button"
-                    aria-pressed={!communityMode}
-                    disabled={isCommunityModeUpdating}
-                    onClick={() => void updateCommunityMode(false)}
-                    className={`flex items-center gap-1.5 rounded-md px-3 py-2 transition-colors disabled:cursor-wait disabled:opacity-60 ${
-                      !communityMode ? "bg-white text-black" : "text-white/70 hover:bg-white/10"
-                    }`}
-                  >
-                    <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
-                    Focus
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={communityMode}
-                    disabled={isCommunityModeUpdating}
-                    onClick={() => void updateCommunityMode(true)}
-                    className={`flex items-center gap-1.5 rounded-md px-3 py-2 transition-colors disabled:cursor-wait disabled:opacity-60 ${
-                      communityMode
-                        ? "bg-brand-accent text-white"
-                        : "text-white/70 hover:bg-white/10"
-                    }`}
-                  >
-                    <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                    Community
-                  </button>
-                </div>
-              </div>
-            ) : null}
-            {chatEnabled ? (
+            {teaching ? null : visibilityControls}
+            {teaching ? (
+              teachingPanel
+            ) : chatEnabled ? (
               <ChatPanel
                 messages={chatMessages}
                 onClose={() => setShowChat(false)}
@@ -1391,7 +1779,7 @@ export function VideoRoom({
           active={!isMuted}
           onClick={() => void toggleLocalAudio()}
           icon={isMuted ? MicOff : Mic}
-          label={isMuted ? "Unmute" : "Mute"}
+          label={canSpeak ? (isMuted ? "Unmute" : "Mute") : "Microphone off"}
           danger={isMuted}
         />
         <ControlButton
@@ -1439,7 +1827,44 @@ export function VideoRoom({
           icon={isFullscreen ? Minimize : Maximize}
           label={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
         />
-        {chatEnabled ? (
+        {teaching?.captions ? (
+          <ControlButton
+            active={showCaptions}
+            onClick={() => setShowCaptions((value) => !value)}
+            icon={Captions}
+            label={showCaptions ? "Hide captions" : "Show captions"}
+          />
+        ) : null}
+        {teaching && !isInstructor && teaching.questions ? (
+          <ControlButton
+            active={showChat && panelTab === "questions"}
+            onClick={() => {
+              setShowChat(!(showChat && panelTab === "questions"));
+              setPanelTab("questions");
+            }}
+            icon={CircleHelp}
+            label="Questions"
+          />
+        ) : null}
+        {teaching && isInstructor ? (
+          <ControlButton
+            active={showChat}
+            onClick={() => setShowChat((value) => !value)}
+            icon={MessageSquare}
+            label={showChat ? "Hide panel" : "Show panel"}
+          />
+        ) : teaching?.chat ? (
+          <ControlButton
+            active={showChat && panelTab === "chat"}
+            onClick={() => {
+              setShowChat(!(showChat && panelTab === "chat"));
+              setPanelTab("chat");
+            }}
+            icon={MessageSquare}
+            label="Chat"
+          />
+        ) : null}
+        {chatEnabled && !teaching ? (
           <ControlButton
             active={showChat}
             onClick={() => setShowChat((value) => !value)}
@@ -1551,6 +1976,8 @@ export function InstructorView({
   onVisibleChange,
   peoplePerPage,
   screenSharer = null,
+  presenterUserId = null,
+  onMakePresenter,
 }: {
   raisedHands?: Array<{ userId: string; name: string }>;
   instructor: ParticipantTileModel | null;
@@ -1561,12 +1988,31 @@ export function InstructorView({
   onVisibleChange?: (visible: VisibleTiles) => void;
   peoplePerPage?: number | null;
   screenSharer?: ParticipantTileModel | null;
+  presenterUserId?: string | null;
+  onMakePresenter?: (participant: ParticipantTileModel) => void;
 }) {
+  const presenterButton = (participant: ParticipantTileModel) =>
+    onMakePresenter && participant.userId !== presenterUserId ? (
+      <button
+        type="button"
+        onClick={() => onMakePresenter(participant)}
+        className="rounded-full bg-black/60 p-1.5 text-white transition-colors hover:bg-black"
+        title={`Make ${participant.name} the presenter`}
+        aria-label={`Make ${participant.name} the presenter`}
+      >
+        <Presentation className="h-3 w-3" />
+      </button>
+    ) : null;
   const people = (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
       {instructor ? (
         <div className="w-40 shrink-0 self-end sm:w-48">
-          <ParticipantTile participant={instructor} size="sm" isLocal />
+          <ParticipantTile
+            participant={instructor}
+            size="sm"
+            isLocal
+            actionSlot={presenterButton(instructor)}
+          />
         </div>
       ) : null}
       <ResponsiveGallery
@@ -1590,7 +2036,9 @@ export function InstructorView({
                     <Hand className="h-3 w-3" />
                   </span>
                 ) : null}
-                {participant.isInstructor ? null : (
+                {participant.isInstructor ? (
+                  presenterButton(participant)
+                ) : (
                   <>
                     <button
                       type="button"
