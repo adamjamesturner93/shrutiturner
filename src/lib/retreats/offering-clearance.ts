@@ -11,7 +11,11 @@ import {
 import { currentClearanceStatus, exerciseCleared } from "./clearance-policy";
 import { appNow } from "@/lib/testing/clock";
 import { createAdminActionLog } from "@/lib/admin/action-log-service";
-import { AcceptanceType } from "@prisma/client";
+import { AcceptanceType, type ExerciseClearanceStatus } from "@prisma/client";
+import { buildAbsoluteUrl } from "@/lib/app-url";
+import { sendPostmarkReactEmail } from "@/lib/postmark/client";
+import { eventNotice } from "@/lib/retreats/event-emails";
+import { sendRetreatOperationalEmail } from "@/lib/retreats/notification-service";
 
 const confirmationSchema = z.object({
   healthConfirmed: z.literal(true),
@@ -72,6 +76,42 @@ export async function eventClearanceState(userId: string, retreatDateId: string)
     canExercise: exerciseCleared(status) && !health?.reviewRequestedAt,
   };
 }
+/** The same answer for many people at once. Null when the event needs no clearance. */
+export async function getEventClearanceStatuses(
+  retreatDateId: string,
+  userIds: string[]
+): Promise<Map<string, ExerciseClearanceStatus> | null> {
+  const event = await db.retreatDate.findUniqueOrThrow({
+    where: { id: retreatDateId },
+    select: { requiresOfferingClearance: true },
+  });
+  if (!event.requiresOfferingClearance) return null;
+  const [profiles, clearances] = await Promise.all([
+    db.healthProfile.findMany({
+      where: { userId: { in: userIds } },
+      select: { userId: true, lastUpdatedAt: true, reviewRequestedAt: true },
+    }),
+    db.offeringClearance.findMany({
+      where: { offeringKey: `event:${retreatDateId}`, userId: { in: userIds } },
+    }),
+  ]);
+  const profileFor = new Map(profiles.map((profile) => [profile.userId, profile]));
+  const clearanceFor = new Map(clearances.map((clearance) => [clearance.userId, clearance]));
+  return new Map(
+    userIds.map((userId) => {
+      const profile = profileFor.get(userId);
+      return [
+        userId,
+        profile?.reviewRequestedAt
+          ? "pending_confirmation"
+          : currentClearanceStatus(
+              clearanceFor.get(userId) || null,
+              profile?.lastUpdatedAt.toISOString() || null
+            ),
+      ];
+    })
+  );
+}
 export async function assertEventExerciseClearance(userId: string, retreatDateId: string) {
   if (!(await eventClearanceState(userId, retreatDateId)).canExercise)
     throw new Error("EXERCISE_CLEARANCE_REQUIRED");
@@ -107,7 +147,7 @@ export async function confirmEventHealth(userId: string, bookingId: string, raw:
     surface: "event_onboarding",
     acceptances: input.acceptances,
   });
-  return db.$transaction(async (tx) => {
+  const { clearance, needsReview } = await db.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "HealthProfile" WHERE "userId" = ${userId} FOR UPDATE`;
     const profile = await tx.healthProfile.findUnique({ where: { userId } });
     if (!profile || profile.lastUpdatedAt.toISOString() !== input.healthRevision)
@@ -115,15 +155,18 @@ export async function confirmEventHealth(userId: string, bookingId: string, raw:
     const key = { userId, offeringKey: `event:${b.retreatDateId}` };
     const existing = await tx.offeringClearance.findUnique({ where: { userId_offeringKey: key } });
     // Confirming the same information again must not undo a decision already made about it.
-    if (
-      existing?.reviewedAt &&
+    const unchanged =
+      existing?.confirmedAt &&
       existing.healthRevision === input.healthRevision &&
-      !profile.reviewRequestedAt
-    )
-      return tx.offeringClearance.update({
-        where: { id: existing.id },
-        data: { confirmedAt: appNow() },
-      });
+      !profile.reviewRequestedAt;
+    if (existing?.reviewedAt && unchanged)
+      return {
+        clearance: await tx.offeringClearance.update({
+          where: { id: existing.id },
+          data: { confirmedAt: appNow() },
+        }),
+        needsReview: false,
+      };
     const data = {
       healthRevision: input.healthRevision,
       confirmedAt: appNow(),
@@ -136,11 +179,94 @@ export async function confirmEventHealth(userId: string, bookingId: string, raw:
       where: { userId },
       data: { lastConfirmedAt: appNow(), reviewRequestedAt: null },
     });
-    return tx.offeringClearance.upsert({
-      where: { userId_offeringKey: key },
-      create: { ...key, ...data },
-      update: { ...data, reviewerId: null, reviewedAt: null, considerations: "" },
-    });
+    return {
+      clearance: await tx.offeringClearance.upsert({
+        where: { userId_offeringKey: key },
+        create: { ...key, ...data },
+        update: { ...data, reviewerId: null, reviewedAt: null, considerations: "" },
+      }),
+      needsReview: !unchanged,
+    };
+  });
+  // Nobody can take part until they are cleared, so Shruti hears about each one. The confirmation
+  // is already saved, and the admin home lists everyone waiting if this email fails.
+  if (needsReview && b.retreatDate.requiresOfferingClearance)
+    await sendClearanceReadyEmail(userId, b.retreatDate).catch((error) =>
+      console.error("Could not tell the coach a health check is ready", error)
+    );
+  return clearance;
+}
+
+async function sendClearanceReadyEmail(
+  userId: string,
+  event: { id: string; retreatTitleSnapshot: string }
+) {
+  const user = await db.user.findUniqueOrThrow({
+    where: { id: userId },
+    select: { firstName: true, lastName: true, email: true },
+  });
+  const name = `${user.firstName || ""} ${user.lastName || ""}`.trim() || user.email;
+  await sendRetreatOperationalEmail(
+    eventNotice({
+      subject: `Health check to review: ${event.retreatTitleSnapshot}`,
+      heading: "A health check is ready for you",
+      paragraphs: [
+        `${name} has finished their health check for ${event.retreatTitleSnapshot}. They can't take part until you've reviewed it.`,
+      ],
+      button: {
+        label: "Review health checks",
+        url: buildAbsoluteUrl(`/admin/retreats/${event.id}/clearance`),
+      },
+      templateKey: "event-clearance-ready",
+      metadata: { retreatDateId: event.id },
+    })
+  );
+}
+
+/** Tells someone the outcome. It never says why, because email isn't a safe place for health details. */
+async function sendClearanceDecisionEmail(
+  retreatDateId: string,
+  userId: string,
+  canTakePart: boolean
+) {
+  const booking = await db.retreatBooking.findFirst({
+    where: {
+      retreatDateId,
+      bookingStatus: { in: ["deposit_paid", "balance_due", "paid_in_full"] },
+      retreatDate: { status: { not: "cancelled" }, endsAt: { gt: appNow() } },
+      OR: [{ attendeeUserId: userId }, { attendees: { some: { userId } } }],
+    },
+    include: { retreatDate: { select: { retreatTitleSnapshot: true } } },
+  });
+  const user = await db.user.findUnique({
+    where: { id: userId },
+    select: { email: true, firstName: true, deletedAt: true },
+  });
+  if (!booking || !user || user.deletedAt) return;
+  const title = booking.retreatDate.retreatTitleSnapshot;
+  await sendPostmarkReactEmail({
+    to: user.email,
+    ...eventNotice({
+      subject: canTakePart ? `You're ready for ${title}` : `Before you join ${title}`,
+      heading: canTakePart ? "Your health check is done" : "Let's talk before you take part",
+      greeting: user.firstName || "there",
+      paragraphs: canTakePart
+        ? [
+            `I've reviewed your health check for ${title}, and you're all set to take part.`,
+            "If anything about your health changes before then, please update it in My Studio so I can take another look.",
+          ]
+        : [
+            `I've looked at your health check for ${title}, and I'd like to talk to you before you take part.`,
+            "Please reply to this email and we'll find a time.",
+          ],
+      button: {
+        label: "View your booking",
+        url: buildAbsoluteUrl(`/dashboard/retreats/${booking.id}`),
+      },
+      signOff: true,
+      templateKey: "event-clearance-decision",
+      metadata: { retreatDateId, bookingId: booking.id },
+    }),
   });
 }
 export async function getEventClearanceReviews(actorId: string, id: string) {
@@ -166,6 +292,7 @@ export async function reviewEventHealth(actorId: string, id: string, raw: unknow
   if (input.entries.length > 1 && input.status !== "cleared")
     throw new Error("INDIVIDUAL_REVIEW_REQUIRED");
   const results: { id: string; cleared: boolean; reason?: string }[] = [];
+  const decided: string[] = [];
   for (const entry of input.entries) {
     const result = await db.$transaction(async (tx) => {
       const clearance = await tx.offeringClearance.findFirst({
@@ -192,6 +319,9 @@ export async function reviewEventHealth(actorId: string, id: string, raw: unknow
         (current.status !== "ready" || health.declarationStatus === "context_declared")
       )
         return { id: entry.id, cleared: false, reason: "Individual review required" };
+      // Editing notes on a decision already made isn't news to the attendee.
+      if (!current.reviewedAt || exerciseCleared(current.status) !== exerciseCleared(input.status))
+        decided.push(current.userId);
       await tx.offeringClearance.update({
         where: { id: entry.id },
         data: {
@@ -219,5 +349,13 @@ export async function reviewEventHealth(actorId: string, id: string, raw: unknow
     });
     results.push(result);
   }
+  for (let index = 0; index < decided.length; index += 10)
+    for (const outcome of await Promise.allSettled(
+      decided
+        .slice(index, index + 10)
+        .map((userId) => sendClearanceDecisionEmail(id, userId, exerciseCleared(input.status)))
+    ))
+      if (outcome.status === "rejected")
+        console.error("Could not email a clearance decision", outcome.reason);
   return results;
 }

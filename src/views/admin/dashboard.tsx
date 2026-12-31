@@ -16,7 +16,11 @@ import { AdminLayout } from "../../components/admin-layout";
 import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/card";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
-import type { AdminDashboardSummaryDto, AdminEmailDeliveryHealthDto } from "@/lib/api/types";
+import type {
+  AdminDashboardSummaryDto,
+  AdminEmailDeliveryHealthDto,
+  EventAdminTodoDto,
+} from "@/lib/api/types";
 import { AppMetricCard, AppMetricGrid, AppPageHeader } from "@/components/app-surface";
 
 export function AdminDashboard({ initialData }: { initialData?: AdminDashboardSummaryDto | null }) {
@@ -107,6 +111,17 @@ export function AdminDashboard({ initialData }: { initialData?: AdminDashboardSu
             }
           />
           <AppMetricCard
+            label="Event to-dos"
+            value={initialData ? initialData.eventTodos.length || "Clear" : "Unavailable"}
+            detail={
+              initialData
+                ? initialData.eventTodos.length
+                  ? "actions need attention"
+                  : "nothing due"
+                : "Events could not be checked"
+            }
+          />
+          <AppMetricCard
             label="Email delivery"
             value={
               emailHealthLoading
@@ -135,41 +150,18 @@ export function AdminDashboard({ initialData }: { initialData?: AdminDashboardSu
           </div>
         ) : null}
 
+        {initialData?.eventTodos.length ? (
+          <TodoCard title="Events and payments" todos={initialData.eventTodos} />
+        ) : null}
         {initialData?.coachingTodos.length ? (
-          <Card className="border-amber-200 bg-amber-50/60">
-            <CardHeader className="pb-3">
-              <CardTitle className="flex items-center gap-2 text-base">
-                <ListTodo className="h-4 w-4 text-amber-800" />
-                Coaching TODOs
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {initialData.coachingTodos.map((todo) => (
-                <div
-                  key={todo.id}
-                  className="flex flex-col gap-3 rounded-lg border border-amber-200 bg-white/80 p-4 md:flex-row md:items-center md:justify-between"
-                >
-                  <div className="flex items-start gap-3">
-                    {todo.priority === "overdue" ? (
-                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" />
-                    ) : (
-                      <ListTodo className="mt-0.5 h-4 w-4 shrink-0 text-amber-800" />
-                    )}
-                    <div>
-                      <p className="font-medium">{todo.title}</p>
-                      <p className="text-muted-foreground mt-1 text-sm">{todo.detail}</p>
-                    </div>
-                  </div>
-                  <Button asChild size="sm" variant="outline">
-                    <Link href={todo.href}>
-                      Open client
-                      <ArrowRight className="ml-2 h-4 w-4" />
-                    </Link>
-                  </Button>
-                </div>
-              ))}
-            </CardContent>
-          </Card>
+          <TodoCard
+            title="Coaching TODOs"
+            todos={initialData.coachingTodos.map((todo) => ({
+              ...todo,
+              label: "Open client",
+              urgent: todo.priority === "overdue",
+            }))}
+          />
         ) : null}
 
         {emailHealth && failedEmailCount > 0 ? (
@@ -317,6 +309,55 @@ export function AdminDashboard({ initialData }: { initialData?: AdminDashboardSu
         </div>
       </div>
     </AdminLayout>
+  );
+}
+
+function TodoCard({ title, todos }: { title: string; todos: EventAdminTodoDto[] }) {
+  return (
+    <Card className="border-amber-200 bg-amber-50/60">
+      <CardHeader className="pb-3">
+        <CardTitle className="flex items-center gap-2 text-base">
+          <ListTodo className="h-4 w-4 text-amber-800" />
+          {title}
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {todos.map((todo) => {
+          const external = todo.href.startsWith("https://");
+          return (
+            <div
+              key={todo.id}
+              className="flex flex-col gap-3 rounded-lg border border-amber-200 bg-white/80 p-4 md:flex-row md:items-center md:justify-between"
+            >
+              <div className="flex items-start gap-3">
+                {todo.urgent ? (
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" />
+                ) : (
+                  <ListTodo className="mt-0.5 h-4 w-4 shrink-0 text-amber-800" />
+                )}
+                <div>
+                  <p className="font-medium">
+                    {todo.urgent ? <span className="sr-only">Urgent: </span> : null}
+                    {todo.title}
+                  </p>
+                  <p className="text-muted-foreground mt-1 text-sm">{todo.detail}</p>
+                </div>
+              </div>
+              <Button asChild size="sm" variant="outline">
+                <Link
+                  href={todo.href}
+                  {...(external ? { target: "_blank", rel: "noreferrer" } : {})}
+                >
+                  {todo.label}
+                  {external ? <span className="sr-only"> (opens in a new tab)</span> : null}
+                  <ArrowRight className="ml-2 h-4 w-4" />
+                </Link>
+              </Button>
+            </div>
+          );
+        })}
+      </CardContent>
+    </Card>
   );
 }
 

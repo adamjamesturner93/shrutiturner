@@ -102,7 +102,7 @@ export function stirlingPaymentCopy(terms: ReturnType<typeof stirlingTerms>) {
 }
 
 export const registrationInstructions =
-  "To complete your guest details, open the separate registration email and follow your personal link to sign in to My Studio. If you’re booking for two, check your second guest’s email address in My Studio and send their invitation if needed. Each guest completes their own details privately.";
+  "To complete your guest details, use the button in this email to sign in to My Studio. If you’re booking for two, check your second guest’s email address in My Studio and send their invitation if needed. Each guest completes their own details privately.";
 
 export function bookedStirlingTerms(booking: {
   giftPurchaseId?: string | null;

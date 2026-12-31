@@ -10,7 +10,10 @@ vi.mock("@/lib/db", () => ({
       findMany: findBookingsMock,
       updateMany: updateBookingsMock,
     },
-    retreatDate: { findMany: vi.fn() },
+    retreatDate: {
+      findMany: vi.fn(),
+      findUniqueOrThrow: vi.fn(async () => ({ requiresOfferingClearance: false })),
+    },
     giftPurchase: { findMany: vi.fn(async () => []), updateMany: vi.fn(), update: vi.fn() },
   },
 }));
@@ -35,8 +38,14 @@ const booking = (id: string, startsAt: string) => ({
   attendeeFirstName: "Asha",
   attendeeEmail: `${id}@example.com`,
   attendeeUserId: "user_1",
+  retreatDateId: "event_1",
+  bookedAt: new Date("2027-01-01T09:00:00Z"),
+  attendees: [],
   liveReminder24hSentAt: null as Date | null,
   retreatDate: {
+    retreatType: "online",
+    eventKind: "online_workshop",
+    retreatLocationSnapshot: "Online",
     retreatTitleSnapshot: "Online Workshop",
     startsAt: new Date(startsAt),
     timezone: "Europe/London",

@@ -23,3 +23,15 @@ export const clearanceLabels: Record<ExerciseClearanceStatus, string> = {
   cleared_with_considerations: "Cleared for exercise with considerations",
   not_cleared: "You are not currently cleared for exercise. Please contact your coach.",
 };
+/** What an admin sees for each person. */
+export const adminClearanceLabels: Record<ExerciseClearanceStatus, string> = {
+  pending_confirmation: "Health check not finished",
+  ready: "Ready to clear, nothing declared",
+  pending_review: "Needs your review",
+  cleared: "Cleared",
+  cleared_with_considerations: "Cleared with considerations",
+  not_cleared: "Not cleared",
+};
+export function awaitingClearance(status: ExerciseClearanceStatus) {
+  return status === "ready" || status === "pending_review";
+}

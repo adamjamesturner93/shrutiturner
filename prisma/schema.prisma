@@ -1180,6 +1180,8 @@ model RetreatDate {
   instructorAssignments    RetreatDateInstructorAssignment[]
   liveAttendance           RetreatLiveAttendance[]
   liveChatMessages         RetreatLiveChatMessage[]
+  emailSends               EventEmailSend[]
+  messages                 EventMessage[]
 
   @@index([retreatSlug, startsAt])
   @@index([status, startsAt])
@@ -1950,6 +1952,33 @@ model ContactSubmission {
 
   @@index([status, createdAt])
   @@index([email, createdAt])
+}
+
+/// One row per automatic or bulk email, so nobody is sent the same one twice.
+model EventEmailSend {
+  key           String      @id
+  retreatDateId String
+  createdAt     DateTime    @default(now())
+  retreatDate   RetreatDate @relation(fields: [retreatDateId], references: [id], onDelete: Cascade)
+
+  @@index([retreatDateId])
+}
+
+/// A message to everyone booked on an event. Unfinished ones are continued by the daily job.
+model EventMessage {
+  id              String      @id @default(cuid())
+  retreatDateId   String
+  kind            String      @default("message")
+  subject         String
+  body            String      @db.Text
+  createdByUserId String?
+  createdAt       DateTime    @default(now())
+  completedAt     DateTime?
+  sentCount       Int         @default(0)
+  retreatDate     RetreatDate @relation(fields: [retreatDateId], references: [id], onDelete: Cascade)
+
+  @@index([retreatDateId, createdAt])
+  @@index([completedAt])
 }
 
 model OfferingClearance {

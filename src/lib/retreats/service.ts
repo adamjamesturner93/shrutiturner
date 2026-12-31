@@ -99,6 +99,7 @@ import {
   getAdminRegistrationRows,
   inviteRetreatBookingAttendees,
 } from "@/lib/retreats/registration-service";
+import { dayLabel, daysUntil, reminderDaysBefore } from "@/lib/retreats/event-time";
 import { sendRetreatOperationalEmail } from "@/lib/retreats/notification-service";
 import {
   getRetreatExperience,
@@ -1356,7 +1357,7 @@ async function buildOperationalRetreatFromTemplate(input: {
 export function hasPublicEventPage(
   date: {
     status: RetreatDateStatus;
-    endsAt: Date;
+    startsAt: Date;
     bookingOpensAt: Date | null;
     bookingClosesAt: Date | null;
   },
@@ -1364,7 +1365,7 @@ export function hasPublicEventPage(
 ) {
   return (
     (date.status === RetreatDateStatus.open || date.status === RetreatDateStatus.sold_out) &&
-    date.endsAt >= now &&
+    date.startsAt > now &&
     (!date.bookingOpensAt || date.bookingOpensAt <= now) &&
     (!date.bookingClosesAt || date.bookingClosesAt > now)
   );
@@ -1387,7 +1388,7 @@ async function getBookableOperationalDates(slug?: string): Promise<OperationalRe
         ? { OR: [{ experience: { slug } }, { experienceId: null, retreatSlug: slug }] }
         : {}),
       status: { in: ["open", "sold_out"] },
-      endsAt: { gte: now },
+      startsAt: { gt: now },
       AND: [
         { OR: [{ bookingOpensAt: null }, { bookingOpensAt: { lte: now } }] },
         { OR: [{ bookingClosesAt: null }, { bookingClosesAt: { gt: now } }] },
@@ -1463,7 +1464,7 @@ async function getSyncedRetreatDateAndRoomOption(input: {
   if (
     (retreatDate.bookingOpensAt && retreatDate.bookingOpensAt > now) ||
     (retreatDate.bookingClosesAt && retreatDate.bookingClosesAt <= now) ||
-    retreatDate.endsAt <= now
+    retreatDate.startsAt <= now
   ) {
     throw new Error("RETREAT_BOOKING_WINDOW_CLOSED");
   }
@@ -2318,13 +2319,34 @@ async function sendDepositConfirmationEmail(bookingId: string) {
         where: { itemType: RetreatBookingItemType.addon },
         include: { addon: true },
       },
+      attendees: { where: { isPrimary: true, status: { not: "cancelled" } }, take: 1 },
     },
   });
   if (!booking) return;
 
+  const { startsAt, timezone, eventKind } = booking.retreatDate;
   const eventNoun = getEventNoun(booking.retreatDate);
   const isOnline = booking.retreatDate.retreatType === "online";
-  const bookingPath = `/dashboard/retreats/${booking.id}`;
+  const ownPlace = booking.attendees.find(
+    (attendee) => attendee.email.toLowerCase() === booking.purchaserEmail.toLowerCase()
+  );
+  const bookingPath =
+    ownPlace && !isOnline
+      ? `/dashboard/retreats/registration/${ownPlace.id}`
+      : `/dashboard/retreats/${booking.id}`;
+  // The usual reminder has already gone, or would arrive straight after this email.
+  const soon =
+    daysUntil(startsAt, timezone) <= reminderDaysBefore(eventKind)
+      ? `Your ${eventNoun} is ${dayLabel(startsAt, timezone)}, so please ${
+          booking.retreatDate.requiresOfferingClearance
+            ? "complete your details and health check now. Shruti needs to review them before you can take part."
+            : "complete your details now."
+        }`
+      : undefined;
+  const balanceUrl =
+    booking.balanceAmountPence > 0 && booking.balancePaymentUrlToken
+      ? buildAbsoluteUrl(`/retreats/balance/${booking.balancePaymentUrlToken}`)
+      : undefined;
   const bookingUrl = buildAbsoluteUrl(
     isOnline
       ? `/login?intent=online-workshop&email=${encodeURIComponent(booking.attendeeEmail)}&redirect=${encodeURIComponent(`${bookingPath}/setup`)}`
@@ -2368,12 +2390,15 @@ async function sendDepositConfirmationEmail(bookingId: string) {
       eventNoun,
       isOnline,
       bookingUrl,
+      setupInBooking: Boolean(ownPlace) || isOnline,
+      balanceUrl,
+      soon,
       transactionRef: booking.id,
       paidInFull,
       bedArrangement,
       extras,
     }),
-    textBody: `${paidInFull ? "Payment" : "Deposit"} received for ${booking.retreatDate.retreatTitleSnapshot}\nWhen: ${formatEventDates(booking.retreatDate)}${bedArrangement ? `\nBed arrangement: ${bedArrangement}` : ""}\n${paidAmountLabel}: ${formatCurrency(paidInFull ? booking.totalPricePence : booking.depositAmountPence, booking.currency)}\nRemaining balance: ${formatCurrency(booking.balanceAmountPence, booking.currency)}${extras.length ? `\nExtras: ${extras.join(", ")}` : ""}${!paidInFull && booking.balanceDueAt ? `\nBalance due by ${formatDate(booking.balanceDueAt)}` : ""}${refundNotes ? `\n${refundNotes}` : ""}${guestInstructions ? `\n${guestInstructions}` : ""}\n${isOnline ? "Complete your setup" : "View your booking"}: ${bookingUrl}`,
+    textBody: `${paidInFull ? "Payment" : "Deposit"} received for ${booking.retreatDate.retreatTitleSnapshot}\nWhen: ${formatEventDates(booking.retreatDate)}${bedArrangement ? `\nBed arrangement: ${bedArrangement}` : ""}\n${paidAmountLabel}: ${formatCurrency(paidInFull ? booking.totalPricePence : booking.depositAmountPence, booking.currency)}\nRemaining balance: ${formatCurrency(booking.balanceAmountPence, booking.currency)}${extras.length ? `\nExtras: ${extras.join(", ")}` : ""}${!paidInFull && booking.balanceDueAt ? `\nBalance due by ${formatDate(booking.balanceDueAt)}` : ""}${refundNotes ? `\n${refundNotes}` : ""}${guestInstructions ? `\n${guestInstructions}` : ""}${soon ? `\n${soon}` : ""}\n${ownPlace || isOnline ? "Complete your setup" : "View your booking"}: ${bookingUrl}${balanceUrl ? `\nPay your balance: ${balanceUrl}` : ""}`,
     tag: "retreat-deposit-confirmation",
     templateKey: "retreat-deposit-confirmation",
     metadata: {
@@ -2382,31 +2407,6 @@ async function sendDepositConfirmationEmail(bookingId: string) {
     },
     dispatchMode: "immediate_best_effort",
   });
-
-  if (booking.balanceAmountPence > 0 && booking.balancePaymentUrlToken) {
-    const paymentUrl = buildAbsoluteUrl(`/retreats/balance/${booking.balancePaymentUrlToken}`);
-    await sendPostmarkReactEmail({
-      to: booking.purchaserEmail,
-      subject: `${booking.retreatDate.retreatTitleSnapshot}: balance payment link`,
-      react: RetreatBalanceDueEmail({
-        firstName: booking.purchaserFirstName,
-        eventNoun,
-        retreatName: booking.retreatDate.retreatTitleSnapshot,
-        retreatDates: formatEventDates(booking.retreatDate),
-        balanceAmount: formatCurrency(booking.balanceAmountPence, booking.currency),
-        dueDate: booking.balanceDueAt ? formatDate(booking.balanceDueAt) : "Before arrival",
-        paymentUrl,
-      }),
-      textBody: `Your balance payment link for ${booking.retreatDate.retreatTitleSnapshot}\nAmount due: ${formatCurrency(booking.balanceAmountPence, booking.currency)}\nDue by: ${booking.balanceDueAt ? formatDate(booking.balanceDueAt) : "Before arrival"}\nPay here: ${paymentUrl}`,
-      tag: "retreat-balance-due",
-      templateKey: "retreat-balance-due",
-      metadata: {
-        bookingId: booking.id,
-        retreatSlug: booking.retreatDate.retreatSlug,
-      },
-      dispatchMode: "immediate_best_effort",
-    });
-  }
 }
 
 async function sendRetreatBookingAdminNotification(bookingId: string) {
@@ -2840,7 +2840,7 @@ export async function processRetreatCheckoutCompleted(session: Stripe.Checkout.S
       await Promise.allSettled([
         sendDepositConfirmationEmail(booking.id),
         sendRetreatBookingAdminNotification(booking.id),
-        inviteRetreatBookingAttendees(booking.id),
+        inviteRetreatBookingAttendees(booking.id, { skipBuyer: true }),
       ]);
     } else {
       const paidInstalment = await db.retreatBookingInstalment.findUnique({
@@ -2888,7 +2888,7 @@ export async function processRetreatCheckoutCompleted(session: Stripe.Checkout.S
     await Promise.allSettled([
       sendDepositConfirmationEmail(booking.id),
       sendRetreatBookingAdminNotification(booking.id),
-      inviteRetreatBookingAttendees(booking.id),
+      inviteRetreatBookingAttendees(booking.id, { skipBuyer: true }),
     ]);
     return true;
   }
@@ -5383,15 +5383,19 @@ export async function updateAdminRetreatSalesStatus(
 
 export async function sendRetreatBalanceDueEmails(input: {
   retreatDateId: string;
-  mode?: "due" | "chaser";
+  mode?: "due" | "chaser" | "overdue";
   actorUserId?: string | null;
   preview?: boolean;
+  /** Only these bookings. Everyone on the event when left out. */
+  bookingIds?: string[];
 }) {
+  const reminder = input.mode === "chaser" || input.mode === "overdue";
   const retreatDate = await db.retreatDate.findUnique({
     where: { id: input.retreatDateId },
     include: {
       bookings: {
         where: {
+          ...(input.bookingIds ? { id: { in: input.bookingIds } } : {}),
           bookingStatus: { in: ["balance_due", "deposit_paid", "paid_in_full"] },
           paymentStatus: { in: ["deposit_paid", "partially_paid", "paid_in_full"] },
         },
@@ -5442,10 +5446,13 @@ export async function sendRetreatBalanceDueEmails(input: {
     await sendPostmarkReactEmail({
       to: booking.purchaserEmail,
       subject:
-        input.mode === "chaser"
-          ? `${retreatDate.retreatTitleSnapshot}: balance reminder`
-          : `${retreatDate.retreatTitleSnapshot}: balance payment`,
+        input.mode === "overdue"
+          ? `${retreatDate.retreatTitleSnapshot}: balance overdue`
+          : reminder
+            ? `${retreatDate.retreatTitleSnapshot}: balance reminder`
+            : `${retreatDate.retreatTitleSnapshot}: balance payment`,
       react: RetreatBalanceDueEmail({
+        overdue: input.mode === "overdue",
         eventNoun: getEventNoun(retreatDate),
         firstName: booking.purchaserFirstName,
         retreatName: retreatDate.retreatTitleSnapshot,
@@ -5457,9 +5464,9 @@ export async function sendRetreatBalanceDueEmails(input: {
         dueDate: due ? formatDate(due) : "Before arrival",
         paymentUrl,
       }),
-      textBody: `${retreatDate.retreatTitleSnapshot} balance payment\nAmount due: ${formatCurrency(nextInstalment?.amountPence || booking.balanceAmountPence, booking.currency)}${due ? `\nDue by: ${formatDate(due)}` : ""}\nPay here: ${paymentUrl}`,
-      tag: input.mode === "chaser" ? "retreat-balance-chaser" : "retreat-balance-due",
-      templateKey: input.mode === "chaser" ? "retreat-balance-chaser" : "retreat-balance-due",
+      textBody: `${retreatDate.retreatTitleSnapshot} balance ${input.mode === "overdue" ? "overdue" : "payment"}\nAmount due: ${formatCurrency(nextInstalment?.amountPence || booking.balanceAmountPence, booking.currency)}${due ? `\nDue by: ${formatDate(due)}` : ""}\nPay here: ${paymentUrl}`,
+      tag: reminder ? "retreat-balance-chaser" : "retreat-balance-due",
+      templateKey: reminder ? "retreat-balance-chaser" : "retreat-balance-due",
       metadata: {
         bookingId: booking.id,
         retreatSlug: retreatDate.retreatSlug,
@@ -5471,7 +5478,7 @@ export async function sendRetreatBalanceDueEmails(input: {
         where: { id: nextInstalment.id },
         data: {
           lastReminderSentAt: new Date(),
-          lastReminderMode: input.mode === "chaser" ? "chaser" : "due",
+          lastReminderMode: input.mode || "due",
           lastReminderSentByUserId: input.actorUserId || null,
         },
       });

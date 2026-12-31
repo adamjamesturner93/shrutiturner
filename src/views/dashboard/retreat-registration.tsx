@@ -2,6 +2,8 @@
 import { useState } from "react";
 import type { HealthProfile } from "@/data/health-profile-data";
 import type { getOwnRetreatRegistration } from "@/lib/retreats/registration-service";
+import { AttendeeChecklist } from "@/components/attendee-checklist";
+import { EventOnboarding } from "@/views/dashboard/event-onboarding";
 import { WorkshopSetupPage } from "@/views/dashboard/workshop-setup";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,6 +26,13 @@ export function RetreatRegistration({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [dirty, setDirty] = useState(false);
+  async function refresh() {
+    const response = await fetch(endpoint, { cache: "no-store" });
+    if (response.ok) setData((await response.json()).data);
+  }
+  const { clearance } = data;
+  // The health check uses details and agreements from the steps before it.
+  const showHealthCheck = clearance.required && data.linked && data.setup.complete;
   async function save() {
     setSaving(true);
     setError("");
@@ -46,17 +55,24 @@ export function RetreatRegistration({
   }
   return (
     <WorkshopSetupPage
-      healthInformationOptional={!data.residential}
+      healthInformationOptional={!data.residential && !clearance.required}
+      onRefresh={() => void refresh()}
       initialData={data}
       initialHealthProfile={healthProfile}
       refreshEndpoint={endpoint}
       eventLabel={data.residential ? "Retreat registration" : "Workshop registration"}
-      completionBlocked={dirty || !data.linked || (data.residential && !data.practicalConfirmedAt)}
+      completionBlocked={
+        dirty ||
+        !data.linked ||
+        (data.residential && !data.practicalConfirmedAt) ||
+        !clearance.canExercise
+      }
       continueHref={
         data.residential ? "/dashboard/retreats" : `/dashboard/retreats/${data.bookingId}/live`
       }
       continueLabel={data.residential ? "Back to my retreats" : "Open workshop room"}
     >
+      <AttendeeChecklist registration={data} />
       {data.residential || !data.linked ? (
         <section className="marketing-panel rounded-3xl p-6">
           <h2 className="text-2xl">
@@ -129,6 +145,25 @@ export function RetreatRegistration({
               {error}
             </p>
           ) : null}
+        </section>
+      ) : null}
+      {showHealthCheck ? (
+        <section id="health-check" className="scroll-mt-24">
+          <h2 className="mb-4 text-2xl">Your health check</h2>
+          {clearance.status === "pending_confirmation" ? (
+            <EventOnboarding id={data.bookingId} embedded onConfirmed={() => void refresh()} />
+          ) : (
+            <details className="marketing-panel rounded-3xl p-6">
+              <summary className="cursor-pointer font-medium">
+                Review or update your health information
+              </summary>
+              <p className="text-muted-foreground my-3">
+                If you change something, Shruti will need to review it again before you can take
+                part.
+              </p>
+              <EventOnboarding id={data.bookingId} embedded onConfirmed={() => void refresh()} />
+            </details>
+          )}
         </section>
       ) : null}
     </WorkshopSetupPage>

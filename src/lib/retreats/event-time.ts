@@ -55,3 +55,30 @@ export function eventIsoToWallTime(iso: string, timezone: string): string {
   );
   return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
 }
+
+const calendarDay = (date: Date, timeZone: string) =>
+  new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+
+/** Calendar days from now until a date, counted in the event's own timezone. Negative once past. */
+export function daysUntil(date: Date, timeZone: string, now = new Date()) {
+  return Math.round(
+    (Date.parse(calendarDay(date, timeZone)) - Date.parse(calendarDay(now, timeZone))) / 86400000
+  );
+}
+
+/** "today", "tomorrow" or "on 11 June". */
+export function dayLabel(date: Date, timeZone: string, now = new Date()) {
+  const days = daysUntil(date, timeZone, now);
+  if (days === 0) return "today";
+  if (days === 1) return "tomorrow";
+  return `on ${new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", timeZone }).format(date)}`;
+}
+
+/** A retreat needs time to pack and travel, so its reminder goes a week ahead. */
+export const reminderDaysBefore = (eventKind: string) =>
+  eventKind === "residential_retreat" ? 7 : 1;

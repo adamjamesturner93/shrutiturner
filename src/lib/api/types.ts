@@ -422,6 +422,8 @@ export type AdminRetreatAttendeeDto = {
   status: string;
   complete: boolean;
   missing: string[];
+  /** Null when the event needs no health clearance or no account is linked. */
+  clearance?: import("@prisma/client").ExerciseClearanceStatus | null;
   phone: string;
   emergencyContactName: string;
   emergencyContactPhone: string;
@@ -700,6 +702,16 @@ export type DashboardSummaryDto = {
 
 export type AdminDashboardSummaryDto = {
   coachingTodos: CoachingAdminTodoDto[];
+  eventTodos: EventAdminTodoDto[];
+};
+
+export type EventAdminTodoDto = {
+  id: string;
+  title: string;
+  detail: string;
+  href: string;
+  label: string;
+  urgent: boolean;
 };
 
 export type AdminEmailDeliveryHealthDto = {

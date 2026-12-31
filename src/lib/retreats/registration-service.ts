@@ -3,6 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { needsExerciseChecks } from "@/lib/retreats/educational-settings";
 import { getWorkshopSetupState } from "@/lib/retreats/workshop-setup";
+import { eventClearanceState, getEventClearanceStatuses } from "@/lib/retreats/offering-clearance";
 import { isConfirmedRetreatBooking } from "@/lib/retreats/operations";
 import { buildAbsoluteUrl } from "@/lib/app-url";
 import { sendPostmarkReactEmail } from "@/lib/postmark/client";
@@ -97,9 +98,14 @@ export async function getOwnRetreatRegistration(
     requireHealthConfirmation: attendee.booking.retreatDate.retreatType === "in_person",
     exerciseChecks: needsExerciseChecks(attendee.booking.retreatDate),
   });
+  const { required, status, canExercise } = await eventClearanceState(
+    userId,
+    attendee.booking.retreatDateId
+  );
   return {
     attendeeId: attendee.id,
     bookingId: attendee.bookingId,
+    clearance: { required, status, canExercise },
     title: attendee.booking.retreatDate.retreatTitleSnapshot,
     startsAt: attendee.booking.retreatDate.startsAt.toISOString(),
     timezone: attendee.booking.retreatDate.timezone,
@@ -115,6 +121,24 @@ export async function getOwnRetreatRegistration(
     },
     practicalConfirmedAt: attendee.practicalConfirmedAt?.toISOString() || null,
   };
+}
+
+/** Their own place on a booking, whose page holds everything they need to do before the event. */
+export async function findOwnRegistrationId(userId: string, bookingId: string) {
+  const attendee = await db.retreatAttendee.findFirst({
+    where: {
+      bookingId,
+      userId,
+      status: { not: "cancelled" },
+      booking: {
+        bookingStatus: { in: ["deposit_paid", "balance_due", "paid_in_full"] },
+        retreatDate: { status: { not: "cancelled" } },
+      },
+    },
+    orderBy: { isPrimary: "desc" },
+    select: { id: true },
+  });
+  return attendee?.id || null;
 }
 
 export async function saveOwnRetreatRegistration(
@@ -195,7 +219,7 @@ export async function saveOwnRetreatRegistration(
 
 export async function sendRetreatRegistrationInvitation(
   attendeeId: string,
-  options: { retreatDateId?: string; automatic?: boolean } = {}
+  options: { retreatDateId?: string; automatic?: boolean; reminder?: boolean } = {}
 ) {
   const attendee = await db.retreatAttendee.findUnique({
     where: { id: attendeeId },
@@ -234,16 +258,23 @@ export async function sendRetreatRegistrationInvitation(
   try {
     await sendPostmarkReactEmail({
       to: shareLink ? attendee.booking.purchaserEmail : attendee.email,
-      subject: `${shareLink ? `A link to share with ${guestName}` : "Complete your registration"}: ${title}`,
+      subject: `${
+        shareLink
+          ? `A link to share with ${guestName}`
+          : options.reminder
+            ? "Please finish getting ready"
+            : "Complete your registration"
+      }: ${title}`,
       react: RetreatRegistrationEmail({
         shareWith: shareLink ? guestName : undefined,
         name: (shareLink ? attendee.booking.purchaserFirstName : attendee.firstName) || "there",
         title,
         url,
+        reminder: options.reminder,
       }),
       textBody: shareLink
         ? `Share this link with ${guestName} so they can complete their own registration for ${title}. It works for one person, so please don't use it yourself: ${url}`
-        : `Complete your own registration for ${title}: ${url}`,
+        : `${options.reminder ? `${title} is coming up, and there's still something for you to do before you can take part.\n` : ""}Complete your own registration for ${title}: ${url}`,
       tag: "retreat-registration",
       templateKey: "retreat-registration",
       metadata: {
@@ -263,11 +294,27 @@ export async function sendRetreatRegistrationInvitation(
   return { skipped: false };
 }
 
-export async function inviteRetreatBookingAttendees(bookingId: string) {
-  const attendees = await db.retreatAttendee.findMany({
+export async function inviteRetreatBookingAttendees(
+  bookingId: string,
+  // The buyer's booking confirmation already links to their own registration.
+  options: { skipBuyer?: boolean } = {}
+) {
+  const all = await db.retreatAttendee.findMany({
     where: { bookingId, status: { not: "cancelled" } },
-    select: { id: true },
+    select: {
+      id: true,
+      isPrimary: true,
+      email: true,
+      booking: { select: { purchaserEmail: true } },
+    },
   });
+  const attendees = options.skipBuyer
+    ? all.filter(
+        (attendee) =>
+          !attendee.isPrimary ||
+          attendee.email.toLowerCase() !== attendee.booking.purchaserEmail.toLowerCase()
+      )
+    : all;
   const results = await Promise.allSettled(
     attendees.map((attendee) => sendRetreatRegistrationInvitation(attendee.id, { automatic: true }))
   );
@@ -347,8 +394,18 @@ export async function getAdminRegistrationRows(retreatDateId: string) {
       },
     }),
   ]);
+  const clearances = attendees.length
+    ? await getEventClearanceStatuses(
+        retreatDateId,
+        attendees.flatMap((attendee) => attendee.userId || [])
+      )
+    : null;
   return Promise.all(
     attendees.map(async (attendee) => {
+      const clearance =
+        attendee.status !== "cancelled" && attendee.userId
+          ? (clearances?.get(attendee.userId) ?? null)
+          : null;
       const readiness =
         attendee.status === "cancelled"
           ? { complete: false, missing: [] }
@@ -369,7 +426,10 @@ export async function getAdminRegistrationRows(retreatDateId: string) {
         healthProfileHref: attendee.userId ? `/admin/members/${attendee.userId}` : null,
         accountLinked: Boolean(attendee.userId),
         status: attendee.status,
-        ...readiness,
+        ...(clearance === "pending_confirmation"
+          ? { complete: false, missing: [...readiness.missing, "health_check"] }
+          : readiness),
+        clearance,
         phone: attendee.phone || "",
         emergencyContactName: attendee.emergencyContactName || "",
         emergencyContactPhone: attendee.emergencyContactPhone || "",

@@ -23,6 +23,12 @@ interface RetreatBookingEmailProps {
   remainderAmount?: string;
   remainderDueDate?: string;
   bookingUrl?: string;
+  /** The booking link opens the buyer's own details, health check and agreements. */
+  setupInBooking?: boolean;
+  /** Pays the remaining balance without signing in. */
+  balanceUrl?: string;
+  /** Shown when the event is too close for the usual reminder. */
+  soon?: string;
   transactionRef?: string;
   paidInFull?: boolean;
   refundNotes?: string;
@@ -43,6 +49,9 @@ export default function RetreatBookingEmail({
   remainderAmount = "\u00a3445.00",
   remainderDueDate = "18 August 2026",
   bookingUrl = "https://shrutiturner.co.uk/dashboard/retreats",
+  setupInBooking = isOnline,
+  balanceUrl,
+  soon,
   transactionRef = "RT-2026-0342",
   paidInFull = false,
   refundNotes,
@@ -102,6 +111,11 @@ export default function RetreatBookingEmail({
           : `Wonderful news — your deposit has been received and your place on the ${eventNoun} is now secured. I'm so pleased you'll be joining.`}
       </Text>
 
+      {soon && (
+        <Text style={bodyTextStyle}>
+          <strong>{soon}</strong>
+        </Text>
+      )}
       {guestInstructions && <Text style={bodyTextStyle}>{guestInstructions}</Text>}
 
       {/* Retreat Details Card */}
@@ -226,9 +240,20 @@ export default function RetreatBookingEmail({
 
       <Section style={{ textAlign: "center" as const, marginBottom: "8px" }}>
         <Link href={bookingUrl} style={buttonStyle}>
-          {isOnline ? "Complete your setup" : "View your booking"}
+          {setupInBooking ? "Complete your setup" : "View your booking"}
         </Link>
       </Section>
+      {balanceUrl ? (
+        <Text style={{ ...bodyTextStyle, textAlign: "center" as const }}>
+          <Link
+            href={balanceUrl}
+            style={{ color: colors.brandAccent, textDecoration: "underline" }}
+          >
+            Pay your remaining balance
+          </Link>{" "}
+          any time up to {remainderDueDate}.
+        </Text>
+      ) : null}
 
       <Hr style={dividerStyle} />
 
