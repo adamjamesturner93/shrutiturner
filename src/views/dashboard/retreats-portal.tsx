@@ -567,9 +567,11 @@ export function DashboardRetreatDetail({
               </CardHeader>
               <CardContent className="space-y-3 text-sm leading-relaxed">
                 <p className="text-muted-foreground">
-                  Keep an eye on your inbox for travel details, arrival guidance and any pre-retreat
-                  notes. If your access or health needs change before the retreat, please update
-                  Shruti as early as possible.
+                  {booking.retreatType === "online"
+                    ? "Keep an eye on your inbox for joining details and anything to have ready."
+                    : `Keep an eye on your inbox for travel details, arrival guidance and any notes before the ${getEventNoun(booking)}.`}{" "}
+                  If your access or health needs change before the {getEventNoun(booking)}, please
+                  update Shruti as early as possible.
                 </p>
                 <Button asChild variant="outline">
                   <Link href="/contact">
