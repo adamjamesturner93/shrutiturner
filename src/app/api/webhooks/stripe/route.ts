@@ -25,6 +25,13 @@ export async function POST(request: Request) {
     revalidateTag("retreats-public", "max");
     return NextResponse.json({ ok: true });
   } catch (error) {
+    // Another delivery of this event is being handled. Stripe tries again if that one fails.
+    if (error instanceof Error && error.message === "BILLING_EVENT_BUSY") {
+      return NextResponse.json(
+        { message: "This event is already being handled." },
+        { status: 409 }
+      );
+    }
     console.error("POST /api/webhooks/stripe failed", error);
     return NextResponse.json({ message: "Webhook processing failed." }, { status: 400 });
   }

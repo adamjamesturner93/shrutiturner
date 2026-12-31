@@ -80,4 +80,12 @@ describe("POST /api/webhooks/stripe", () => {
     expect(response.status).toBe(400);
     await expect(response.json()).resolves.toEqual({ message: "Webhook processing failed." });
   });
+
+  it("asks Stripe to try again while another delivery is being handled", async () => {
+    processStripeWebhookEventMock.mockRejectedValue(new Error("BILLING_EVENT_BUSY"));
+    const response = await route.POST(
+      new Request("http://localhost/api/webhooks/stripe", { method: "POST", body: "{}" })
+    );
+    expect(response.status).toBe(409);
+  });
 });

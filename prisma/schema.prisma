@@ -738,6 +738,11 @@ model BillingEvent {
   payloadJson     Json
   errorMessage    String?
   processedAt     DateTime?
+  /// Whoever holds this token is handling the event, until processingUntil.
+  processingToken String?
+  processingUntil DateTime?
+  /// The payment is done, but the day's sales figures still need updating.
+  metricsPending  Boolean            @default(false)
   userId          String?
   createdAt       DateTime           @default(now())
 
