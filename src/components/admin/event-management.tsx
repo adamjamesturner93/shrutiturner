@@ -57,9 +57,19 @@ export function EventManagement({
   useEffect(() => {
     void load().catch((loadError) => setError(messageOf(loadError)));
   }, [load]);
+  // Shows when a message sent just now has reached everyone. Later ones finish with the daily job.
+  const sending = management?.messages.some(
+    (message) => !message.completedAt && Date.now() - Date.parse(message.createdAt) < 180_000
+  );
+  useEffect(() => {
+    if (!sending) return;
+    const timer = setInterval(() => void load().catch(() => {}), 4000);
+    return () => clearInterval(timer);
+  }, [sending, load]);
   const onChanged = async (message: string) => {
-    setNotice(message);
+    // Refresh first: the forms start again from the saved details, which would clear new typing.
     await Promise.all([load(), reload()]).catch((loadError) => setError(messageOf(loadError)));
+    setNotice(message);
   };
 
   if (!management)
@@ -141,7 +151,7 @@ function MessageSection({ retreat, management, onChanged }: SectionProps) {
       </h2>
       <p className="text-muted-foreground mt-1 text-sm">
         {recipientCount
-          ? `Sends an email to ${people(recipientCount)}, one each. Replies come to you.`
+          ? `Emails ${people(recipientCount)} separately, so nobody sees anyone else’s address. Replies come to you.`
           : "Nobody has booked yet."}
       </p>
       {recipientCount ? (
@@ -350,7 +360,7 @@ function RescheduleSection({ retreat, onChanged }: SectionProps) {
                 </div>
               </dl>
               <ul className="list-disc space-y-1 pl-5">
-                {preview.recipientCount ? (
+                {preview.recipientCount && retreat.paymentPolicy === "deposit" ? (
                   <li>Anyone with a balance to pay keeps the due date they agreed to.</li>
                 ) : null}
                 {preview.balancesDueAfterStart ? (

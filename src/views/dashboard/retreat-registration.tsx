@@ -26,9 +26,19 @@ export function RetreatRegistration({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [dirty, setDirty] = useState(false);
+  const [healthNotice, setHealthNotice] = useState("");
   async function refresh() {
     const response = await fetch(endpoint, { cache: "no-store" });
-    if (response.ok) setData((await response.json()).data);
+    if (!response.ok) return;
+    const next = (await response.json()).data as Data;
+    // The form closes once it is confirmed, so say here that it was saved.
+    setHealthNotice(
+      data.clearance.status === "pending_confirmation" &&
+        ["ready", "pending_review"].includes(next.clearance.status)
+        ? "Your health check is saved. Shruti will review it and email you."
+        : ""
+    );
+    setData(next);
   }
   const { clearance } = data;
   // The health check uses details and agreements from the steps before it.
@@ -73,6 +83,16 @@ export function RetreatRegistration({
       continueLabel={data.residential ? "Back to my retreats" : "Open workshop room"}
     >
       <AttendeeChecklist registration={data} />
+      <p
+        role="status"
+        className={
+          healthNotice
+            ? "rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800"
+            : "sr-only"
+        }
+      >
+        {healthNotice}
+      </p>
       {data.residential || !data.linked ? (
         <section className="marketing-panel rounded-3xl p-6">
           <h2 className="text-2xl">

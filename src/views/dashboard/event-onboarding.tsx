@@ -75,8 +75,7 @@ export function EventOnboarding({
           <article className={panelClass}>
             <h3>Your current health information</h3>
             <p>
-              You only need to update information that has changed. Confirm it separately for this
-              offering.
+              You only need to update information that has changed. Then confirm it for this event.
             </p>
             {editing ? (
               <HealthProfileEditor profile={normalizeHealthProfile(data.health)} onSave={save} />
@@ -121,7 +120,7 @@ export function EventOnboarding({
             <p className="whitespace-pre-wrap">{data.refundWording}</p>
             <label className="flex gap-3">
               <input type="checkbox" required />I have reviewed my health information and confirm it
-              is accurate for this offering.
+              is accurate for this event.
             </label>
             <label className="flex gap-3">
               <input type="checkbox" required />

@@ -283,10 +283,13 @@ test.describe("The Nature of Connection", () => {
     expect(booking).toMatchObject({ paymentStatus: "paid_in_full", attendeeCount: 2 });
     const emails = await emailsFor(booking.id);
     const invitations = emails.filter((item) => item.templateKey === "retreat-registration");
-    expect(invitations.map((item) => item.toEmail).sort()).toEqual([buyer, guest].sort());
-    expect(
-      emails.filter((item) => item.templateKey === "retreat-deposit-confirmation")
-    ).toHaveLength(1);
+    // The buyer's confirmation is their only email, and links to their own setup.
+    expect(invitations.map((item) => item.toEmail)).toEqual([guest]);
+    const confirmations = emails.filter(
+      (item) => item.templateKey === "retreat-deposit-confirmation"
+    );
+    expect(confirmations.map((item) => item.toEmail)).toEqual([buyer]);
+    expect(JSON.stringify(confirmations[0].payloadJson)).toContain("Complete your setup");
   });
 
   test("gives the buyer a private link their guest can use once", async ({ page, browser }) => {
@@ -306,8 +309,7 @@ test.describe("The Nature of Connection", () => {
     const invitations = (await emailsFor(booking.id)).filter(
       (item) => item.templateKey === "retreat-registration"
     );
-    expect(invitations).toHaveLength(2);
-    expect(invitations.every((item) => item.toEmail === buyer)).toBe(true);
+    expect(invitations.map((item) => item.toEmail)).toEqual([buyer]);
     const link = `/dashboard/retreats/registration/${place.id}?claim=${place.claimToken}`;
     expect(JSON.stringify(invitations.map((item) => item.payloadJson))).toContain(
       encodeURIComponent(link)
