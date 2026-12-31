@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/lib/db";
+import { buildUserExportData, executePrivacyDeletion } from "@/lib/privacy/service";
 import { updateEducationalSettings } from "@/lib/retreats/educational-service";
 import {
   createRetreatChatMessage,
@@ -313,6 +314,27 @@ describe("live teaching", () => {
     expect(daily.ejectRoomParticipant.mock.calls).toEqual([[room, "helper-session"]]);
     expect(await presenter()).toBeNull();
     await expect(getRetreatHostTokenContext(id, people.helper)).rejects.toThrow();
+  });
+
+  it("includes questions in a person's data, and deletes them with the account", async () => {
+    const { id } = await createWorkshop();
+    const leaver = await db.user.create({
+      data: { email: email("leaver"), emailVerified: new Date() },
+    });
+    await db.workshopQuestion.createMany({
+      data: [
+        { retreatDateId: id, askerUserId: leaver.id, text: "I have asthma." },
+        { retreatDateId: id, askerUserId: people.ben, text: "Mine stays." },
+      ],
+    });
+    const exported = await buildUserExportData(leaver.id);
+    expect(exported.workshopQuestions).toMatchObject([{ text: "I have asthma." }]);
+    await executePrivacyDeletion(people.admin, leaver.id);
+    expect(
+      await db.workshopQuestion.findMany({ where: { retreatDateId: id }, select: { text: true } })
+    ).toEqual([{ text: "Mine stays." }]);
+    await db.privacyRequest.deleteMany({ where: { userId: leaver.id } });
+    await db.user.delete({ where: { id: leaver.id } });
   });
 
   it("refuses all of it for an existing workshop", async () => {
