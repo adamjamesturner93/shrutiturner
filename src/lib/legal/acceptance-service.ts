@@ -39,7 +39,11 @@ export function isAcceptanceDateFresh(
   return now.getTime() - acceptedDate.getTime() < maxAgeDays * DAY_MS;
 }
 
-export function getPhysicalServiceAcceptanceRequirements(surface: string): AcceptanceRequirement[] {
+export function getPhysicalServiceAcceptanceRequirements(
+  surface: string,
+  options: { exerciseChecks?: boolean } = {}
+): AcceptanceRequirement[] {
+  if (options.exerciseChecks === false) return [{ type: AcceptanceType.terms, surface }];
   return [
     { type: AcceptanceType.terms, surface },
     {

@@ -2,6 +2,7 @@ import "server-only";
 
 import { AcceptanceType } from "@prisma/client";
 import { db } from "@/lib/db";
+import { needsExerciseChecks } from "@/lib/retreats/educational-settings";
 import { needsHealthDeclarationReview } from "@/lib/health/health-service";
 import {
   getAcceptanceRequirementStates,
@@ -19,6 +20,8 @@ export type WorkshopSetupMissingItem =
 
 export type WorkshopSetupState = {
   complete: boolean;
+  /** False for an educational workshop without exercise, which needs no health information. */
+  exerciseChecks: boolean;
   missing: WorkshopSetupMissingItem[];
   profile: {
     firstName: string;
@@ -36,8 +39,9 @@ const acceptanceMissingItem: Partial<Record<AcceptanceType, WorkshopSetupMissing
 
 export async function getWorkshopSetupState(
   userId: string,
-  options: { requireHealthConfirmation?: boolean } = {}
+  options: { requireHealthConfirmation?: boolean; exerciseChecks?: boolean } = {}
 ): Promise<WorkshopSetupState> {
+  const exerciseChecks = options.exerciseChecks ?? true;
   const [user, acceptanceStates] = await Promise.all([
     db.user.findUnique({
       where: { id: userId },
@@ -54,7 +58,7 @@ export async function getWorkshopSetupState(
     }),
     getAcceptanceRequirementStates(
       userId,
-      getPhysicalServiceAcceptanceRequirements("online_workshop_setup")
+      getPhysicalServiceAcceptanceRequirements("online_workshop_setup", { exerciseChecks })
     ),
   ]);
   if (!user) throw new Error("USER_NOT_FOUND");
@@ -62,8 +66,9 @@ export async function getWorkshopSetupState(
   const missing: WorkshopSetupMissingItem[] = [];
   if (!user.emailVerified) missing.push("verified_email");
   if (!user.firstName?.trim() || !user.lastName?.trim()) missing.push("name");
-  if (!user.dob) missing.push("date_of_birth");
+  if (exerciseChecks && !user.dob) missing.push("date_of_birth");
   if (
+    exerciseChecks &&
     options.requireHealthConfirmation &&
     (!user.healthProfile ||
       user.healthProfile.reviewRequestedAt ||
@@ -79,6 +84,7 @@ export async function getWorkshopSetupState(
 
   return {
     complete: missing.length === 0,
+    exerciseChecks,
     missing,
     profile: {
       firstName: user.firstName || "",
@@ -105,7 +111,13 @@ export async function getWorkshopBookingSetupState(bookingId: string, userId: st
       attendeeUserId: true,
       purchaserUserId: true,
       retreatDate: {
-        select: { retreatTitleSnapshot: true, startsAt: true, timezone: true },
+        select: {
+          retreatTitleSnapshot: true,
+          startsAt: true,
+          timezone: true,
+          educationalFeatures: true,
+          requiresOfferingClearance: true,
+        },
       },
     },
   });
@@ -123,6 +135,8 @@ export async function getWorkshopBookingSetupState(bookingId: string, userId: st
     title: booking.retreatDate.retreatTitleSnapshot,
     startsAt: booking.retreatDate.startsAt.toISOString(),
     timezone: booking.retreatDate.timezone,
-    setup: await getWorkshopSetupState(userId),
+    setup: await getWorkshopSetupState(userId, {
+      exerciseChecks: needsExerciseChecks(booking.retreatDate),
+    }),
   };
 }

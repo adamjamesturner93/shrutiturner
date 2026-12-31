@@ -1,4 +1,5 @@
 "use client";
+import { EducationalBookingNotes } from "@/components/educational-booking-notes";
 import { RetreatTicketChoices } from "@/components/retreat-ticket-choices";
 import { track } from "@/lib/analytics/client";
 import { trackSelectedTicket, trackStartedCheckout } from "@/lib/analytics/conversions";
@@ -998,13 +999,18 @@ export function RetreatCheckoutPage({
                   </p>
                   <p className="text-muted-foreground">
                     {isOnlineExperience
-                      ? selectedDate.isRecorded === false
-                        ? "Live online · This workshop won't be recorded."
-                        : selectedDate.isRecorded
-                          ? "Live online · This workshop may be recorded."
-                          : "Live online"
+                      ? selectedDate.educational
+                        ? "Live online"
+                        : selectedDate.isRecorded === false
+                          ? "Live online · This workshop won't be recorded."
+                          : selectedDate.isRecorded
+                            ? "Live online · This workshop may be recorded."
+                            : "Live online"
                       : selectedDate.location || retreat.location}
                   </p>
+                  {selectedDate.educational ? (
+                    <EducationalBookingNotes details={selectedDate.educational} />
+                  ) : null}
                   <p className="text-2xl font-semibold">
                     {formatMoney(dueTodayPence, retreat.currency)}
                   </p>

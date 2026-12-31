@@ -88,6 +88,14 @@ import { validateBedPreference, getBedPreferenceLabel } from "@/lib/retreats/bed
 import { getRetreatRatePriceSummary } from "@/lib/retreats/presentation";
 import { getWorkshopSetupState } from "@/lib/retreats/workshop-setup";
 import {
+  getCapacityLimit,
+  getRoomSize,
+  needsExerciseChecks,
+  STANDARD_CAPACITY_LIMIT,
+  type EducationalDefaults,
+} from "@/lib/retreats/educational-settings";
+import { getVerifiedRoomSize } from "@/lib/admin/platform-settings-service";
+import {
   getAttendeeReadiness,
   getAdminRegistrationRows,
   inviteRetreatBookingAttendees,
@@ -858,13 +866,8 @@ async function assertAddonInventoryAvailableForUpdate(
   }
 }
 
-async function assertRetreatCapacityAvailableForUpdate(
-  tx: Prisma.TransactionClient,
-  retreatDateId: string,
-  requestedGuests: number,
-  capacity: number
-) {
-  await lockRetreatResource(tx, `retreat-date:${retreatDateId}`);
+/** Places sold or being paid for. Hold the event's lock while relying on the answer. */
+export async function countReservedGuests(tx: Prisma.TransactionClient, retreatDateId: string) {
   const now = new Date();
   const [bookings, gifts] = await Promise.all([
     tx.retreatBooking.aggregate({
@@ -894,7 +897,17 @@ async function assertRetreatCapacityAvailableForUpdate(
       _sum: { retreatGuestCount: true },
     }),
   ]);
-  const reservedGuests = (bookings._sum.attendeeCount || 0) + (gifts._sum.retreatGuestCount || 0);
+  return (bookings._sum.attendeeCount || 0) + (gifts._sum.retreatGuestCount || 0);
+}
+
+async function assertRetreatCapacityAvailableForUpdate(
+  tx: Prisma.TransactionClient,
+  retreatDateId: string,
+  requestedGuests: number,
+  capacity: number
+) {
+  await lockRetreatResource(tx, `retreat-date:${retreatDateId}`);
+  const reservedGuests = await countReservedGuests(tx, retreatDateId);
   if (reservedGuests + Math.max(requestedGuests, 1) > capacity) {
     throw new Error("RETREAT_CAPACITY_UNAVAILABLE");
   }
@@ -1203,6 +1216,12 @@ async function mapOperationalDate(
     bookingOpen,
     eventKind: date.eventKind,
     isRecorded: date.isRecorded,
+    educational: date.educationalFeatures
+      ? {
+          replayAccessDays: date.isRecorded ? date.replayAccessDurationDays : null,
+          captions: date.captionsEnabled,
+        }
+      : undefined,
     retreatType: parseRetreatType(date.retreatType),
     timezone: date.timezone,
     location: date.retreatLocationSnapshot,
@@ -3214,7 +3233,8 @@ export async function getMyRetreatBookings(userId: string) {
             await getAttendeeReadiness(
               attendee,
               getRetreatEventCapabilities(booking.retreatDate.eventKind)
-                .requiresPracticalRegistration
+                .requiresPracticalRegistration,
+              needsExerciseChecks(booking.retreatDate)
             )
           ).complete,
         }))
@@ -3291,7 +3311,8 @@ export async function getMyRetreatBookingDetail(userId: string, bookingId: strin
       complete: (
         await getAttendeeReadiness(
           attendee,
-          getRetreatEventCapabilities(booking.retreatDate.eventKind).requiresPracticalRegistration
+          getRetreatEventCapabilities(booking.retreatDate.eventKind).requiresPracticalRegistration,
+          needsExerciseChecks(booking.retreatDate)
         )
       ).complete,
     }))
@@ -4472,6 +4493,36 @@ function buildRetreatDateExternalId(input: CreateAdminRetreatDateInput) {
   return `${slugPart}-${datePart}-${Date.now()}`;
 }
 
+type EducationalSource = Prisma.RetreatDateGetPayload<object>;
+
+/** A new event is educational only if its format is, or if it copies an educational event. */
+function getNewEventEducationalSettings(
+  isOnline: boolean,
+  source: EducationalSource | null,
+  defaults: EducationalDefaults | undefined
+) {
+  if (isOnline && source?.educationalFeatures)
+    return {
+      educationalFeatures: true,
+      requiresOfferingClearance: source.requiresOfferingClearance,
+      recordingAutoStart: source.recordingAutoStart,
+      attendeesMayUnmute: source.attendeesMayUnmute,
+      captionsEnabled: source.captionsEnabled,
+      qaEnabled: source.qaEnabled,
+      reservedPlaces: source.reservedPlaces,
+      peoplePerPage: source.peoplePerPage,
+    };
+  if (isOnline && !source && defaults) {
+    const { includesExercise, ...settings } = defaults;
+    return {
+      educationalFeatures: true,
+      requiresOfferingClearance: includesExercise,
+      ...settings,
+    };
+  }
+  return { educationalFeatures: false, reservedPlaces: 4 };
+}
+
 export async function createAdminRetreatDate(
   input: CreateAdminRetreatDateInput,
   transaction?: Prisma.TransactionClient
@@ -4479,9 +4530,6 @@ export async function createAdminRetreatDate(
   const client = transaction || db;
   if (input.endsAt <= input.startsAt) {
     throw new Error("INVALID_DATE_RANGE");
-  }
-  if (input.capacity < 1 || input.capacity > 200) {
-    throw new Error("INVALID_CAPACITY");
   }
   if (input.pricePence < 0) {
     throw new Error("INVALID_PRICE");
@@ -4515,7 +4563,7 @@ export async function createAdminRetreatDate(
   const format = formatPresetId ? await getRetreatFormat(formatPresetId, client) : null;
   if (
     (formatPresetId && !format) ||
-    (format && (!format.active || format.eventKind !== eventKind)) ||
+    (format && format.eventKind !== eventKind) ||
     (experience?.formatPresetId && experience.formatPresetId !== formatPresetId)
   ) {
     throw new Error("RETREAT_TYPE_MISMATCH");
@@ -4603,10 +4651,22 @@ export async function createAdminRetreatDate(
     (input.copyFromDateId && !sourceDate) ||
     (sourceDate && parseRetreatType(sourceDate.retreatType) !== input.retreatType) ||
     (sourceDate && sourceDate.eventKind !== eventKind) ||
-    (sourceDate && venueProfile && sourceDate.venueProfileId !== venueProfile.id)
+    (sourceDate && venueProfile && sourceDate.venueProfileId !== venueProfile.id) ||
+    // An educational workshop can still be repeated after its format is retired.
+    (format && !format.active && !sourceDate?.educationalFeatures)
   ) {
     throw new Error("RETREAT_TYPE_MISMATCH");
   }
+  const educational = getNewEventEducationalSettings(
+    capabilities.usesLiveRoom,
+    sourceDate,
+    format?.operationalDefaults.educational
+  );
+  const capacityLimit = getCapacityLimit(
+    educational,
+    educational.educationalFeatures ? await getVerifiedRoomSize(client) : STANDARD_CAPACITY_LIMIT
+  );
+  if (input.capacity < 1 || input.capacity > capacityLimit) throw new Error("INVALID_CAPACITY");
 
   const externalDateId = buildRetreatDateExternalId(input);
   const isOnline = capabilities.usesLiveRoom;
@@ -4643,6 +4703,7 @@ export async function createAdminRetreatDate(
       ? null
       : new Date(input.startsAt.getTime() - balanceDueDaysBeforeStart * 86400000);
   const targetCapacity = input.capacity;
+  const copiesPairs = Boolean(sourceDate?.educationalFeatures);
 
   const persist = async (tx: Prisma.TransactionClient) => {
     const retreatDate = await tx.retreatDate.create({
@@ -4655,7 +4716,11 @@ export async function createAdminRetreatDate(
         eventKind,
         experienceId: experience?.id || null,
         formatPresetId,
-        timezone: format?.operationalDefaults.timezone || "Europe/London",
+        ...educational,
+        timezone:
+          (sourceDate?.educationalFeatures && sourceDate.timezone) ||
+          format?.operationalDefaults.timezone ||
+          "Europe/London",
         startsAt: input.startsAt,
         endsAt: input.endsAt,
         capacity: targetCapacity,
@@ -4844,7 +4909,8 @@ export async function createAdminRetreatDate(
             guestCountPerUnit: option.guestCountPerUnit,
             physicalRoomCount: option.physicalRoomCount,
             bedsPerPhysicalRoom: option.bedsPerPhysicalRoom,
-            allowedGuestCountsJson: isOnline ? [1] : (option.allowedGuestCountsJson ?? undefined),
+            allowedGuestCountsJson:
+              isOnline && !copiesPairs ? [1] : (option.allowedGuestCountsJson ?? undefined),
             capacity: optionCapacity,
             availableSpots: optionCapacity,
             pricePence: option.pricePence,
@@ -4859,7 +4925,7 @@ export async function createAdminRetreatDate(
         roomOptionIds.set(option.id, createdOption.id);
 
         for (const ratePlan of option.ratePlans) {
-          if (isOnline && ratePlan.guestCount === 2) continue;
+          if (isOnline && !copiesPairs && ratePlan.guestCount === 2) continue;
           const sourceEarlyBirdSaving =
             ratePlan.earlyBirdPricePence === null
               ? null
@@ -5422,7 +5488,7 @@ export async function setUpRetreatOnlineRoom(retreatDateId: string) {
       retreatDate.startsAt,
       retreatDate.endsAt,
       {
-        maxParticipants: retreatDate.capacity + 4,
+        maxParticipants: getRoomSize(retreatDate),
         expiresAt: retreatRoomExpiresAt(retreatDate.endsAt),
       }
     );
@@ -5623,7 +5689,9 @@ export async function getAdminRetreatDetail(retreatDateId: string) {
       ? await Promise.all(
           bookingRows.bookings.map(async (booking) => {
             if (!booking.attendeeUserId) return [booking.id, null] as const;
-            const setup = await getWorkshopSetupState(booking.attendeeUserId);
+            const setup = await getWorkshopSetupState(booking.attendeeUserId, {
+              exerciseChecks: needsExerciseChecks(bookingRows),
+            });
             return [booking.id, setup] as const;
           })
         )
@@ -5664,6 +5732,24 @@ export async function getAdminRetreatDetail(retreatDateId: string) {
     roomSetupStatus: bookingRows.onlineRoomSetupStatus,
     roomSetupError: bookingRows.onlineRoomSetupError,
     capacity: bookingRows.capacity,
+    educational: bookingRows.educationalFeatures
+      ? {
+          verifiedRoomSize: await getVerifiedRoomSize(),
+          settings: {
+            capacity: bookingRows.capacity,
+            reservedPlaces: bookingRows.reservedPlaces,
+            peoplePerPage: bookingRows.peoplePerPage,
+            includesExercise: bookingRows.requiresOfferingClearance,
+            isRecorded: bookingRows.isRecorded,
+            recordingAutoStart: bookingRows.recordingAutoStart,
+            replayAccessDurationDays: bookingRows.replayAccessDurationDays ?? 30,
+            attendeesMayUnmute: bookingRows.attendeesMayUnmute,
+            captionsEnabled: bookingRows.captionsEnabled,
+            qaEnabled: bookingRows.qaEnabled,
+            chatEnabled: bookingRows.chatEnabled,
+          },
+        }
+      : null,
     revenuePence,
     depositAmountPence: bookingRows.depositAmountPence,
     pricePence: bookingRows.pricePence,

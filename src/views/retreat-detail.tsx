@@ -1,4 +1,5 @@
 "use client";
+import { EducationalBookingNotes } from "@/components/educational-booking-notes";
 import { RetreatTicketChoices } from "@/components/retreat-ticket-choices";
 import { pairSavings } from "@/lib/retreats/pair-savings";
 import { track } from "@/lib/analytics/client";
@@ -1047,7 +1048,13 @@ export function RetreatDetailPage({
                     <p>{eventPage.joiningDetails}</p>
                   </div>
                 )}
-                {selectedDate.isRecorded === false && (
+                {selectedDate.educational ? (
+                  <div>
+                    <h3 className="text-xl">Will it be recorded and captioned?</h3>
+                    <EducationalBookingNotes details={selectedDate.educational} />
+                  </div>
+                ) : null}
+                {selectedDate.isRecorded === false && !selectedDate.educational && (
                   <div>
                     <h3 className="text-xl">Will the workshop be recorded?</h3>
                     <p>

@@ -118,6 +118,19 @@ export async function createSessionRoom(
   };
 }
 
+/** Changes how many people a room can hold. */
+export async function resizeSessionRoom(roomName: string, maxParticipants: number) {
+  const { baseUrl } = getDailyConfig();
+  const response = await fetch(`${baseUrl}/rooms/${roomName}`, {
+    method: "POST",
+    headers: getDailyHeaders(),
+    body: JSON.stringify({ properties: { max_participants: Math.max(2, maxParticipants) } }),
+  });
+  if (!response.ok) {
+    throw new Error(`DAILY_RESIZE_ROOM_FAILED:${response.status}:${await response.text()}`);
+  }
+}
+
 export async function ejectRoomParticipant(roomName: string, participantId: string) {
   const { baseUrl } = getDailyConfig();
   const response = await fetch(`${baseUrl}/rooms/${roomName}/eject`, {
