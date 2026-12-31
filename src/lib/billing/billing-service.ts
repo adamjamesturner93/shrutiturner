@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { BillingEventStatus, AcceptanceType, Prisma } from "@prisma/client";
 import type Stripe from "stripe";
 import { db } from "@/lib/db";
@@ -25,6 +26,8 @@ import { upsertCoachingSubscriptionProjection } from "@/lib/billing/coaching-sub
 import { assertCurrentAcceptances } from "@/lib/legal/acceptance-service";
 
 const APP_URL = getBaseSiteUrlFromEnv();
+// Longer than any request can run, so an event is only taken over after its handler has stopped.
+const BILLING_EVENT_LEASE_MS = 15 * 60_000;
 
 function startOfUtcDay(date: Date) {
   return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
@@ -1253,43 +1256,89 @@ export async function processStripeWebhookEvent(event: Stripe.Event) {
     return { idempotent: true };
   }
 
-  const billingEvent = existing
-    ? await db.billingEvent.update({
-        where: { providerEventId: event.id },
-        data: {
-          status: BillingEventStatus.received,
-          payloadJson: event as unknown as Prisma.JsonObject,
-          errorMessage: null,
-          userId: userId || undefined,
-        },
+  // Only one delivery may handle an event at a time. A crashed attempt can be retried later.
+  const now = new Date();
+  const claim = {
+    processingToken: randomUUID(),
+    processingUntil: new Date(now.getTime() + BILLING_EVENT_LEASE_MS),
+    status: BillingEventStatus.received,
+    payloadJson: event as unknown as Prisma.JsonObject,
+    errorMessage: null,
+    userId: userId || undefined,
+  };
+  if (existing) {
+    const claimed = await db.billingEvent.updateMany({
+      where: {
+        id: existing.id,
+        status: { not: BillingEventStatus.processed },
+        OR: [{ processingUntil: null }, { processingUntil: { lt: now } }],
+      },
+      data: claim,
+    });
+    if (!claimed.count) throw new Error("BILLING_EVENT_BUSY");
+  } else {
+    await db.billingEvent
+      .create({
+        data: { ...claim, provider: "stripe", providerEventId: event.id, type: event.type },
       })
-    : await db.billingEvent.create({
-        data: {
-          provider: "stripe",
-          providerEventId: event.id,
-          type: event.type,
-          status: BillingEventStatus.received,
-          payloadJson: event as unknown as Prisma.JsonObject,
-          userId: userId || undefined,
-        },
+      .catch((error) => {
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")
+          throw new Error("BILLING_EVENT_BUSY");
+        throw error;
       });
+  }
 
+  const held = { providerEventId: event.id, processingToken: claim.processingToken };
+  const release = { processingToken: null, processingUntil: null };
   try {
     await handleStripeEvent(event);
     await db.billingEvent.update({
-      where: { id: billingEvent.id },
-      data: { status: BillingEventStatus.processed, processedAt: new Date() },
+      where: held,
+      data: {
+        status: BillingEventStatus.processed,
+        processedAt: new Date(),
+        metricsPending: true,
+        ...release,
+      },
     });
-    await recomputeBillingMetricDaily(new Date());
-    return { idempotent: false };
   } catch (error) {
-    await db.billingEvent.update({
-      where: { id: billingEvent.id },
+    await db.billingEvent.updateMany({
+      where: held,
       data: {
         status: BillingEventStatus.failed,
         errorMessage: error instanceof Error ? error.message : "Unknown webhook processing error",
+        ...release,
       },
     });
     throw error;
   }
+
+  // The payment is finished, so a problem here must not make Stripe send it again.
+  await refreshPendingBillingMetrics().catch((error) =>
+    console.error("[billing] sales figures will be retried by the daily job", error)
+  );
+  return { idempotent: false };
+}
+
+/** Updates the sales figures for every day with newly handled payments. */
+export async function refreshPendingBillingMetrics() {
+  const events = await db.billingEvent.findMany({
+    where: { metricsPending: true, processedAt: { not: null } },
+    orderBy: { processedAt: "asc" },
+    select: { id: true, processedAt: true },
+    take: 500,
+  });
+  const idsByDay = new Map<number, string[]>();
+  for (const { id, processedAt } of events) {
+    const day = startOfUtcDay(processedAt!).getTime();
+    idsByDay.set(day, [...(idsByDay.get(day) || []), id]);
+  }
+  for (const [day, ids] of idsByDay) {
+    await recomputeBillingMetricDaily(new Date(day));
+    await db.billingEvent.updateMany({
+      where: { id: { in: ids } },
+      data: { metricsPending: false },
+    });
+  }
+  return { days: idsByDay.size, events: events.length };
 }
