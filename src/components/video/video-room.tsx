@@ -53,6 +53,7 @@ type VideoRoomProps = {
   initialRecording?: boolean;
   isRecorded?: boolean;
   chatEnabled?: boolean;
+  peoplePerPage?: number | null;
   onLeave: (reason: "left" | "ended" | "removed") => void;
   onStartSession?: () => Promise<void> | void;
   onEndSession?: () => Promise<void> | void;
@@ -140,6 +141,7 @@ export function VideoRoom({
   initialCommunityMode = false,
   isRecorded = false,
   chatEnabled = true,
+  peoplePerPage = null,
   initialRecording = false,
   onLeave,
   onStartSession,
@@ -1265,6 +1267,7 @@ export function VideoRoom({
               communityMode={communityMode}
               screenSharer={screenSharer}
               onVisibleChange={setVisibleTiles}
+              peoplePerPage={peoplePerPage}
               onMute={(participant) =>
                 void broadcastModeration("mute", participant.id, participant.userId)
               }
@@ -1281,6 +1284,7 @@ export function VideoRoom({
               communityMode={communityMode}
               screenSharer={screenSharer}
               onVisibleChange={setVisibleTiles}
+              peoplePerPage={peoplePerPage}
             />
           )}
 
@@ -1545,6 +1549,7 @@ export function InstructorView({
   onMute,
   onRemove,
   onVisibleChange,
+  peoplePerPage,
   screenSharer = null,
 }: {
   raisedHands?: Array<{ userId: string; name: string }>;
@@ -1554,6 +1559,7 @@ export function InstructorView({
   onMute: (participant: ParticipantTileModel) => void;
   onRemove: (participant: ParticipantTileModel) => void;
   onVisibleChange?: (visible: VisibleTiles) => void;
+  peoplePerPage?: number | null;
   screenSharer?: ParticipantTileModel | null;
 }) {
   const people = (
@@ -1566,6 +1572,7 @@ export function InstructorView({
       <ResponsiveGallery
         participantIds={participants.map((participant) => participant.id)}
         onVisibleChange={onVisibleChange}
+        peoplePerPage={peoplePerPage}
       >
         {participants.map((participant) => (
           <ParticipantTile
@@ -1658,6 +1665,7 @@ export function ParticipantView({
   showSelfView,
   communityMode,
   onVisibleChange,
+  peoplePerPage,
   screenSharer = null,
 }: {
   instructor: ParticipantTileModel | null;
@@ -1666,6 +1674,7 @@ export function ParticipantView({
   showSelfView: boolean;
   communityMode: boolean;
   onVisibleChange?: (visible: VisibleTiles) => void;
+  peoplePerPage?: number | null;
   screenSharer?: ParticipantTileModel | null;
 }) {
   if (!instructor)
@@ -1695,6 +1704,7 @@ export function ParticipantView({
           selfParticipant={showSelfView ? localParticipant : null}
           participants={communityMode ? participants : []}
           onVisibleChange={onVisibleChange}
+          peoplePerPage={peoplePerPage}
         />
       </ScreenShareStage>
     );
@@ -1704,6 +1714,7 @@ export function ParticipantView({
       selfParticipant={showSelfView ? localParticipant : null}
       participants={participants}
       onVisibleChange={onVisibleChange}
+      peoplePerPage={peoplePerPage}
     />
   ) : (
     <FocusView
@@ -1720,11 +1731,13 @@ function CommunityView({
   selfParticipant,
   participants,
   onVisibleChange,
+  peoplePerPage,
 }: {
   instructor: ParticipantTileModel | null;
   selfParticipant: ParticipantTileModel | null;
   participants: ParticipantTileModel[];
   onVisibleChange?: (visible: VisibleTiles) => void;
+  peoplePerPage?: number | null;
 }) {
   const galleryParticipants = [instructor, selfParticipant, ...participants].filter(
     (participant): participant is ParticipantTileModel => Boolean(participant)
@@ -1733,6 +1746,7 @@ function CommunityView({
     <ResponsiveGallery
       participantIds={galleryParticipants.map((participant) => participant.id)}
       onVisibleChange={onVisibleChange}
+      peoplePerPage={peoplePerPage}
     >
       {galleryParticipants.map((participant) => (
         <ParticipantTile

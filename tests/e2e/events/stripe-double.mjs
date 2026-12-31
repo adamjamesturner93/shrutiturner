@@ -10,6 +10,7 @@ const [port, appUrl, secret] = [
 ];
 const sessions = new Map();
 const products = new Map();
+const productRequests = new Map();
 let counter = 0;
 const nextId = (prefix) => `${prefix}_${Date.now().toString(36)}${++counter}`;
 const field = (form, path) => form.get(path) ?? undefined;
@@ -47,7 +48,14 @@ http
     if (area === "health") return send({ ok: true });
 
     if (url.pathname === "/v1/products") {
-      const product = { id: nextId("prod"), object: "product", metadata: {} };
+      // Like Stripe, answer a repeated request with the first result.
+      const key = request.headers["idempotency-key"] ?? nextId("key");
+      const product = productRequests.get(key) ?? {
+        id: nextId("prod"),
+        object: "product",
+        metadata: {},
+      };
+      productRequests.set(key, product);
       products.set(product.id, product);
       return send(product);
     }

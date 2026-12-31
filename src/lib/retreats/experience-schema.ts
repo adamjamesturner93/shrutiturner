@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { educationalDefaultsSchema } from "@/lib/retreats/educational-settings";
 
 const optionalText = z.string().trim().max(12_000).default("");
 const shortOptionalText = z.string().trim().max(320).default("");
@@ -110,6 +111,8 @@ export const retreatFormatDefaultsSchema = z.object({
   isRecorded: z.boolean().default(false),
   replayAccessDurationDays: z.number().int().positive().max(365).optional(),
   chatEnabled: z.boolean().default(true),
+  /** Present only on the Educational workshop format, and switches its features on for new events. */
+  educational: educationalDefaultsSchema.optional(),
 });
 
 export function parseRetreatExperienceContent(value: unknown) {

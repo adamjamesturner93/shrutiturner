@@ -52,7 +52,7 @@ describe("POST /api/me/coaching/checkout", () => {
       "user_123",
       "application_123",
       expect.objectContaining({
-        successPath: "/dashboard/coaching?checkout=success",
+        successPath: "/dashboard/coaching?checkout=success&session_id={CHECKOUT_SESSION_ID}",
         cancelPath: "/dashboard/coaching?checkout=cancelled",
       })
     );

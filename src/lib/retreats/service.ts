@@ -87,6 +87,14 @@ import { getRetreatImageSrc } from "@/lib/retreats/images";
 import { validateBedPreference, getBedPreferenceLabel } from "@/lib/retreats/bed-preference";
 import { getWorkshopSetupState } from "@/lib/retreats/workshop-setup";
 import {
+  getCapacityLimit,
+  getRoomSize,
+  needsExerciseChecks,
+  STANDARD_CAPACITY_LIMIT,
+  type EducationalDefaults,
+} from "@/lib/retreats/educational-settings";
+import { getVerifiedRoomSize } from "@/lib/admin/platform-settings-service";
+import {
   getAttendeeReadiness,
   getAdminRegistrationRows,
   inviteRetreatBookingAttendees,
@@ -174,7 +182,8 @@ function checkoutCancelUrl(
     roomOptionId: string;
     purchaseMode: "self" | "gift";
   },
-  selection: { guests: number; beds: string | null; payInFull?: boolean }
+  selection: { guests: number; beds: string | null; payInFull?: boolean },
+  hold: { id: string; token: string }
 ) {
   const params = new URLSearchParams({
     date: input.retreatDateId,
@@ -184,12 +193,47 @@ function checkoutCancelUrl(
     ...(selection.payInFull ? { pay: "full" } : {}),
     ...(input.purchaseMode === "gift" ? { gift: "1" } : {}),
     checkout: "cancelled",
+    hold: `${hold.id}.${hold.token}`,
   });
   return `${getBaseSiteUrl()}/retreats/${input.retreatSlug}/checkout?${params}`;
 }
 
 function createBalanceToken() {
   return crypto.randomUUID().replace(/-/g, "");
+}
+
+/** Gives back the place held for a booking nobody has paid for. Leaves any other booking alone. */
+export async function releaseUnpaidBooking(bookingId: string) {
+  return db.$transaction(async (tx) => {
+    const booking = await tx.retreatBooking.findUnique({
+      where: { id: bookingId },
+      select: { retreatDateId: true },
+    });
+    if (!booking) return false;
+    await lockRetreatDate(tx, booking.retreatDateId);
+    const { count } = await tx.retreatBooking.updateMany({
+      where: {
+        id: bookingId,
+        bookingStatus: RetreatBookingStatus.pending,
+        paymentStatus: RetreatPaymentStatus.unpaid,
+      },
+      data: { bookingStatus: RetreatBookingStatus.cancelled, cancelledAt: new Date() },
+    });
+    if (!count) return false;
+    await tx.retreatBookingInstalment.updateMany({
+      where: { bookingId, status: RetreatInstalmentStatus.pending },
+      data: { status: RetreatInstalmentStatus.cancelled },
+    });
+    return true;
+  });
+}
+
+export async function releaseUnpaidGift(giftPurchaseId: string) {
+  const { count } = await db.giftPurchase.updateMany({
+    where: { id: giftPurchaseId, status: GiftPurchaseStatus.pending_payment },
+    data: { status: GiftPurchaseStatus.cancelled },
+  });
+  return count > 0;
 }
 
 const RETREAT_LIVE_JOIN_LEAD_MS = 30 * 60 * 1000;
@@ -817,13 +861,8 @@ async function assertAddonInventoryAvailableForUpdate(
   }
 }
 
-async function assertRetreatCapacityAvailableForUpdate(
-  tx: Prisma.TransactionClient,
-  retreatDateId: string,
-  requestedGuests: number,
-  capacity: number
-) {
-  await lockRetreatResource(tx, `retreat-date:${retreatDateId}`);
+/** Places sold or being paid for. Hold the event's lock while relying on the answer. */
+export async function countReservedGuests(tx: Prisma.TransactionClient, retreatDateId: string) {
   const now = new Date();
   const [bookings, gifts] = await Promise.all([
     tx.retreatBooking.aggregate({
@@ -853,7 +892,17 @@ async function assertRetreatCapacityAvailableForUpdate(
       _sum: { retreatGuestCount: true },
     }),
   ]);
-  const reservedGuests = (bookings._sum.attendeeCount || 0) + (gifts._sum.retreatGuestCount || 0);
+  return (bookings._sum.attendeeCount || 0) + (gifts._sum.retreatGuestCount || 0);
+}
+
+async function assertRetreatCapacityAvailableForUpdate(
+  tx: Prisma.TransactionClient,
+  retreatDateId: string,
+  requestedGuests: number,
+  capacity: number
+) {
+  await lockRetreatResource(tx, `retreat-date:${retreatDateId}`);
+  const reservedGuests = await countReservedGuests(tx, retreatDateId);
   if (reservedGuests + Math.max(requestedGuests, 1) > capacity) {
     throw new Error("RETREAT_CAPACITY_UNAVAILABLE");
   }
@@ -1162,6 +1211,12 @@ async function mapOperationalDate(
     bookingOpen,
     eventKind: date.eventKind,
     isRecorded: date.isRecorded,
+    educational: date.educationalFeatures
+      ? {
+          replayAccessDays: date.isRecorded ? date.replayAccessDurationDays : null,
+          captions: date.captionsEnabled,
+        }
+      : undefined,
     retreatType: parseRetreatType(date.retreatType),
     timezone: date.timezone,
     location: date.retreatLocationSnapshot,
@@ -1806,55 +1861,64 @@ export async function createRetreatCheckout(input: {
     });
 
     const successUrl = `${getBaseSiteUrl()}/retreats/checkout/success?session_id={CHECKOUT_SESSION_ID}`;
-    const cancelUrl = checkoutCancelUrl(input, {
-      guests: quote.totalGuestCount,
-      beds: bedPreference,
-    });
+    const holdToken = createBalanceToken();
+    const cancelUrl = checkoutCancelUrl(
+      input,
+      { guests: quote.totalGuestCount, beds: bedPreference },
+      { id: gift.id, token: holdToken }
+    );
 
-    const session = await stripe.checkout.sessions.create({
-      mode: "payment",
-      expires_at: retreatCheckoutExpiry(),
-      customer: customerId,
-      customer_email: customerId ? undefined : purchaserEmail,
-      success_url: successUrl,
-      cancel_url: cancelUrl,
-      billing_address_collection: "auto",
-      allow_promotion_codes: workshopProductId ? true : undefined,
-      line_items: workshopProductId
-        ? [
-            {
-              price_data: {
-                currency: retreatDate.currency.toLowerCase(),
-                product: workshopProductId,
-                unit_amount: quote.totalPricePence,
-              },
-              quantity: 1,
-            },
-          ]
-        : [
-            {
-              price_data: {
-                currency: retreatDate.currency.toLowerCase(),
-                product_data: {
-                  name: `${retreatDate.retreatTitleSnapshot} gift`,
-                  description: `${roomOption.label} · ${formatEventDates(retreatDate)}`,
+    const session = await stripe.checkout.sessions
+      .create({
+        mode: "payment",
+        expires_at: retreatCheckoutExpiry(),
+        customer: customerId,
+        customer_email: customerId ? undefined : purchaserEmail,
+        success_url: successUrl,
+        cancel_url: cancelUrl,
+        billing_address_collection: "auto",
+        allow_promotion_codes: workshopProductId ? true : undefined,
+        line_items: workshopProductId
+          ? [
+              {
+                price_data: {
+                  currency: retreatDate.currency.toLowerCase(),
+                  product: workshopProductId,
+                  unit_amount: quote.totalPricePence,
                 },
-                unit_amount: giftTotalPence,
+                quantity: 1,
               },
-              quantity: 1,
-            },
-          ],
-      metadata: {
-        kind: "retreat_gift",
-        ...(workshopProductId ? { workshopDiscountVersion: "2" } : {}),
-        giftPurchaseId: gift.id,
-        retreatSlug: input.retreatSlug,
-        retreatDateId: retreatDate.externalDateId,
-        roomOptionId: roomOption.externalRoomOptionId,
-        payInFullDiscountPence: String(giftPayInFullDiscountPence),
-        userId: input.purchaserUserId || "",
-      },
-    });
+            ]
+          : [
+              {
+                price_data: {
+                  currency: retreatDate.currency.toLowerCase(),
+                  product_data: {
+                    name: `${retreatDate.retreatTitleSnapshot} gift`,
+                    description: `${roomOption.label} · ${formatEventDates(retreatDate)}`,
+                  },
+                  unit_amount: giftTotalPence,
+                },
+                quantity: 1,
+              },
+            ],
+        metadata: {
+          kind: "retreat_gift",
+          ...(workshopProductId ? { workshopDiscountVersion: "2" } : {}),
+          giftPurchaseId: gift.id,
+          retreatSlug: input.retreatSlug,
+          retreatDateId: retreatDate.externalDateId,
+          roomOptionId: roomOption.externalRoomOptionId,
+          payInFullDiscountPence: String(giftPayInFullDiscountPence),
+          userId: input.purchaserUserId || "",
+          holdToken,
+        },
+      })
+      .catch(async (error) => {
+        // Nobody can pay without a payment page, so don't keep the place from other buyers.
+        await releaseUnpaidGift(gift.id);
+        throw error;
+      });
 
     if (!session.url) throw new Error("STRIPE_CHECKOUT_URL_MISSING");
 
@@ -2119,11 +2183,16 @@ export async function createRetreatCheckout(input: {
   });
 
   const successUrl = `${getBaseSiteUrl()}/retreats/checkout/success?session_id={CHECKOUT_SESSION_ID}`;
-  const cancelUrl = checkoutCancelUrl(input, {
-    guests: quote.totalGuestCount,
-    beds: bedPreference,
-    payInFull: !requiresFullPayment && effectivePaymentOption === "pay_in_full",
-  });
+  const holdToken = createBalanceToken();
+  const cancelUrl = checkoutCancelUrl(
+    input,
+    {
+      guests: quote.totalGuestCount,
+      beds: bedPreference,
+      payInFull: !requiresFullPayment && effectivePaymentOption === "pay_in_full",
+    },
+    { id: booking.id, token: holdToken }
+  );
 
   // Time has passed since the deposit was allowed, so check again as the payment page is made.
   const expiresAt =
@@ -2131,74 +2200,71 @@ export async function createRetreatCheckout(input: {
       ? depositCheckoutExpiry(terms.balanceDueAt, appNow())
       : retreatCheckoutExpiry();
   if (!expiresAt) {
-    await db.retreatBooking.update({
-      where: { id: booking.id },
-      data: {
-        bookingStatus: RetreatBookingStatus.cancelled,
-        cancelledAt: new Date(),
-        instalments: {
-          updateMany: { where: {}, data: { status: RetreatInstalmentStatus.cancelled } },
-        },
-      },
-    });
+    await releaseUnpaidBooking(booking.id);
     throw new Error("RETREAT_DEPOSIT_CLOSED");
   }
 
-  const session = await stripe.checkout.sessions.create({
-    mode: "payment",
-    expires_at: expiresAt,
-    customer: customerId,
-    customer_email: customerId ? undefined : purchaserEmail,
-    success_url: successUrl,
-    cancel_url: cancelUrl,
-    billing_address_collection: "auto",
-    allow_promotion_codes: workshopProductId ? true : undefined,
-    line_items: workshopProductId
-      ? [
-          {
-            price_data: {
-              currency: retreatDate.currency.toLowerCase(),
-              product: workshopProductId,
-              unit_amount: quote.totalPricePence,
-            },
-            quantity: 1,
-          },
-          ...selectedAddons.map((selection) => ({
-            price_data: {
-              currency: retreatDate.currency.toLowerCase(),
-              product_data: {
-                name: selection.addon.name,
-                metadata: { addonId: selection.addon.id },
+  const session = await stripe.checkout.sessions
+    .create({
+      mode: "payment",
+      expires_at: expiresAt,
+      customer: customerId,
+      customer_email: customerId ? undefined : purchaserEmail,
+      success_url: successUrl,
+      cancel_url: cancelUrl,
+      billing_address_collection: "auto",
+      allow_promotion_codes: workshopProductId ? true : undefined,
+      line_items: workshopProductId
+        ? [
+            {
+              price_data: {
+                currency: retreatDate.currency.toLowerCase(),
+                product: workshopProductId,
+                unit_amount: quote.totalPricePence,
               },
-              unit_amount: selection.totalPricePence,
+              quantity: 1,
             },
-            quantity: 1,
-          })),
-        ]
-      : [
-          {
-            price_data: {
-              currency: retreatDate.currency.toLowerCase(),
-              product_data: {
-                name: `${retreatDate.retreatTitleSnapshot} ${initialInstalment.label.toLowerCase()}`,
-                description: `${roomOption.label}${selectedAddons.length ? ` + ${selectedAddons.length} extra${selectedAddons.length === 1 ? "" : "s"}` : ""} · ${formatEventDates(retreatDate)}`,
+            ...selectedAddons.map((selection) => ({
+              price_data: {
+                currency: retreatDate.currency.toLowerCase(),
+                product_data: {
+                  name: selection.addon.name,
+                  metadata: { addonId: selection.addon.id },
+                },
+                unit_amount: selection.totalPricePence,
               },
-              unit_amount: initialInstalment.amountPence,
+              quantity: 1,
+            })),
+          ]
+        : [
+            {
+              price_data: {
+                currency: retreatDate.currency.toLowerCase(),
+                product_data: {
+                  name: `${retreatDate.retreatTitleSnapshot} ${initialInstalment.label.toLowerCase()}`,
+                  description: `${roomOption.label}${selectedAddons.length ? ` + ${selectedAddons.length} extra${selectedAddons.length === 1 ? "" : "s"}` : ""} · ${formatEventDates(retreatDate)}`,
+                },
+                unit_amount: initialInstalment.amountPence,
+              },
+              quantity: 1,
             },
-            quantity: 1,
-          },
-        ],
-    metadata: {
-      kind: "retreat_instalment",
-      ...(workshopProductId ? { workshopDiscountVersion: "2" } : {}),
-      bookingId: booking.id,
-      instalmentSequence: String(initialInstalment.sequence),
-      retreatSlug: input.retreatSlug,
-      retreatDateId: retreatDate.externalDateId,
-      roomOptionId: roomOption.externalRoomOptionId,
-      userId: input.purchaserUserId || "",
-    },
-  });
+          ],
+      metadata: {
+        kind: "retreat_instalment",
+        ...(workshopProductId ? { workshopDiscountVersion: "2" } : {}),
+        bookingId: booking.id,
+        instalmentSequence: String(initialInstalment.sequence),
+        retreatSlug: input.retreatSlug,
+        retreatDateId: retreatDate.externalDateId,
+        roomOptionId: roomOption.externalRoomOptionId,
+        userId: input.purchaserUserId || "",
+        holdToken,
+      },
+    })
+    .catch(async (error) => {
+      await releaseUnpaidBooking(booking.id);
+      throw error;
+    });
 
   if (!session.url) {
     throw new Error("STRIPE_CHECKOUT_URL_MISSING");
@@ -3202,7 +3268,8 @@ export async function getMyRetreatBookings(userId: string) {
             await getAttendeeReadiness(
               attendee,
               getRetreatEventCapabilities(booking.retreatDate.eventKind)
-                .requiresPracticalRegistration
+                .requiresPracticalRegistration,
+              needsExerciseChecks(booking.retreatDate)
             )
           ).complete,
         }))
@@ -3278,7 +3345,8 @@ export async function getMyRetreatBookingDetail(userId: string, bookingId: strin
       complete: (
         await getAttendeeReadiness(
           attendee,
-          getRetreatEventCapabilities(booking.retreatDate.eventKind).requiresPracticalRegistration
+          getRetreatEventCapabilities(booking.retreatDate.eventKind).requiresPracticalRegistration,
+          needsExerciseChecks(booking.retreatDate)
         )
       ).complete,
     }))
@@ -4457,6 +4525,36 @@ function buildRetreatDateExternalId(input: CreateAdminRetreatDateInput) {
   return `${slugPart}-${datePart}-${Date.now()}`;
 }
 
+type EducationalSource = Prisma.RetreatDateGetPayload<object>;
+
+/** A new event is educational only if its format is, or if it copies an educational event. */
+function getNewEventEducationalSettings(
+  isOnline: boolean,
+  source: EducationalSource | null,
+  defaults: EducationalDefaults | undefined
+) {
+  if (isOnline && source?.educationalFeatures)
+    return {
+      educationalFeatures: true,
+      requiresOfferingClearance: source.requiresOfferingClearance,
+      recordingAutoStart: source.recordingAutoStart,
+      attendeesMayUnmute: source.attendeesMayUnmute,
+      captionsEnabled: source.captionsEnabled,
+      qaEnabled: source.qaEnabled,
+      reservedPlaces: source.reservedPlaces,
+      peoplePerPage: source.peoplePerPage,
+    };
+  if (isOnline && !source && defaults) {
+    const { includesExercise, ...settings } = defaults;
+    return {
+      educationalFeatures: true,
+      requiresOfferingClearance: includesExercise,
+      ...settings,
+    };
+  }
+  return { educationalFeatures: false, reservedPlaces: 4 };
+}
+
 export async function createAdminRetreatDate(
   input: CreateAdminRetreatDateInput,
   transaction?: Prisma.TransactionClient
@@ -4464,9 +4562,6 @@ export async function createAdminRetreatDate(
   const client = transaction || db;
   if (input.endsAt <= input.startsAt) {
     throw new Error("INVALID_DATE_RANGE");
-  }
-  if (input.capacity < 1 || input.capacity > 200) {
-    throw new Error("INVALID_CAPACITY");
   }
   if (input.pricePence < 0) {
     throw new Error("INVALID_PRICE");
@@ -4500,7 +4595,7 @@ export async function createAdminRetreatDate(
   const format = formatPresetId ? await getRetreatFormat(formatPresetId, client) : null;
   if (
     (formatPresetId && !format) ||
-    (format && (!format.active || format.eventKind !== eventKind)) ||
+    (format && format.eventKind !== eventKind) ||
     (experience?.formatPresetId && experience.formatPresetId !== formatPresetId)
   ) {
     throw new Error("RETREAT_TYPE_MISMATCH");
@@ -4588,10 +4683,22 @@ export async function createAdminRetreatDate(
     (input.copyFromDateId && !sourceDate) ||
     (sourceDate && parseRetreatType(sourceDate.retreatType) !== input.retreatType) ||
     (sourceDate && sourceDate.eventKind !== eventKind) ||
-    (sourceDate && venueProfile && sourceDate.venueProfileId !== venueProfile.id)
+    (sourceDate && venueProfile && sourceDate.venueProfileId !== venueProfile.id) ||
+    // An educational workshop can still be repeated after its format is retired.
+    (format && !format.active && !sourceDate?.educationalFeatures)
   ) {
     throw new Error("RETREAT_TYPE_MISMATCH");
   }
+  const educational = getNewEventEducationalSettings(
+    capabilities.usesLiveRoom,
+    sourceDate,
+    format?.operationalDefaults.educational
+  );
+  const capacityLimit = getCapacityLimit(
+    educational,
+    educational.educationalFeatures ? await getVerifiedRoomSize(client) : STANDARD_CAPACITY_LIMIT
+  );
+  if (input.capacity < 1 || input.capacity > capacityLimit) throw new Error("INVALID_CAPACITY");
 
   const externalDateId = buildRetreatDateExternalId(input);
   const isOnline = capabilities.usesLiveRoom;
@@ -4628,6 +4735,7 @@ export async function createAdminRetreatDate(
       ? null
       : new Date(input.startsAt.getTime() - balanceDueDaysBeforeStart * 86400000);
   const targetCapacity = input.capacity;
+  const copiesPairs = Boolean(sourceDate?.educationalFeatures);
 
   const persist = async (tx: Prisma.TransactionClient) => {
     const retreatDate = await tx.retreatDate.create({
@@ -4640,7 +4748,11 @@ export async function createAdminRetreatDate(
         eventKind,
         experienceId: experience?.id || null,
         formatPresetId,
-        timezone: format?.operationalDefaults.timezone || "Europe/London",
+        ...educational,
+        timezone:
+          (sourceDate?.educationalFeatures && sourceDate.timezone) ||
+          format?.operationalDefaults.timezone ||
+          "Europe/London",
         startsAt: input.startsAt,
         endsAt: input.endsAt,
         capacity: targetCapacity,
@@ -4829,7 +4941,8 @@ export async function createAdminRetreatDate(
             guestCountPerUnit: option.guestCountPerUnit,
             physicalRoomCount: option.physicalRoomCount,
             bedsPerPhysicalRoom: option.bedsPerPhysicalRoom,
-            allowedGuestCountsJson: isOnline ? [1] : (option.allowedGuestCountsJson ?? undefined),
+            allowedGuestCountsJson:
+              isOnline && !copiesPairs ? [1] : (option.allowedGuestCountsJson ?? undefined),
             capacity: optionCapacity,
             availableSpots: optionCapacity,
             pricePence: option.pricePence,
@@ -4844,7 +4957,7 @@ export async function createAdminRetreatDate(
         roomOptionIds.set(option.id, createdOption.id);
 
         for (const ratePlan of option.ratePlans) {
-          if (isOnline && ratePlan.guestCount === 2) continue;
+          if (isOnline && !copiesPairs && ratePlan.guestCount === 2) continue;
           const sourceEarlyBirdSaving =
             ratePlan.earlyBirdPricePence === null
               ? null
@@ -5408,7 +5521,7 @@ export async function setUpRetreatOnlineRoom(retreatDateId: string) {
       retreatDate.startsAt,
       retreatDate.endsAt,
       {
-        maxParticipants: retreatDate.capacity + 4,
+        maxParticipants: getRoomSize(retreatDate),
         expiresAt: retreatRoomExpiresAt(retreatDate.endsAt),
       }
     );
@@ -5609,7 +5722,9 @@ export async function getAdminRetreatDetail(retreatDateId: string) {
       ? await Promise.all(
           bookingRows.bookings.map(async (booking) => {
             if (!booking.attendeeUserId) return [booking.id, null] as const;
-            const setup = await getWorkshopSetupState(booking.attendeeUserId);
+            const setup = await getWorkshopSetupState(booking.attendeeUserId, {
+              exerciseChecks: needsExerciseChecks(bookingRows),
+            });
             return [booking.id, setup] as const;
           })
         )
@@ -5650,6 +5765,24 @@ export async function getAdminRetreatDetail(retreatDateId: string) {
     roomSetupStatus: bookingRows.onlineRoomSetupStatus,
     roomSetupError: bookingRows.onlineRoomSetupError,
     capacity: bookingRows.capacity,
+    educational: bookingRows.educationalFeatures
+      ? {
+          verifiedRoomSize: await getVerifiedRoomSize(),
+          settings: {
+            capacity: bookingRows.capacity,
+            reservedPlaces: bookingRows.reservedPlaces,
+            peoplePerPage: bookingRows.peoplePerPage,
+            includesExercise: bookingRows.requiresOfferingClearance,
+            isRecorded: bookingRows.isRecorded,
+            recordingAutoStart: bookingRows.recordingAutoStart,
+            replayAccessDurationDays: bookingRows.replayAccessDurationDays ?? 30,
+            attendeesMayUnmute: bookingRows.attendeesMayUnmute,
+            captionsEnabled: bookingRows.captionsEnabled,
+            qaEnabled: bookingRows.qaEnabled,
+            chatEnabled: bookingRows.chatEnabled,
+          },
+        }
+      : null,
     revenuePence,
     depositAmountPence: bookingRows.depositAmountPence,
     pricePence: bookingRows.pricePence,

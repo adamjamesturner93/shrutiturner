@@ -1,0 +1,75 @@
+import { z } from "zod";
+
+/** What Daily allows by default, and the ticket limit for every other kind of event. */
+export const STANDARD_CAPACITY_LIMIT = 200;
+export const MAX_ROOM_SIZE = 1000;
+
+export const educationalDefaultsSchema = z.object({
+  includesExercise: z.boolean().default(false),
+  recordingAutoStart: z.boolean().default(true),
+  attendeesMayUnmute: z.boolean().default(false),
+  captionsEnabled: z.boolean().default(true),
+  qaEnabled: z.boolean().default(true),
+  reservedPlaces: z.number().int().min(1).max(50).default(4),
+  peoplePerPage: z.number().int().min(2).max(49).nullable().default(12),
+});
+
+export const educationalSettingsSchema = educationalDefaultsSchema.required().extend({
+  capacity: z.number().int().min(1).max(MAX_ROOM_SIZE),
+  isRecorded: z.boolean(),
+  replayAccessDurationDays: z.number().int().min(1).max(365),
+  chatEnabled: z.boolean(),
+});
+
+export type EducationalDefaults = Required<z.infer<typeof educationalDefaultsSchema>>;
+export type EducationalSettings = Required<z.infer<typeof educationalSettingsSchema>>;
+
+type EducationalEvent = {
+  educationalFeatures: boolean;
+  requiresOfferingClearance: boolean;
+};
+
+/**
+ * Whether attendees need a date of birth, health agreements and clearance. Only an educational
+ * workshop without exercise goes without them.
+ */
+export function needsExerciseChecks(event: EducationalEvent) {
+  return !(event.educationalFeatures && !event.requiresOfferingClearance);
+}
+
+/** The most tickets an event can sell. */
+export function getCapacityLimit(
+  event: { educationalFeatures: boolean; reservedPlaces: number },
+  verifiedRoomSize: number
+) {
+  return event.educationalFeatures
+    ? Math.max(verifiedRoomSize - event.reservedPlaces, 0)
+    : STANDARD_CAPACITY_LIMIT;
+}
+
+/** The size of the live room, including the host and helpers. */
+export function getRoomSize(event: {
+  educationalFeatures: boolean;
+  capacity: number;
+  reservedPlaces: number;
+}) {
+  return event.capacity + (event.educationalFeatures ? event.reservedPlaces : 4);
+}
+
+export type EducationalPublicDetails = {
+  replayAccessDays: number | null;
+  captions: boolean;
+};
+
+/** What buyers are told about the recording, replay and captions before they pay. */
+export function getEducationalBookingNotes(details: EducationalPublicDetails) {
+  const { replayAccessDays: days } = details;
+  return [
+    days
+      ? `This workshop will be recorded. You can watch the replay for ${days} ${days === 1 ? "day" : "days"} after it is published.`
+      : "This workshop won't be recorded, so there is no replay.",
+    details.captions
+      ? "Live captions will be available during the workshop."
+      : "Live captions won't be available.",
+  ];
+}

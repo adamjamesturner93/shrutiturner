@@ -1,7 +1,7 @@
-export function fitGallery(width: number, height: number, count: number) {
+export function fitGallery(width: number, height: number, count: number, maxPerPage = Infinity) {
   const gap = 12;
   const capacity = Math.max(1, Math.floor((width + gap) / 172) * Math.floor((height + gap) / 102));
-  const pageSize = Math.max(1, Math.min(count, capacity));
+  const pageSize = Math.max(1, Math.min(count, capacity, maxPerPage));
   let best = { columns: 1, tileWidth: 0, tileHeight: 0, pageSize };
   for (let columns = 1; columns <= pageSize; columns++) {
     const rows = Math.ceil(pageSize / columns);

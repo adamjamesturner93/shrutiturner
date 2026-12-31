@@ -39,7 +39,7 @@ async function participantBooking(userId: string, bookingId: string) {
   const booking = await db.retreatBooking.findFirst({
     where: {
       id: bookingId,
-      bookingStatus: { in: ["deposit_paid", "paid_in_full"] },
+      bookingStatus: { in: ["deposit_paid", "balance_due", "paid_in_full"] },
       OR: [{ attendeeUserId: userId }, { attendees: { some: { userId } } }],
     },
     include: { retreatDate: true },
@@ -112,6 +112,18 @@ export async function confirmEventHealth(userId: string, bookingId: string, raw:
     const profile = await tx.healthProfile.findUnique({ where: { userId } });
     if (!profile || profile.lastUpdatedAt.toISOString() !== input.healthRevision)
       throw new Error("HEALTH_REVISION_CHANGED");
+    const key = { userId, offeringKey: `event:${b.retreatDateId}` };
+    const existing = await tx.offeringClearance.findUnique({ where: { userId_offeringKey: key } });
+    // Confirming the same information again must not undo a decision already made about it.
+    if (
+      existing?.reviewedAt &&
+      existing.healthRevision === input.healthRevision &&
+      !profile.reviewRequestedAt
+    )
+      return tx.offeringClearance.update({
+        where: { id: existing.id },
+        data: { confirmedAt: appNow() },
+      });
     const data = {
       healthRevision: input.healthRevision,
       confirmedAt: appNow(),
@@ -125,8 +137,8 @@ export async function confirmEventHealth(userId: string, bookingId: string, raw:
       data: { lastConfirmedAt: appNow(), reviewRequestedAt: null },
     });
     return tx.offeringClearance.upsert({
-      where: { userId_offeringKey: { userId, offeringKey: `event:${b.retreatDateId}` } },
-      create: { userId, offeringKey: `event:${b.retreatDateId}`, ...data },
+      where: { userId_offeringKey: key },
+      create: { ...key, ...data },
       update: { ...data, reviewerId: null, reviewedAt: null, considerations: "" },
     });
   });

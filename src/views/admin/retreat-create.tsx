@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { RetreatImageField } from "@/components/admin/retreat-image-field";
 import { UnsavedChangesGuard } from "@/components/unsaved-changes-guard";
+import { getCapacityLimit, type EducationalDefaults } from "@/lib/retreats/educational-settings";
 import { eventWallTimeToIso, eventIsoToWallTime } from "@/lib/retreats/event-time";
 
 type EventKind = "residential_retreat" | "day_retreat" | "in_person_workshop" | "online_workshop";
@@ -64,6 +65,7 @@ type FormatOption = {
     durationMinutes?: number;
     timezone?: string;
     venueProfileId?: string;
+    educational?: EducationalDefaults;
   };
 };
 
@@ -142,10 +144,12 @@ export function AdminRetreatCreate({
   formats,
   experiences,
   venues,
+  verifiedRoomSize,
 }: {
   formats: FormatOption[];
   experiences: ExperienceOption[];
   venues: VenueOption[];
+  verifiedRoomSize: number;
 }) {
   const router = useRouter();
   const [error, setError] = useState("");
@@ -234,6 +238,14 @@ export function AdminRetreatCreate({
     price,
   });
   const [initialFingerprint] = useState(draftFingerprint);
+  const educational = selectedFormat?.operationalDefaults.educational;
+  const capacityLimit = getCapacityLimit(
+    {
+      educationalFeatures: Boolean(educational),
+      reservedPlaces: educational?.reservedPlaces ?? 0,
+    },
+    verifiedRoomSize
+  );
   const requiresVenue = eventKind !== "online_workshop";
   const requiresRooms = eventKind === "residential_retreat";
   const selectedVenue = venues.find((venue) => venue.contentfulVenueId === venueId) || null;
@@ -297,8 +309,8 @@ export function AdminRetreatCreate({
         return "Choose a future start date.";
       if (!Number.isFinite(ends.getTime()) || ends <= starts)
         return "Choose an end after the start.";
-      if (!Number.isInteger(capacity) || capacity < 1 || capacity > 200)
-        return "Capacity must be between 1 and 200.";
+      if (!Number.isInteger(capacity) || capacity < 1 || capacity > capacityLimit)
+        return `Capacity must be between 1 and ${capacityLimit}.`;
       if (!Number.isFinite(Number(price)) || Number(price) < 0) return "Enter a valid price.";
       if (requiresVenue && !selectedVenue) return "Choose a venue.";
       if (requiresRooms && !selectedVenue?.configured)
@@ -650,10 +662,16 @@ export function AdminRetreatCreate({
                       id="event-capacity"
                       type="number"
                       min={1}
-                      max={200}
+                      max={capacityLimit}
                       value={capacity}
                       onChange={(event) => setCapacity(Number(event.target.value))}
                     />
+                    {educational ? (
+                      <p className="text-muted-foreground mt-1 text-xs">
+                        Up to {capacityLimit}. The live room holds {verifiedRoomSize}, less{" "}
+                        {educational.reservedPlaces} kept for you and any helpers.
+                      </p>
+                    ) : null}
                   </div>
                   <div>
                     <Label htmlFor="event-price">Starting price (£)</Label>

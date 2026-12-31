@@ -11,6 +11,8 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
+import { EducationalSettingsFields } from "@/components/admin/educational-settings";
+import type { EducationalDefaults } from "@/lib/retreats/educational-settings";
 import { AdminLayout } from "@/components/admin-layout";
 import { AppPageHeader } from "@/components/app-surface";
 import { Badge } from "@/components/ui/badge";
@@ -40,6 +42,7 @@ type Format = {
     isRecorded: boolean;
     replayAccessDurationDays?: number;
     chatEnabled: boolean;
+    educational?: EducationalDefaults;
   };
 };
 type Envelope = { success?: boolean; data?: Format; error?: { message?: string } };
@@ -183,11 +186,14 @@ export function AdminRetreatFormats({ initialData }: { initialData: Format[] }) 
         ) : null}
         <div className="grid gap-5 lg:grid-cols-2">
           {formats.map((format) => (
-            <Card key={format.id} className={!format.active ? "opacity-70" : ""}>
+            <Card key={format.id}>
               <CardHeader>
                 <div className="flex items-start justify-between gap-3">
                   <CardTitle>{format.name}</CardTitle>
-                  <Badge variant="outline">{LABELS[format.eventKind]}</Badge>
+                  <div className="flex flex-wrap justify-end gap-2">
+                    {!format.active ? <Badge variant="secondary">Switched off</Badge> : null}
+                    <Badge variant="outline">{LABELS[format.eventKind]}</Badge>
+                  </div>
                 </div>
               </CardHeader>
               <CardContent className="grid gap-4">
@@ -275,6 +281,35 @@ export function AdminRetreatFormats({ initialData }: { initialData: Format[] }) 
                     />
                   </div>
                 </div>
+                {format.operationalDefaults.educational ? (
+                  <EducationalSettingsFields
+                    idPrefix={format.id}
+                    value={{
+                      ...format.operationalDefaults.educational,
+                      isRecorded: format.operationalDefaults.isRecorded,
+                      replayAccessDurationDays:
+                        format.operationalDefaults.replayAccessDurationDays ?? 30,
+                      chatEnabled: format.operationalDefaults.chatEnabled,
+                    }}
+                    onChange={({
+                      isRecorded,
+                      replayAccessDurationDays,
+                      chatEnabled,
+                      ...educational
+                    }) =>
+                      update(format.id, (current) => ({
+                        ...current,
+                        operationalDefaults: {
+                          ...current.operationalDefaults,
+                          isRecorded,
+                          replayAccessDurationDays,
+                          chatEnabled,
+                          educational,
+                        },
+                      }))
+                    }
+                  />
+                ) : null}
                 <label className="flex items-center gap-3">
                   <input
                     type="checkbox"

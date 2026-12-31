@@ -1,4 +1,5 @@
 "use client";
+import { EducationalBookingNotes } from "@/components/educational-booking-notes";
 import { RetreatTicketChoices } from "@/components/retreat-ticket-choices";
 import { track } from "@/lib/analytics/client";
 import { trackSelectedTicket, trackStartedCheckout } from "@/lib/analytics/conversions";
@@ -288,6 +289,29 @@ export function RetreatCheckoutPage({
       )
     );
   }, [purchaseMode, selectedDate]);
+
+  // Back from Stripe without paying: give the place back, then show what is available now.
+  const cancelledHold = checkoutState === "cancelled" ? searchParams.get("hold") : null;
+  const retreatSlug = retreat?.slug;
+  useEffect(() => {
+    if (!cancelledHold || !retreatSlug) return;
+    let active = true;
+    void (async () => {
+      await fetch(`/api/retreats/${retreatSlug}/checkout/release`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ hold: cancelledHold }),
+      }).catch(() => null);
+      if (!active) return;
+      const params = new URLSearchParams(window.location.search);
+      params.delete("hold");
+      router.replace(`/retreats/${retreatSlug}/checkout?${params}`, { scroll: false });
+      router.refresh();
+    })();
+    return () => {
+      active = false;
+    };
+  }, [cancelledHold, retreatSlug, router]);
 
   useEffect(() => {
     // Once only, so a detail the buyer clears stays clear.
@@ -979,13 +1003,18 @@ export function RetreatCheckoutPage({
                   </p>
                   <p className="text-muted-foreground">
                     {isOnlineExperience
-                      ? selectedDate.isRecorded === false
-                        ? "Live online · This workshop won't be recorded."
-                        : selectedDate.isRecorded
-                          ? "Live online · This workshop may be recorded."
-                          : "Live online"
+                      ? selectedDate.educational
+                        ? "Live online"
+                        : selectedDate.isRecorded === false
+                          ? "Live online · This workshop won't be recorded."
+                          : selectedDate.isRecorded
+                            ? "Live online · This workshop may be recorded."
+                            : "Live online"
                       : selectedDate.location || retreat.location}
                   </p>
+                  {selectedDate.educational ? (
+                    <EducationalBookingNotes details={selectedDate.educational} />
+                  ) : null}
                   <p className="text-2xl font-semibold">
                     {formatMoney(dueTodayPence, retreat.currency)}
                   </p>

@@ -43,6 +43,7 @@ import RetreatCancellationEmail, {
 import { assertCurrentAcceptances } from "@/lib/legal/acceptance-service";
 import { calculateRetreatRefund } from "@/lib/retreats/pricing";
 import { createAdminActionLog } from "@/lib/admin/action-log-service";
+import { needsExerciseChecks } from "@/lib/retreats/educational-settings";
 import { getWorkshopSetupState } from "@/lib/retreats/workshop-setup";
 import { sendRetreatOperationalEmail } from "@/lib/retreats/notification-service";
 import { inviteRetreatBookingAttendees } from "@/lib/retreats/registration-service";
@@ -663,7 +664,9 @@ export async function getGiftRecipientWorkshopSetupState(code: string, userId: s
     title: gift.retreatDate.retreatTitleSnapshot,
     startsAt: gift.retreatDate.startsAt.toISOString(),
     timezone: gift.retreatDate.timezone,
-    setup: await getWorkshopSetupState(userId),
+    setup: await getWorkshopSetupState(userId, {
+      exerciseChecks: needsExerciseChecks(gift.retreatDate),
+    }),
   };
 }
 
@@ -1151,8 +1154,9 @@ export async function redeemGiftPurchase(input: {
   if (!gift.retreatDate || !gift.retreatRoomOption) {
     throw new Error("INVALID_GIFT");
   }
+  const exerciseChecks = needsExerciseChecks(gift.retreatDate);
   if (gift.retreatDate.retreatType === "online") {
-    const setup = await getWorkshopSetupState(user.id);
+    const setup = await getWorkshopSetupState(user.id, { exerciseChecks });
     if (!setup.complete) throw new Error("WORKSHOP_SETUP_REQUIRED");
   }
   const giftTerms = stirlingGiftTerms(gift.code, gift.retreatDate);
@@ -1168,8 +1172,12 @@ export async function redeemGiftPurchase(input: {
     throw new Error("SECOND_GUEST_EMAIL_MUST_DIFFER");
   await assertCurrentAcceptances(user.id, [
     { type: AcceptanceType.terms, surface: "retreat_gift_redemption" },
-    { type: AcceptanceType.health_waiver, surface: "retreat_gift_redemption" },
-    { type: AcceptanceType.health_data, surface: "retreat_gift_redemption" },
+    ...(exerciseChecks
+      ? [
+          { type: AcceptanceType.health_waiver, surface: "retreat_gift_redemption" },
+          { type: AcceptanceType.health_data, surface: "retreat_gift_redemption" },
+        ]
+      : []),
   ]);
 
   const booking = await db.$transaction(async (tx) => {
