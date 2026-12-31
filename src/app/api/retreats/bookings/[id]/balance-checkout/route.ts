@@ -25,6 +25,12 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     if (error instanceof Error && error.message === "FORBIDDEN") {
       return NextResponse.json({ message: "Forbidden" }, { status: 403 });
     }
+    if (error instanceof Error && error.message === "RETREAT_CANCELLED") {
+      return NextResponse.json(
+        { message: "This event has been cancelled, so there’s nothing to pay." },
+        { status: 409 }
+      );
+    }
     if (error instanceof Error && error.message === "BALANCE_NOT_DUE") {
       return NextResponse.json(
         { message: "There is no balance due for this booking." },

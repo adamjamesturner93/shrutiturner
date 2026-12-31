@@ -3,6 +3,7 @@ import { EmailLayout } from "./components/email-layout";
 import { bodyTextStyle, buttonStyle, headingStyle, mutedTextStyle } from "./styles";
 
 type RetreatBookingAdminEmailProps = {
+  eventNoun?: "retreat" | "workshop";
   purchaserName: string;
   purchaserEmail: string;
   retreatName: string;
@@ -26,11 +27,12 @@ export default function RetreatBookingAdminEmail({
   adminUrl,
   isGift = false,
   recipientEmail,
+  eventNoun = "retreat",
 }: RetreatBookingAdminEmailProps) {
   return (
     <EmailLayout preview={`New ${isGift ? "gift purchase" : "booking"}: ${retreatName}`}>
       <Heading as="h1" style={{ ...headingStyle, fontSize: "24px", lineHeight: "1.3" }}>
-        New retreat {isGift ? "gift purchase" : "booking"}
+        New {eventNoun} {isGift ? "gift purchase" : "booking"}
       </Heading>
       <Text style={bodyTextStyle}>
         {purchaserName} ({purchaserEmail}) has {isGift ? "bought a gift" : "booked a place"} for{" "}
@@ -51,7 +53,7 @@ export default function RetreatBookingAdminEmail({
       </Section>
       <Section style={{ textAlign: "center" }}>
         <Link href={adminUrl} style={buttonStyle}>
-          Open retreat admin
+          Open {eventNoun} admin
         </Link>
       </Section>
     </EmailLayout>

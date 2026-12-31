@@ -3,6 +3,7 @@ import { EmailLayout } from "./components/email-layout";
 import { bodyTextStyle, headingStyle, mutedTextStyle, buttonStyle, colors } from "./styles";
 
 interface RetreatBalanceDueEmailProps {
+  eventNoun?: "retreat" | "workshop";
   firstName: string;
   retreatName: string;
   retreatDates: string;
@@ -18,11 +19,12 @@ export default function RetreatBalanceDueEmail({
   balanceAmount,
   dueDate,
   paymentUrl,
+  eventNoun = "retreat",
 }: RetreatBalanceDueEmailProps) {
   return (
-    <EmailLayout preview={`Retreat balance due for ${retreatName}`}>
+    <EmailLayout preview={`Balance due for ${retreatName}`}>
       <Heading as="h1" style={headingStyle}>
-        Your retreat balance is ready
+        Your {eventNoun} balance is ready
       </Heading>
       <Text style={bodyTextStyle}>Hi {firstName},</Text>
       <Text style={bodyTextStyle}>
@@ -38,10 +40,10 @@ export default function RetreatBalanceDueEmail({
         }}
       >
         <Text style={bodyTextStyle}>
-          <strong>Retreat:</strong> {retreatName}
+          <strong>{eventNoun === "workshop" ? "Workshop" : "Retreat"}:</strong> {retreatName}
         </Text>
         <Text style={bodyTextStyle}>
-          <strong>Dates:</strong> {retreatDates}
+          <strong>When:</strong> {retreatDates}
         </Text>
         <Text style={bodyTextStyle}>
           <strong>Balance due:</strong> {balanceAmount}

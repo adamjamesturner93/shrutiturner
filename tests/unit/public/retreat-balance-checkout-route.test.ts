@@ -40,4 +40,13 @@ describe("POST /api/retreats/bookings/[id]/balance-checkout", () => {
         "We could not verify the agreement records from the original booking. Contact Shruti before making this payment.",
     });
   });
+
+  it("says when the event has been cancelled", async () => {
+    createRetreatBalanceCheckoutMock.mockRejectedValue(new Error("RETREAT_CANCELLED"));
+    const response = await route.POST(request(), {
+      params: Promise.resolve({ id: "booking_123" }),
+    });
+    expect(response.status).toBe(409);
+    expect((await response.json()).message).toContain("cancelled");
+  });
 });

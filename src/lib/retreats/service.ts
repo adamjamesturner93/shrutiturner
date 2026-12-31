@@ -85,7 +85,6 @@ import {
 } from "@/lib/retreats/pricing";
 import { getRetreatImageSrc } from "@/lib/retreats/images";
 import { validateBedPreference, getBedPreferenceLabel } from "@/lib/retreats/bed-preference";
-import { getRetreatRatePriceSummary } from "@/lib/retreats/presentation";
 import { getWorkshopSetupState } from "@/lib/retreats/workshop-setup";
 import {
   getCapacityLimit,
@@ -118,7 +117,12 @@ import {
   RETREAT_PAYMENT_WINDOW_MS,
   retreatCheckoutExpiry,
 } from "@/lib/retreats/payment-window";
-import { getBookableRates } from "@/lib/retreats/presentation";
+import {
+  formatEventDates,
+  getBookableRates,
+  getEventNoun,
+  getRetreatRatePriceSummary,
+} from "@/lib/retreats/presentation";
 import {
   findBookingReturn,
   processUnappliedRefundUpdated,
@@ -168,15 +172,6 @@ function formatDate(value: Date) {
     month: "long",
     year: "numeric",
   }).format(value);
-}
-
-function formatDateRange(start: Date, end: Date) {
-  const formatter = new Intl.DateTimeFormat("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
-  return `${formatter.format(start)} - ${formatter.format(end)}`;
 }
 
 // Return a cancelled checkout to the choices that were priced. Personal details stay out of URLs.
@@ -1357,6 +1352,24 @@ async function buildOperationalRetreatFromTemplate(input: {
   };
 }
 
+/** Whether the public page still shows this date. Matches getBookableOperationalDates. */
+export function hasPublicEventPage(
+  date: {
+    status: RetreatDateStatus;
+    endsAt: Date;
+    bookingOpensAt: Date | null;
+    bookingClosesAt: Date | null;
+  },
+  now = new Date()
+) {
+  return (
+    (date.status === RetreatDateStatus.open || date.status === RetreatDateStatus.sold_out) &&
+    date.endsAt >= now &&
+    (!date.bookingOpensAt || date.bookingOpensAt <= now) &&
+    (!date.bookingClosesAt || date.bookingClosesAt > now)
+  );
+}
+
 async function getBookableOperationalDates(slug?: string): Promise<OperationalRetreatDate[]> {
   const now = new Date();
   const activeBookingWhere: Prisma.RetreatBookingWhereInput = {
@@ -1882,10 +1895,7 @@ export async function createRetreatCheckout(input: {
                   currency: retreatDate.currency.toLowerCase(),
                   product_data: {
                     name: `${retreatDate.retreatTitleSnapshot} gift`,
-                    description: `${roomOption.label} · ${formatDateRange(
-                      retreatDate.startsAt,
-                      retreatDate.endsAt
-                    )}`,
+                    description: `${roomOption.label} · ${formatEventDates(retreatDate)}`,
                   },
                   unit_amount: giftTotalPence,
                 },
@@ -2232,7 +2242,7 @@ export async function createRetreatCheckout(input: {
                 currency: retreatDate.currency.toLowerCase(),
                 product_data: {
                   name: `${retreatDate.retreatTitleSnapshot} ${initialInstalment.label.toLowerCase()}`,
-                  description: `${roomOption.label}${selectedAddons.length ? ` + ${selectedAddons.length} extra${selectedAddons.length === 1 ? "" : "s"}` : ""} · ${formatDateRange(retreatDate.startsAt, retreatDate.endsAt)}`,
+                  description: `${roomOption.label}${selectedAddons.length ? ` + ${selectedAddons.length} extra${selectedAddons.length === 1 ? "" : "s"}` : ""} · ${formatEventDates(retreatDate)}`,
                 },
                 unit_amount: initialInstalment.amountPence,
               },
@@ -2312,12 +2322,16 @@ async function sendDepositConfirmationEmail(bookingId: string) {
   });
   if (!booking) return;
 
-  const retreatDetailsUrl =
-    booking.retreatDate.retreatType === "online"
-      ? buildAbsoluteUrl(
-          `/login?intent=online-workshop&email=${encodeURIComponent(booking.attendeeEmail)}&redirect=${encodeURIComponent(`/dashboard/retreats/${booking.id}/setup`)}`
-        )
-      : buildAbsoluteUrl(`/retreats/${booking.retreatDate.retreatSlug}`);
+  const eventNoun = getEventNoun(booking.retreatDate);
+  const isOnline = booking.retreatDate.retreatType === "online";
+  const bookingPath = `/dashboard/retreats/${booking.id}`;
+  const bookingUrl = buildAbsoluteUrl(
+    isOnline
+      ? `/login?intent=online-workshop&email=${encodeURIComponent(booking.attendeeEmail)}&redirect=${encodeURIComponent(`${bookingPath}/setup`)}`
+      : booking.purchaserUserId
+        ? bookingPath
+        : `/login?email=${encodeURIComponent(booking.purchaserEmail)}&redirect=${encodeURIComponent(bookingPath)}`
+  );
   const paidInFull = booking.balanceAmountPence <= 0;
   const refundNotes = bookedStirlingTerms(booking)?.notice;
   const guestInstructions = refundNotes
@@ -2345,19 +2359,21 @@ async function sendDepositConfirmationEmail(bookingId: string) {
       guestInstructions,
       firstName: booking.purchaserFirstName,
       retreatName: booking.retreatDate.retreatTitleSnapshot,
-      retreatDates: formatDateRange(booking.retreatDate.startsAt, booking.retreatDate.endsAt),
+      retreatDates: formatEventDates(booking.retreatDate),
       retreatLocation: booking.retreatDate.retreatLocationSnapshot,
       depositAmount: formatCurrency(booking.depositAmountPence, booking.currency),
       totalPrice: formatCurrency(booking.totalPricePence, booking.currency),
       remainderAmount: formatCurrency(booking.balanceAmountPence, booking.currency),
       remainderDueDate: booking.balanceDueAt ? formatDate(booking.balanceDueAt) : "Before arrival",
-      retreatDetailsUrl,
+      eventNoun,
+      isOnline,
+      bookingUrl,
       transactionRef: booking.id,
       paidInFull,
       bedArrangement,
       extras,
     }),
-    textBody: `${paidInFull ? "Payment" : "Deposit"} received for ${booking.retreatDate.retreatTitleSnapshot}\nDates: ${formatDateRange(booking.retreatDate.startsAt, booking.retreatDate.endsAt)}${bedArrangement ? `\nBed arrangement: ${bedArrangement}` : ""}\n${paidAmountLabel}: ${formatCurrency(paidInFull ? booking.totalPricePence : booking.depositAmountPence, booking.currency)}\nRemaining balance: ${formatCurrency(booking.balanceAmountPence, booking.currency)}${extras.length ? `\nExtras: ${extras.join(", ")}` : ""}${!paidInFull && booking.balanceDueAt ? `\nBalance due by ${formatDate(booking.balanceDueAt)}` : ""}${refundNotes ? `\n${refundNotes}` : ""}${guestInstructions ? `\n${guestInstructions}` : ""}\nDetails: ${retreatDetailsUrl}`,
+    textBody: `${paidInFull ? "Payment" : "Deposit"} received for ${booking.retreatDate.retreatTitleSnapshot}\nWhen: ${formatEventDates(booking.retreatDate)}${bedArrangement ? `\nBed arrangement: ${bedArrangement}` : ""}\n${paidAmountLabel}: ${formatCurrency(paidInFull ? booking.totalPricePence : booking.depositAmountPence, booking.currency)}\nRemaining balance: ${formatCurrency(booking.balanceAmountPence, booking.currency)}${extras.length ? `\nExtras: ${extras.join(", ")}` : ""}${!paidInFull && booking.balanceDueAt ? `\nBalance due by ${formatDate(booking.balanceDueAt)}` : ""}${refundNotes ? `\n${refundNotes}` : ""}${guestInstructions ? `\n${guestInstructions}` : ""}\n${isOnline ? "Complete your setup" : "View your booking"}: ${bookingUrl}`,
     tag: "retreat-deposit-confirmation",
     templateKey: "retreat-deposit-confirmation",
     metadata: {
@@ -2374,8 +2390,9 @@ async function sendDepositConfirmationEmail(bookingId: string) {
       subject: `${booking.retreatDate.retreatTitleSnapshot}: balance payment link`,
       react: RetreatBalanceDueEmail({
         firstName: booking.purchaserFirstName,
+        eventNoun,
         retreatName: booking.retreatDate.retreatTitleSnapshot,
-        retreatDates: formatDateRange(booking.retreatDate.startsAt, booking.retreatDate.endsAt),
+        retreatDates: formatEventDates(booking.retreatDate),
         balanceAmount: formatCurrency(booking.balanceAmountPence, booking.currency),
         dueDate: booking.balanceDueAt ? formatDate(booking.balanceDueAt) : "Before arrival",
         paymentUrl,
@@ -2407,7 +2424,7 @@ async function sendRetreatBookingAdminNotification(bookingId: string) {
   }.`;
   const adminUrl = buildAbsoluteUrl(`/admin/retreats/${booking.retreatDateId}`);
   const selection = [
-    booking.roomOptionLabelSnapshot || booking.roomType || "Retreat place",
+    booking.roomOptionLabelSnapshot || booking.roomType || "Place",
     getBedPreferenceLabel(booking.bedPreference),
   ]
     .filter(Boolean)
@@ -2415,10 +2432,11 @@ async function sendRetreatBookingAdminNotification(bookingId: string) {
   await sendRetreatOperationalEmail({
     subject: `New booking: ${booking.retreatDate.retreatTitleSnapshot}`,
     react: RetreatBookingAdminEmail({
+      eventNoun: getEventNoun(booking.retreatDate),
       purchaserName: `${booking.purchaserFirstName} ${booking.purchaserLastName}`.trim(),
       purchaserEmail: booking.purchaserEmail,
       retreatName: booking.retreatDate.retreatTitleSnapshot,
-      retreatDates: formatDateRange(booking.retreatDate.startsAt, booking.retreatDate.endsAt),
+      retreatDates: formatEventDates(booking.retreatDate),
       selection,
       guestCount: booking.attendeeCount,
       paymentSummary,
@@ -2445,9 +2463,10 @@ async function sendRetreatPaymentReceipt(bookingId: string, amountPaidPence: num
     to: booking.purchaserEmail,
     subject: `${booking.retreatDate.retreatTitleSnapshot}: payment received`,
     react: RetreatPaymentReceiptEmail({
+      eventNoun: getEventNoun(booking.retreatDate),
       firstName: booking.purchaserFirstName,
       retreatName: booking.retreatDate.retreatTitleSnapshot,
-      retreatDates: formatDateRange(booking.retreatDate.startsAt, booking.retreatDate.endsAt),
+      retreatDates: formatEventDates(booking.retreatDate),
       amountPaid: formatCurrency(amountPaidPence, booking.currency),
       totalPaid: formatCurrency(totalPaidPence, booking.currency),
       retreatDetailsUrl,
@@ -2996,15 +3015,17 @@ export async function createRetreatBalanceCheckout(input: {
     throw new Error("RETREAT_CANCELLED");
   }
 
+  // Someone paying from the emailed link goes back to it, even if signed in to another account.
+  const hasPaymentLink = Boolean(input.token && booking.balancePaymentUrlToken === input.token);
   const authorized =
     (input.userId &&
       (booking.purchaserUserId === input.userId || booking.attendeeUserId === input.userId)) ||
-    (input.token && booking.balancePaymentUrlToken === input.token);
+    hasPaymentLink;
   if (!authorized) throw new Error("FORBIDDEN");
   if (
     booking.balanceAmountPence <= 0 ||
     booking.paymentStatus === "paid_in_full" ||
-    ["cancelled", "refunded"].includes(booking.bookingStatus)
+    !ACTIVE_RETREAT_BOOKING_STATUSES.includes(booking.bookingStatus)
   ) {
     throw new Error("BALANCE_NOT_DUE");
   }
@@ -3038,10 +3059,10 @@ export async function createRetreatBalanceCheckout(input: {
       })
     : undefined;
 
-  const returnPath = input.userId
+  const returnPath = !hasPaymentLink
     ? `/dashboard/retreats/${booking.id}?balance=success`
     : `/retreats/balance/${booking.balancePaymentUrlToken}?checkout=success`;
-  const cancelPath = input.userId
+  const cancelPath = !hasPaymentLink
     ? `/dashboard/retreats/${booking.id}?balance=cancelled`
     : `/retreats/balance/${booking.balancePaymentUrlToken}?checkout=cancelled`;
 
@@ -3069,7 +3090,7 @@ export async function createRetreatBalanceCheckout(input: {
             name: nextInstalment
               ? `${booking.retreatDate.retreatTitleSnapshot}: ${nextInstalment.label}`
               : `${booking.retreatDate.retreatTitleSnapshot} balance`,
-            description: formatDateRange(booking.retreatDate.startsAt, booking.retreatDate.endsAt),
+            description: formatEventDates(booking.retreatDate),
           },
           unit_amount: checkoutAmountPence,
         },
@@ -3177,30 +3198,44 @@ export async function getRetreatBalancePaymentStateByToken(token: string) {
   if (!booking) throw new Error("NOT_FOUND");
   const nextInstalment =
     booking.instalments.find((instalment) => instalment.status === "pending") || null;
+  const cancelled =
+    booking.retreatDate.status === RetreatDateStatus.cancelled ||
+    !ACTIVE_RETREAT_BOOKING_STATUSES.includes(booking.bookingStatus);
+  const nothingDue = cancelled || booking.paymentStatus === "paid_in_full";
 
   return {
+    cancelled,
     bookingId: booking.id,
-    retreatSlug: booking.retreatDate.retreatSlug,
     retreatTitle: booking.retreatDate.retreatTitleSnapshot,
     retreatLocation: booking.retreatDate.retreatLocationSnapshot,
-    dateLabel: formatDateRange(booking.retreatDate.startsAt, booking.retreatDate.endsAt),
+    dateLabel: formatEventDates(booking.retreatDate),
     purchaserName: `${booking.purchaserFirstName} ${booking.purchaserLastName}`.trim(),
-    balanceAmountPence:
-      booking.paymentStatus === "paid_in_full"
-        ? 0
-        : nextInstalment?.amountPence || booking.balanceAmountPence,
+    balanceAmountPence: nothingDue ? 0 : nextInstalment?.amountPence || booking.balanceAmountPence,
     currency: booking.currency,
     paymentStatus: booking.paymentStatus,
     refundNotes: bookedStirlingTerms(booking)?.notice,
-    dueDate:
-      booking.paymentStatus === "paid_in_full"
-        ? null
-        : balanceDate(
-            booking.retreatDate,
-            booking.balanceDueAt,
-            nextInstalment?.dueAt
-          )?.toISOString() || null,
+    dueDate: nothingDue
+      ? null
+      : balanceDate(
+          booking.retreatDate,
+          booking.balanceDueAt,
+          nextInstalment?.dueAt
+        )?.toISOString() || null,
   };
+}
+
+/** What is still to pay. A cancelled or unconfirmed booking owes nothing. */
+function outstandingBalancePence(booking: {
+  bookingStatus: RetreatBookingStatus;
+  paymentStatus: RetreatPaymentStatus;
+  balanceAmountPence: number;
+  retreatDate: { status: RetreatDateStatus };
+}) {
+  return ACTIVE_RETREAT_BOOKING_STATUSES.includes(booking.bookingStatus) &&
+    booking.retreatDate.status !== RetreatDateStatus.cancelled &&
+    booking.paymentStatus !== RetreatPaymentStatus.paid_in_full
+    ? booking.balanceAmountPence
+    : 0;
 }
 
 export async function getMyRetreatBookings(userId: string) {
@@ -3244,6 +3279,8 @@ export async function getMyRetreatBookings(userId: string) {
       retreatTitle: booking.retreatDate.retreatTitleSnapshot,
       retreatType: booking.retreatDate.retreatType,
       eventKind: booking.retreatDate.eventKind,
+      timezone: booking.retreatDate.timezone,
+      eventPageAvailable: hasPublicEventPage(booking.retreatDate),
       location: booking.retreatDate.retreatLocationSnapshot,
       startsAt: booking.retreatDate.startsAt.toISOString(),
       endsAt: booking.retreatDate.endsAt.toISOString(),
@@ -3251,7 +3288,7 @@ export async function getMyRetreatBookings(userId: string) {
       paymentStatus: booking.paymentStatus,
       totalPricePence: booking.totalPricePence,
       depositPaidPence: booking.depositPaidPence,
-      balanceAmountPence: booking.paymentStatus === "paid_in_full" ? 0 : booking.balanceAmountPence,
+      balanceAmountPence: outstandingBalancePence(booking),
       balanceDueAt: booking.balanceDueAt?.toISOString() || null,
       refundNotes: bookedStirlingTerms(booking)?.notice,
       roomType: booking.roomOptionLabelSnapshot || booking.roomType,
@@ -3272,10 +3309,7 @@ export async function getMyRetreatBookings(userId: string) {
       medicalConditions: booking.attendeeUserId === userId ? booking.medicalConditions : null,
       mobilityNeeds: booking.attendeeUserId === userId ? booking.mobilityNeeds : null,
       liveRoomPrepared: booking.retreatDate.onlineRoomSetupStatus === "ready",
-      canPayBalance:
-        booking.purchaserUserId === userId &&
-        booking.paymentStatus !== "paid_in_full" &&
-        booking.balanceAmountPence > 0,
+      canPayBalance: booking.purchaserUserId === userId && outstandingBalancePence(booking) > 0,
       canRequestCancellation:
         booking.purchaserUserId === userId &&
         ACTIVE_RETREAT_BOOKING_STATUSES.includes(booking.bookingStatus) &&
@@ -3326,6 +3360,8 @@ export async function getMyRetreatBookingDetail(userId: string, bookingId: strin
     retreatTitle: booking.retreatDate.retreatTitleSnapshot,
     retreatType: booking.retreatDate.retreatType,
     eventKind: booking.retreatDate.eventKind,
+    timezone: booking.retreatDate.timezone,
+    eventPageAvailable: hasPublicEventPage(booking.retreatDate),
     location: booking.retreatDate.retreatLocationSnapshot,
     startsAt: booking.retreatDate.startsAt.toISOString(),
     endsAt: booking.retreatDate.endsAt.toISOString(),
@@ -3333,7 +3369,7 @@ export async function getMyRetreatBookingDetail(userId: string, bookingId: strin
     paymentStatus: booking.paymentStatus,
     totalPricePence: booking.totalPricePence,
     depositPaidPence: booking.depositPaidPence,
-    balanceAmountPence: booking.paymentStatus === "paid_in_full" ? 0 : booking.balanceAmountPence,
+    balanceAmountPence: outstandingBalancePence(booking),
     balanceDueAt: booking.balanceDueAt?.toISOString() || null,
     refundNotes: bookedStirlingTerms(booking)?.notice,
     roomType: booking.roomOptionLabelSnapshot || booking.roomType,
@@ -3376,10 +3412,7 @@ export async function getMyRetreatBookingDetail(userId: string, bookingId: strin
             };
           })()
         : null,
-    canPayBalance:
-      booking.purchaserUserId === userId &&
-      booking.paymentStatus !== "paid_in_full" &&
-      booking.balanceAmountPence > 0,
+    canPayBalance: booking.purchaserUserId === userId && outstandingBalancePence(booking) > 0,
     canRequestCancellation:
       booking.purchaserUserId === userId &&
       ACTIVE_RETREAT_BOOKING_STATUSES.includes(booking.bookingStatus) &&
@@ -3519,6 +3552,9 @@ async function sendRetreatCancellationCustomerEmail(input: {
       retreatTitleSnapshot: string;
       startsAt: Date;
       endsAt: Date;
+      timezone: string;
+      eventKind: string;
+      retreatType: string;
     };
   };
   request: {
@@ -3548,12 +3584,10 @@ async function sendRetreatCancellationCustomerEmail(input: {
           ? `${input.booking.retreatDate.retreatTitleSnapshot}: cancellation complete`
           : `${input.booking.retreatDate.retreatTitleSnapshot}: cancellation request update`,
     react: RetreatCancellationEmail({
+      eventNoun: getEventNoun(input.booking.retreatDate),
       firstName: input.booking.purchaserFirstName,
       retreatName: input.booking.retreatDate.retreatTitleSnapshot,
-      retreatDates: formatDateRange(
-        input.booking.retreatDate.startsAt,
-        input.booking.retreatDate.endsAt
-      ),
+      retreatDates: formatEventDates(input.booking.retreatDate),
       status: emailStatus,
       refundableAmount: refundLabel,
       dashboardUrl,
@@ -3669,14 +3703,12 @@ export async function requestRetreatCancellation(input: {
       sendRetreatOperationalEmail({
         subject: `Cancellation request: ${result.booking.retreatDate.retreatTitleSnapshot}`,
         react: RetreatCancellationAdminEmail({
+          eventNoun: getEventNoun(result.booking.retreatDate),
           customerName:
             `${result.booking.purchaserFirstName} ${result.booking.purchaserLastName}`.trim(),
           customerEmail: result.booking.purchaserEmail,
           retreatName: result.booking.retreatDate.retreatTitleSnapshot,
-          retreatDates: formatDateRange(
-            result.booking.retreatDate.startsAt,
-            result.booking.retreatDate.endsAt
-          ),
+          retreatDates: formatEventDates(result.booking.retreatDate),
           refundableAmount: refundLabel,
           reason: result.request.reason,
           adminUrl: buildAbsoluteUrl(`/admin/retreats/${result.booking.retreatDateId}`),
@@ -5414,9 +5446,10 @@ export async function sendRetreatBalanceDueEmails(input: {
           ? `${retreatDate.retreatTitleSnapshot}: balance reminder`
           : `${retreatDate.retreatTitleSnapshot}: balance payment`,
       react: RetreatBalanceDueEmail({
+        eventNoun: getEventNoun(retreatDate),
         firstName: booking.purchaserFirstName,
         retreatName: retreatDate.retreatTitleSnapshot,
-        retreatDates: formatDateRange(retreatDate.startsAt, retreatDate.endsAt),
+        retreatDates: formatEventDates(retreatDate),
         balanceAmount: formatCurrency(
           nextInstalment?.amountPence || booking.balanceAmountPence,
           booking.currency
@@ -5847,7 +5880,6 @@ export async function getAdminRetreatDetail(retreatDateId: string) {
       deliveryTarget: gift.deliveryTarget,
       deliveryEmailSentAt: gift.deliveryEmailSentAt?.toISOString() || null,
       liveReminder24hSentAt: gift.liveReminder24hSentAt?.toISOString() || null,
-      liveReminder1hSentAt: gift.liveReminder1hSentAt?.toISOString() || null,
       cancellationRequest: gift.cancellationRequests[0]
         ? {
             manualReview: needsRefundReview(gift.cancellationRequests[0]),
@@ -5873,7 +5905,6 @@ export async function getAdminRetreatDetail(retreatDateId: string) {
         (entitlement) => entitlement.liveAccessEnabled
       ),
       liveReminder24hSentAt: booking.liveReminder24hSentAt?.toISOString() || null,
-      liveReminder1hSentAt: booking.liveReminder1hSentAt?.toISOString() || null,
       attendeeCount: booking.attendeeCount,
       roomType: booking.roomOptionLabelSnapshot || booking.roomType,
       roomOptionId: booking.roomOptionId,

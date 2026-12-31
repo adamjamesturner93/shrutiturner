@@ -11,6 +11,9 @@ import {
 } from "./styles";
 
 interface RetreatBookingEmailProps {
+  eventNoun?: "retreat" | "workshop";
+  /** Joined from My Studio, so there is no travel or packing information to follow. */
+  isOnline?: boolean;
   firstName?: string;
   retreatName?: string;
   retreatDates?: string;
@@ -19,7 +22,7 @@ interface RetreatBookingEmailProps {
   totalPrice?: string;
   remainderAmount?: string;
   remainderDueDate?: string;
-  retreatDetailsUrl?: string;
+  bookingUrl?: string;
   transactionRef?: string;
   paidInFull?: boolean;
   refundNotes?: string;
@@ -29,15 +32,17 @@ interface RetreatBookingEmailProps {
 }
 
 export default function RetreatBookingEmail({
+  eventNoun = "retreat",
+  isOnline = false,
   firstName = "there",
   retreatName = "Rest & Restore: A Weekend Retreat in the Cotswolds",
-  retreatDates = "18 - 20 September 2026",
+  retreatDates = "16:00 18th - 14:00 20th September 2026",
   retreatLocation = "Meadow House, Cirencester, Cotswolds",
   depositAmount = "\u00a3150.00",
   totalPrice = "\u00a3595.00",
   remainderAmount = "\u00a3445.00",
   remainderDueDate = "18 August 2026",
-  retreatDetailsUrl = "https://shrutiturner.co.uk/retreats/rest-and-restore",
+  bookingUrl = "https://shrutiturner.co.uk/dashboard/retreats",
   transactionRef = "RT-2026-0342",
   paidInFull = false,
   refundNotes,
@@ -47,7 +52,7 @@ export default function RetreatBookingEmail({
 }: RetreatBookingEmailProps) {
   const paymentRows = [
     ...(bedArrangement ? [{ label: "Bed arrangement", value: bedArrangement }] : []),
-    { label: refundNotes ? "Total cost" : "Total retreat price", value: totalPrice },
+    { label: refundNotes ? "Total cost" : `Total ${eventNoun} price`, value: totalPrice },
     {
       label: paidInFull ? "Paid in full" : "Deposit paid",
       value: paidInFull ? totalPrice : depositAmount,
@@ -64,11 +69,7 @@ export default function RetreatBookingEmail({
 
   return (
     <EmailLayout
-      preview={
-        paidInFull
-          ? `Retreat payment received: ${retreatName}`
-          : `Retreat deposit received: ${retreatName}`
-      }
+      preview={paidInFull ? `Payment received: ${retreatName}` : `Deposit received: ${retreatName}`}
     >
       <Heading
         as="h1"
@@ -79,7 +80,7 @@ export default function RetreatBookingEmail({
           marginBottom: "8px",
         }}
       >
-        Your retreat place is secured.
+        Your {eventNoun} place is secured.
       </Heading>
       <Text
         style={{
@@ -97,8 +98,8 @@ export default function RetreatBookingEmail({
 
       <Text style={bodyTextStyle}>
         {paidInFull
-          ? "Wonderful news — your payment has been received and your place on the retreat is now secured. I'm so pleased you'll be joining."
-          : "Wonderful news — your deposit has been received and your place on the retreat is now secured. I'm so pleased you'll be joining."}
+          ? `Wonderful news — your payment has been received and your place on the ${eventNoun} is now secured. I'm so pleased you'll be joining.`
+          : `Wonderful news — your deposit has been received and your place on the ${eventNoun} is now secured. I'm so pleased you'll be joining.`}
       </Text>
 
       {guestInstructions && <Text style={bodyTextStyle}>{guestInstructions}</Text>}
@@ -127,7 +128,7 @@ export default function RetreatBookingEmail({
         </Heading>
 
         {[
-          { label: "Dates", value: retreatDates },
+          { label: "When", value: retreatDates },
           { label: "Location", value: retreatLocation },
           ...(extras.length > 0 ? [{ label: "Optional extras", value: extras.join(", ") }] : []),
         ].map((item) => (
@@ -224,17 +225,17 @@ export default function RetreatBookingEmail({
       </Section>
 
       <Section style={{ textAlign: "center" as const, marginBottom: "8px" }}>
-        <Link href={retreatDetailsUrl} style={buttonStyle}>
-          View retreat details
+        <Link href={bookingUrl} style={buttonStyle}>
+          {isOnline ? "Complete your setup" : "View your booking"}
         </Link>
       </Section>
 
       <Hr style={dividerStyle} />
 
       <Text style={mutedTextStyle}>
-        {
-          "I'll be in touch closer to the date with full joining instructions, including what to bring and how to get there."
-        }
+        {isOnline
+          ? "Please complete your setup before the day. You'll join the workshop from My Studio."
+          : "I'll be in touch closer to the date with full joining instructions, including what to bring and how to get there."}
       </Text>
 
       <Text style={{ ...bodyTextStyle, marginTop: "24px" }}>

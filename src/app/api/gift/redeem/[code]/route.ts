@@ -81,6 +81,12 @@ export async function POST(request: Request, context: { params: Promise<{ code: 
         { status: 409 }
       );
     }
+    if (error instanceof Error && error.message === "EVENT_ENDED") {
+      return NextResponse.json(
+        { message: "This event has finished, so the gift can no longer be redeemed." },
+        { status: 409 }
+      );
+    }
     if (
       error instanceof Error &&
       [

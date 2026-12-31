@@ -38,39 +38,63 @@ async function hasExistingOneToOneApplication(params: { email: string; userId?: 
   return Boolean(application || profile);
 }
 
+/** Commas, semicolons, backslashes and line breaks have meaning in a calendar file. */
+function escapeCalendarText(value: string) {
+  return value
+    .replace(/\\/g, "\\\\")
+    .replace(/([;,])/g, "\\$1")
+    .replace(/\r\n|\r|\n/g, "\\n");
+}
+
+/** Lines may hold 75 bytes. Longer ones continue on the next line, after a space. */
+function foldCalendarLine(line: string) {
+  const lines: string[] = [];
+  let current = "";
+  for (const character of line) {
+    if (Buffer.byteLength(current + character) > 75) {
+      lines.push(current);
+      current = " ";
+    }
+    current += character;
+  }
+  return [...lines, current].join("\r\n");
+}
+
 export function buildCalendarInvite(params: {
+  /** The same event keeps the same ID, so adding it again updates it rather than repeating it. */
+  uid: string;
+  updatedAt: Date;
   eventName: string;
   startTime: Date;
-  durationMinutes: number;
+  endTime: Date;
   description: string;
-  method?: "REQUEST" | "CANCEL";
-  location?: string;
-  url?: string;
+  location: string;
+  url: string;
 }) {
-  const { eventName, startTime, durationMinutes, description } = params;
-  const endTime = new Date(startTime.getTime() + durationMinutes * 60000);
-  const method = params.method || "REQUEST";
-  const location = params.location || "Private Studio (online)";
-
   const formatDate = (date: Date) => date.toISOString().replace(/[-:]/g, "").split(".")[0] + "Z";
-
-  return `BEGIN:VCALENDAR
-VERSION:2.0
-PRODID:-//Shruti Turner Coaching//EN
-CALSCALE:GREGORIAN
-METHOD:${method}
-BEGIN:VEVENT
-UID:${Date.now()}@shrutiturner.co.uk
-DTSTAMP:${formatDate(new Date())}
-DTSTART:${formatDate(startTime)}
-DTEND:${formatDate(endTime)}
-SUMMARY:${eventName}
-DESCRIPTION:${description}
-LOCATION:${location}
-${params.url ? `URL:${params.url}\n` : ""}
-STATUS:CONFIRMED
-END:VEVENT
-END:VCALENDAR`.trim();
+  return [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//Shruti Turner Coaching//EN",
+    "CALSCALE:GREGORIAN",
+    "METHOD:PUBLISH",
+    "BEGIN:VEVENT",
+    `UID:${params.uid}@shrutiturner.co.uk`,
+    `SEQUENCE:${Math.floor(params.updatedAt.getTime() / 60_000)}`,
+    `DTSTAMP:${formatDate(new Date())}`,
+    `DTSTART:${formatDate(params.startTime)}`,
+    `DTEND:${formatDate(params.endTime)}`,
+    `SUMMARY:${escapeCalendarText(params.eventName)}`,
+    `DESCRIPTION:${escapeCalendarText(params.description)}`,
+    `LOCATION:${escapeCalendarText(params.location)}`,
+    `URL:${params.url}`,
+    "STATUS:CONFIRMED",
+    "END:VEVENT",
+    "END:VCALENDAR",
+    "",
+  ]
+    .map(foldCalendarLine)
+    .join("\r\n");
 }
 
 export async function sendWelcomeEmail(email: string, firstName: string, userId?: string | null) {

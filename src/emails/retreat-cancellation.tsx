@@ -3,6 +3,7 @@ import { EmailLayout } from "./components/email-layout";
 import { bodyTextStyle, buttonStyle, colors, headingStyle, mutedTextStyle } from "./styles";
 
 type RetreatCancellationEmailProps = {
+  eventNoun?: "retreat" | "workshop";
   firstName: string;
   retreatName: string;
   retreatDates: string;
@@ -22,12 +23,13 @@ export default function RetreatCancellationEmail({
   dashboardUrl,
   reason,
   decisionReason,
+  eventNoun = "retreat",
 }: RetreatCancellationEmailProps) {
   const heading =
     status === "requested"
       ? "Your cancellation request has been received"
       : status === "approved"
-        ? "Your retreat cancellation is complete"
+        ? `Your ${eventNoun} cancellation is complete`
         : "An update on your cancellation request";
 
   return (
@@ -61,10 +63,10 @@ export default function RetreatCancellationEmail({
         }}
       >
         <Text style={bodyTextStyle}>
-          <strong>Retreat:</strong> {retreatName}
+          <strong>{eventNoun === "workshop" ? "Workshop" : "Retreat"}:</strong> {retreatName}
         </Text>
         <Text style={bodyTextStyle}>
-          <strong>Dates:</strong> {retreatDates}
+          <strong>When:</strong> {retreatDates}
         </Text>
         <Text style={bodyTextStyle}>
           <strong>Refund under the booking terms:</strong> {refundableAmount}
@@ -91,7 +93,9 @@ export function RetreatCancellationAdminEmail({
   refundableAmount,
   reason,
   adminUrl,
+  eventNoun = "retreat",
 }: {
+  eventNoun?: "retreat" | "workshop";
   customerName: string;
   customerEmail: string;
   retreatName: string;
@@ -103,7 +107,7 @@ export function RetreatCancellationAdminEmail({
   return (
     <EmailLayout preview={`Cancellation request: ${retreatName}`}>
       <Heading as="h1" style={headingStyle}>
-        A retreat cancellation needs review
+        A {eventNoun} cancellation needs review
       </Heading>
       <Text style={bodyTextStyle}>
         {customerName} ({customerEmail}) has asked to cancel their booking.
@@ -117,10 +121,10 @@ export function RetreatCancellationAdminEmail({
         }}
       >
         <Text style={bodyTextStyle}>
-          <strong>Retreat:</strong> {retreatName}
+          <strong>{eventNoun === "workshop" ? "Workshop" : "Retreat"}:</strong> {retreatName}
         </Text>
         <Text style={bodyTextStyle}>
-          <strong>Dates:</strong> {retreatDates}
+          <strong>When:</strong> {retreatDates}
         </Text>
         <Text style={bodyTextStyle}>
           <strong>Calculated refund:</strong> {refundableAmount}

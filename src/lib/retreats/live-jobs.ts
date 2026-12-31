@@ -238,7 +238,7 @@ export async function processRetreatLiveReminders() {
           dateTime,
           reminderLabel: "tomorrow",
           joinUrl: redemptionUrl,
-          calendarUrl: buildAbsoluteUrl(`/retreats/${gift.retreatDate.retreatSlug}`),
+          unclaimedGiftFor: gift.recipientFirstName,
         }),
         textBody: `${gift.retreatDate.retreatTitleSnapshot} is coming up tomorrow (${dateTime}). Redeem and complete setup: ${redemptionUrl}`,
         tag: "retreat-gift-live-reminder-24h",

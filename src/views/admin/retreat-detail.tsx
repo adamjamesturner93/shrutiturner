@@ -36,6 +36,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import type { AdminRetreatDetailDto, AdminRetreatEvidenceDto } from "@/lib/api/types";
+import { eventIsoToWallTime, eventWallTimeToIso } from "@/lib/retreats/event-time";
 import { formatRetreatDateTimeRange } from "@/lib/retreats/presentation";
 
 function formatCurrency(pence: number) {
@@ -44,13 +45,6 @@ function formatCurrency(pence: number) {
     currency: "GBP",
     maximumFractionDigits: pence % 100 ? 2 : 0,
   }).format(pence / 100);
-}
-
-function toDateTimeLocal(value: string | null) {
-  if (!value) return "";
-  const date = new Date(value);
-  const localDate = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
-  return localDate.toISOString().slice(0, 16);
 }
 
 function badgeVariant(status: string): "default" | "secondary" | "outline" | "destructive" {
@@ -157,7 +151,9 @@ export function AdminRetreatDetail({
               ratePlan.earlyBirdPricePence === null
                 ? ""
                 : (ratePlan.earlyBirdPricePence / 100).toFixed(2),
-            endsAt: toDateTimeLocal(ratePlan.earlyBirdEndsAt),
+            endsAt: ratePlan.earlyBirdEndsAt
+              ? eventIsoToWallTime(ratePlan.earlyBirdEndsAt, retreat.timezone)
+              : "",
           },
         ])
       )
@@ -533,7 +529,7 @@ export function AdminRetreatDetail({
         return {
           ratePlanId: ratePlan.id,
           earlyBirdPricePence,
-          earlyBirdEndsAt: new Date(draft.endsAt).toISOString(),
+          earlyBirdEndsAt: eventWallTimeToIso(draft.endsAt, retreat.timezone),
         };
       });
 
@@ -1033,12 +1029,18 @@ export function AdminRetreatDetail({
                           />
                         </div>
                         <div className="space-y-2">
-                          <Label htmlFor={`early-end-${ratePlan.id}`}>Available until</Label>
+                          <Label htmlFor={`early-end-${ratePlan.id}`}>
+                            Available until ({retreat.timezone} time)
+                          </Label>
                           <Input
                             id={`early-end-${ratePlan.id}`}
                             type="datetime-local"
-                            min={toDateTimeLocal(ratePlan.earlyBirdEndsAt)}
-                            max={toDateTimeLocal(retreat.startDate)}
+                            min={
+                              ratePlan.earlyBirdEndsAt
+                                ? eventIsoToWallTime(ratePlan.earlyBirdEndsAt, retreat.timezone)
+                                : ""
+                            }
+                            max={eventIsoToWallTime(retreat.startDate, retreat.timezone)}
                             value={draft.endsAt}
                             disabled={!draft.pricePounds.trim()}
                             onChange={(event) =>
@@ -1738,8 +1740,9 @@ export function AdminRetreatDetail({
                         </p>
                         {usesLiveRoom && gift.status === "purchased" ? (
                           <p className="text-muted-foreground mt-1 text-xs">
-                            Reminders: {gift.liveReminder24hSentAt ? "24h sent" : "24h pending"} ·{" "}
-                            {gift.liveReminder1hSentAt ? "1h sent" : "1h pending"}
+                            {gift.liveReminder24hSentAt
+                              ? "Reminder sent"
+                              : "Reminder goes out the day before"}
                           </p>
                         ) : null}
                       </td>

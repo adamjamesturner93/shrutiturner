@@ -393,6 +393,24 @@ test.describe("The Nature of Connection", () => {
     expect(refused.status()).toBe(409);
   });
 
+  test("fills in a signed-in buyer's details and lets them be replaced", async ({ page }) => {
+    const email = newEmail("prefilled");
+    await signIn(page, email);
+    await page.goto(checkout(1));
+    const [firstName, address] = ["#purchaserFirstName", "#purchaserEmail"].map((id) =>
+      page.locator(id)
+    );
+    await expect(firstName).toHaveValue("Sam");
+    await expect(address).toHaveValue(email);
+    await firstName.clear();
+    await address.clear();
+    await expect(firstName).toHaveValue("");
+    await expect(address).toHaveValue("");
+    await address.pressSequentially("other@example.test");
+    await expect(address).toHaveValue("other@example.test");
+    await expect(firstName).toHaveValue("");
+  });
+
   test("keeps gifts separate from pairs", async ({ page }) => {
     const buyer = newEmail("giver");
     const recipient = newEmail("recipient");

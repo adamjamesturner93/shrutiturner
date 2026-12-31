@@ -19,6 +19,7 @@ import { db } from "@/lib/db";
 import {
   assignRoomUnitAfterPayment,
   ensureRetreatOnlineAccessEntitlement,
+  hasPublicEventPage,
   isLapsedRetreatPlaceFree,
   lockRetreatDate,
 } from "@/lib/retreats/service";
@@ -27,10 +28,12 @@ import {
   sendPaymentFailedEmail,
   sendReturnEmails,
 } from "@/lib/retreats/unapplied-payment";
+import { formatEventDates, getEventNoun } from "@/lib/retreats/presentation";
 import { buildAbsoluteUrl } from "@/lib/app-url";
 import { assertNoResourceDisputeHold } from "@/lib/billing/dispute-service";
 import { getStripeClient } from "@/lib/billing/stripe-client";
 import { sendPostmarkReactEmail } from "@/lib/postmark/client";
+import GiftPurchaseConfirmationEmail from "@/emails/gift-purchase-confirmation";
 import GiftRedemptionEmail from "@/emails/gift-redemption";
 import RetreatBookingAdminEmail from "@/emails/retreat-booking-admin";
 import RetreatGiftRefundEmail from "@/emails/retreat-gift-refund";
@@ -49,6 +52,7 @@ import { getAdminEmailAllowlist } from "@/lib/env";
 export type PublicGiftRedemptionState =
   | { state: "invalid"; gift: null }
   | { state: "expired"; gift: null }
+  | { state: "event_ended"; gift: null }
   | { state: "cancellation_pending"; gift: null }
   | {
       state: "pending_payment" | "available" | "redeemed";
@@ -67,9 +71,9 @@ export type PublicGiftRedemptionState =
           retreatSlug: string;
           retreatTitle: string;
           retreatType: string;
+          eventNoun: "retreat" | "workshop";
           roomLabel: string;
-          startDate: string;
-          endDate: string;
+          dates: string;
           guestsIncluded: number;
         };
       };
@@ -96,15 +100,6 @@ function formatCurrency(pence: number, currency = "GBP") {
   return new Intl.NumberFormat("en-GB", { style: "currency", currency }).format(pence / 100);
 }
 
-function formatDateRange(start: Date, end: Date) {
-  const formatter = new Intl.DateTimeFormat("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
-  return `${formatter.format(start)} - ${formatter.format(end)}`;
-}
-
 async function sendRetreatGiftAdminNotification(giftId: string) {
   const gift = await db.giftPurchase.findUnique({
     where: { id: giftId },
@@ -114,20 +109,21 @@ async function sendRetreatGiftAdminNotification(giftId: string) {
 
   const adminUrl = buildAbsoluteUrl(`/admin/retreats/${gift.retreatDate.id}`);
   await sendRetreatOperationalEmail({
-    subject: `New retreat gift: ${gift.retreatDate!.retreatTitleSnapshot}`,
+    subject: `New ${getEventNoun(gift.retreatDate)} gift: ${gift.retreatDate!.retreatTitleSnapshot}`,
     react: RetreatBookingAdminEmail({
+      eventNoun: getEventNoun(gift.retreatDate),
       purchaserName: `${gift.purchaserFirstName} ${gift.purchaserLastName}`.trim(),
       purchaserEmail: gift.purchaserEmail,
       retreatName: gift.retreatDate!.retreatTitleSnapshot,
-      retreatDates: formatDateRange(gift.retreatDate!.startsAt, gift.retreatDate!.endsAt),
-      selection: gift.retreatRoomOption?.label || "Retreat place",
+      retreatDates: formatEventDates(gift.retreatDate!),
+      selection: gift.retreatRoomOption?.label || "Place",
       guestCount: gift.retreatGuestCount || 1,
       paymentSummary: `${formatCurrency(gift.totalPaidPence, gift.currency)} received in full.`,
       adminUrl,
       isGift: true,
       recipientEmail: gift.recipientEmail,
     }),
-    textBody: `New gift purchase for ${gift.retreatDate!.retreatTitleSnapshot}\nPurchaser: ${gift.purchaserFirstName} ${gift.purchaserLastName} (${gift.purchaserEmail})\nRecipient: ${gift.recipientEmail}\nSelection: ${gift.retreatRoomOption?.label || "Retreat place"}\nPaid: ${formatCurrency(gift.totalPaidPence, gift.currency)}\nOpen: ${adminUrl}`,
+    textBody: `New gift purchase for ${gift.retreatDate!.retreatTitleSnapshot}\nPurchaser: ${gift.purchaserFirstName} ${gift.purchaserLastName} (${gift.purchaserEmail})\nRecipient: ${gift.recipientEmail}\nSelection: ${gift.retreatRoomOption?.label || "Place"}\nPaid: ${formatCurrency(gift.totalPaidPence, gift.currency)}\nOpen: ${adminUrl}`,
     tag: "retreat-gift-admin",
     templateKey: "retreat-gift-admin",
     metadata: { giftPurchaseId: gift.id, retreatDateId: gift.retreatDate!.id },
@@ -178,6 +174,44 @@ async function sendGiftDeliveryEmail(giftId: string) {
   await db.giftPurchase.updateMany({
     where: { id: gift.id, deliveryEmailSentAt: null },
     data: { deliveryEmailSentAt: new Date() },
+  });
+}
+
+/** Tells the buyer their gift is on its way. When they share the link themselves, that email does. */
+async function sendGiftPurchaseConfirmationEmail(giftId: string) {
+  const gift = await db.giftPurchase.findUnique({
+    where: { id: giftId },
+    include: { retreatDate: true },
+  });
+  if (!gift?.retreatDate || gift.deliveryTarget !== "recipient") return;
+
+  const recipientName = `${gift.recipientFirstName} ${gift.recipientLastName}`.trim();
+  const eventDates = formatEventDates(gift.retreatDate);
+  const amountPaid = formatCurrency(gift.totalPaidPence, gift.currency);
+  const refundNotes = stirlingGiftTerms(gift.code, gift.retreatDate)?.notice;
+  const manageUrl = buildAbsoluteUrl(
+    gift.purchaserUserId
+      ? "/dashboard/retreats"
+      : `/login?email=${encodeURIComponent(gift.purchaserEmail)}&redirect=${encodeURIComponent("/dashboard/retreats")}`
+  );
+  await sendPostmarkReactEmail({
+    to: gift.purchaserEmail,
+    subject: `Your gift for ${recipientName}: ${gift.retreatDate.retreatTitleSnapshot}`,
+    react: GiftPurchaseConfirmationEmail({
+      firstName: gift.purchaserFirstName,
+      recipientName,
+      recipientEmail: gift.recipientEmail,
+      eventName: gift.retreatDate.retreatTitleSnapshot,
+      eventDates,
+      amountPaid,
+      manageUrl,
+      refundNotes,
+    }),
+    textBody: `Your gift is confirmed. ${recipientName}'s place at ${gift.retreatDate.retreatTitleSnapshot} is reserved, and we're emailing the gift to ${gift.recipientEmail}.\nWhen: ${eventDates}\nPaid: ${amountPaid}${refundNotes ? `\n${refundNotes}` : ""}\nView your gift: ${manageUrl}\nIf that email address isn't right, reply to this email and we'll correct it.`,
+    tag: "gift-purchase-confirmation",
+    templateKey: "gift-purchase-confirmation",
+    metadata: { giftPurchaseId: gift.id, retreatDateId: gift.retreatDate.id },
+    dispatchMode: "immediate_best_effort",
   });
 }
 
@@ -473,6 +507,9 @@ export async function processGiftPurchaseCheckoutCompleted(session: Stripe.Check
   }
 
   if (kind === "retreat_gift" && purchaseCompletedNow) {
+    await sendGiftPurchaseConfirmationEmail(giftPurchaseId).catch((error) => {
+      console.error("Failed to send gift purchase confirmation email", error);
+    });
     await sendRetreatGiftAdminNotification(giftPurchaseId).catch((error) => {
       console.error("Failed to send retreat gift admin notification", error);
     });
@@ -542,6 +579,14 @@ export async function getGiftRedemptionState(code: string): Promise<PublicGiftRe
     return { state: "expired", gift: null };
   }
 
+  if (
+    gift.status !== GiftPurchaseStatus.redeemed &&
+    gift.retreatDate &&
+    gift.retreatDate.endsAt <= now
+  ) {
+    return { state: "event_ended", gift: null };
+  }
+
   const redemptionState =
     gift.status === GiftPurchaseStatus.redeemed
       ? "redeemed"
@@ -569,8 +614,8 @@ export async function getGiftRedemptionState(code: string): Promise<PublicGiftRe
               retreatTitle: gift.retreatDate.retreatTitleSnapshot,
               retreatType: gift.retreatDate.retreatType,
               roomLabel: gift.retreatRoomOption.label,
-              startDate: gift.retreatDate.startsAt.toISOString(),
-              endDate: gift.retreatDate.endsAt.toISOString(),
+              eventNoun: getEventNoun(gift.retreatDate),
+              dates: formatEventDates(gift.retreatDate),
               guestsIncluded: gift.retreatGuestCount ?? gift.retreatRoomOption.guestsIncluded,
             }
           : null,
@@ -608,7 +653,11 @@ export async function getGiftRecipientWorkshopSetupState(code: string, userId: s
   if (normalizeEmail(gift.recipientEmail) !== normalizeEmail(user.email)) {
     throw new Error("RECIPIENT_EMAIL_MISMATCH");
   }
-  if (gift.status !== GiftPurchaseStatus.purchased || gift.cancellationRequests.length > 0) {
+  if (
+    gift.status !== GiftPurchaseStatus.purchased ||
+    gift.cancellationRequests.length > 0 ||
+    gift.retreatDate.endsAt <= new Date()
+  ) {
     throw new Error("GIFT_NOT_READY");
   }
   return {
@@ -821,15 +870,13 @@ export async function requestGiftCancellation(input: {
       ? "Manual review required"
       : formatCurrency(result.request.refundableAmountPence, result.gift.currency);
     const dashboardUrl = buildAbsoluteUrl("/dashboard/retreats");
-    const dates = formatDateRange(
-      result.gift.retreatDate!.startsAt,
-      result.gift.retreatDate!.endsAt
-    );
+    const dates = formatEventDates(result.gift.retreatDate!);
     await Promise.allSettled([
       sendPostmarkReactEmail({
         to: result.gift.purchaserEmail,
         subject: `${result.gift.retreatDate!.retreatTitleSnapshot}: cancellation request received`,
         react: RetreatCancellationEmail({
+          eventNoun: getEventNoun(result.gift.retreatDate!),
           firstName: result.gift.purchaserFirstName,
           retreatName: result.gift.retreatDate!.retreatTitleSnapshot,
           retreatDates: dates,
@@ -849,6 +896,7 @@ export async function requestGiftCancellation(input: {
           to: email,
           subject: `Gift cancellation request: ${result.gift.retreatDate!.retreatTitleSnapshot}`,
           react: RetreatCancellationAdminEmail({
+            eventNoun: getEventNoun(result.gift.retreatDate!),
             customerName:
               `${result.gift.purchaserFirstName} ${result.gift.purchaserLastName}`.trim(),
             customerEmail: result.gift.purchaserEmail,
@@ -961,9 +1009,10 @@ export async function rejectGiftCancellation(input: {
       to: request.giftPurchase.purchaserEmail,
       subject: `${retreatDate.retreatTitleSnapshot}: cancellation request update`,
       react: RetreatCancellationEmail({
+        eventNoun: getEventNoun(retreatDate),
         firstName: request.giftPurchase.purchaserFirstName,
         retreatName: retreatDate.retreatTitleSnapshot,
-        retreatDates: formatDateRange(retreatDate.startsAt, retreatDate.endsAt),
+        retreatDates: formatEventDates(retreatDate),
         status: "rejected",
         refundableAmount: formatCurrency(
           request.refundableAmountPence,
@@ -1007,6 +1056,10 @@ export async function getMyRetreatGiftPurchases(userId: string) {
             retreatDateId: gift.retreatDate.id,
             retreatSlug: gift.retreatDate.retreatSlug,
             retreatTitle: gift.retreatDate.retreatTitleSnapshot,
+            retreatType: gift.retreatDate.retreatType,
+            eventKind: gift.retreatDate.eventKind,
+            timezone: gift.retreatDate.timezone,
+            eventPageAvailable: hasPublicEventPage(gift.retreatDate),
             location: gift.retreatDate.retreatLocationSnapshot,
             startsAt: gift.retreatDate.startsAt.toISOString(),
             endsAt: gift.retreatDate.endsAt.toISOString(),
@@ -1077,6 +1130,7 @@ export async function redeemGiftPurchase(input: {
   if (gift.status === GiftPurchaseStatus.redeemed) throw new Error("ALREADY_REDEEMED");
   if (gift.status !== GiftPurchaseStatus.purchased) throw new Error("GIFT_NOT_READY");
   if (gift.expiresAt && gift.expiresAt < new Date()) throw new Error("GIFT_EXPIRED");
+  if (gift.retreatDate && gift.retreatDate.endsAt <= new Date()) throw new Error("EVENT_ENDED");
   await assertNoResourceDisputeHold("gift_purchase", gift.id);
 
   if (normalizeEmail(user.email || "") !== normalizeEmail(gift.recipientEmail)) {
@@ -1259,7 +1313,7 @@ export async function redeemGiftPurchase(input: {
   }`;
   await sendPostmarkReactEmail({
     to: attendeeEmail,
-    subject: `${gift.retreatDate.retreatTitleSnapshot}: your retreat access is ready`,
+    subject: `${gift.retreatDate.retreatTitleSnapshot}: your place is confirmed`,
     react: GiftRedemptionEmail({
       recipientName: `${attendeeFirstName} ${attendeeLastName}`.trim(),
       purchaserName: `${gift.purchaserFirstName} ${gift.purchaserLastName}`.trim(),
@@ -1267,9 +1321,9 @@ export async function redeemGiftPurchase(input: {
       giftMessage: null,
       refundNotes: giftTerms?.notice,
       redemptionUrl: buildAbsoluteUrl(nextUrl),
-      sendToBuyer: false,
+      claimed: true,
     }),
-    textBody: `Your retreat place is linked to your account. Open it here: ${buildAbsoluteUrl(nextUrl)}${giftTerms ? `\n${giftTerms.notice}` : ""}`,
+    textBody: `Your place at ${gift.retreatDate.retreatTitleSnapshot} is linked to your account. View your booking: ${buildAbsoluteUrl(nextUrl)}${giftTerms ? `\n${giftTerms.notice}` : ""}`,
     tag: "retreat-gift-claimed",
     templateKey: "retreat-gift-claimed",
     metadata: { giftPurchaseId: gift.id, bookingId: booking.id },

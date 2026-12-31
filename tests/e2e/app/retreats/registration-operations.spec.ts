@@ -172,10 +172,15 @@ test("two guests remain grouped, register privately, and have an operational adm
     await expect(bookingCard).toContainText("2 guests · booked together");
     await expect(bookingCard).toContainText("Alex Buyer (you)");
     await expect(bookingCard).toContainText("Sam Friend");
+    // Bookings are closed, so the public page no longer exists to link to.
+    await expect(bookingCard.getByRole("link", { name: "Public retreat page" })).toHaveCount(0);
+    await db.retreatDate.update({ where: { id: date.id }, data: { status: "open" } });
+    await page.reload();
     await expect(bookingCard.getByRole("link", { name: "Public retreat page" })).toHaveAttribute(
       "href",
       new RegExp(`date=${date.id}`)
     );
+    await db.retreatDate.update({ where: { id: date.id }, data: { status: "closed" } });
     guestContext = await browser.newContext({ baseURL: test.info().project.use.baseURL });
     const guestPage = await guestContext.newPage();
     guestPage.setDefaultTimeout(30_000);

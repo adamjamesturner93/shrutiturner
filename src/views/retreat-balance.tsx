@@ -3,15 +3,15 @@
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, CreditCard, ExternalLink, MapPin } from "lucide-react";
+import { ArrowLeft, CreditCard, MapPin } from "lucide-react";
 import { Layout } from "@/components/layout";
 import { SEO } from "@/components/seo";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 
 type RetreatBalanceState = {
+  cancelled: boolean;
   bookingId: string;
-  retreatSlug: string;
   retreatTitle: string;
   retreatLocation: string;
   dateLabel: string;
@@ -99,7 +99,9 @@ export function RetreatBalancePage({
     }
   };
 
+  const { cancelled } = initialData;
   const isPaid = initialData.paymentStatus === "paid_in_full";
+  const bookingHref = `/dashboard/retreats/${initialData.bookingId}`;
 
   return (
     <Layout>
@@ -108,11 +110,11 @@ export function RetreatBalancePage({
       <section className="marketing-grid text-brand-white overflow-hidden px-4 py-10 md:py-14">
         <div className="container mx-auto max-w-6xl">
           <Link
-            href={`/retreats/${initialData.retreatSlug}`}
+            href={bookingHref}
             className="text-brand-accent-light mb-4 inline-flex items-center gap-2 hover:underline"
           >
             <ArrowLeft className="h-4 w-4" />
-            Back to retreat details
+            View your booking
           </Link>
           <div className="mt-6 grid gap-8 lg:grid-cols-[1fr_0.88fr] lg:items-center lg:gap-10">
             <div>
@@ -145,7 +147,12 @@ export function RetreatBalancePage({
                 Your balance payment has been received.
               </div>
             ) : null}
-            {checkoutState === "cancelled" ? (
+            {cancelled ? (
+              <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+                This booking has been cancelled, so there’s nothing to pay. Contact Shruti if you
+                need help.
+              </div>
+            ) : checkoutState === "cancelled" ? (
               <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
                 Balance checkout was cancelled. You can use the button below whenever you're ready.
               </div>
@@ -159,8 +166,8 @@ export function RetreatBalancePage({
             <div className="marketing-panel rounded-[1.75rem] p-6">
               <div className="mb-4 flex flex-wrap items-center gap-3">
                 <h2 className="text-2xl">{initialData.retreatTitle}</h2>
-                <Badge variant={isPaid ? "default" : "secondary"}>
-                  {isPaid ? "Paid in full" : "Balance due"}
+                <Badge variant={isPaid && !cancelled ? "default" : "secondary"}>
+                  {cancelled ? "Cancelled" : isPaid ? "Paid in full" : "Balance due"}
                 </Badge>
               </div>
               <div className="text-muted-foreground space-y-2 text-sm">
@@ -175,17 +182,19 @@ export function RetreatBalancePage({
               </div>
             </div>
 
-            <div className="border-brand-dark/10 bg-background rounded-[1.75rem] border p-6 shadow-[0_18px_40px_rgba(46,31,51,0.05)]">
-              <h3 className="mb-3 text-xl">What happens after payment</h3>
-              <ul className="text-muted-foreground space-y-2 text-sm leading-relaxed">
-                <li>1. Stripe takes payment securely.</li>
-                <li>2. Your retreat booking updates to paid in full automatically.</li>
-                <li>
-                  3. You can still access the booking from your dashboard if it is linked to your
-                  account.
-                </li>
-              </ul>
-            </div>
+            {cancelled ? null : (
+              <div className="border-brand-dark/10 bg-background rounded-[1.75rem] border p-6 shadow-[0_18px_40px_rgba(46,31,51,0.05)]">
+                <h3 className="mb-3 text-xl">What happens after payment</h3>
+                <ul className="text-muted-foreground space-y-2 text-sm leading-relaxed">
+                  <li>1. Stripe takes payment securely.</li>
+                  <li>2. Your retreat booking updates to paid in full automatically.</li>
+                  <li>
+                    3. You can still access the booking from your dashboard if it is linked to your
+                    account.
+                  </li>
+                </ul>
+              </div>
+            )}
           </div>
 
           <div>
@@ -201,19 +210,18 @@ export function RetreatBalancePage({
               ) : null}
 
               <div className="mt-6 space-y-3">
-                <Button
-                  className="w-full"
-                  disabled={submitting || isPaid || initialData.balanceAmountPence <= 0}
-                  onClick={() => void handlePayBalance()}
-                >
-                  <CreditCard className="mr-2 h-4 w-4" />
-                  {isPaid ? "Already paid" : submitting ? "Redirecting..." : "Pay balance now"}
-                </Button>
+                {cancelled ? null : (
+                  <Button
+                    className="w-full"
+                    disabled={submitting || isPaid || initialData.balanceAmountPence <= 0}
+                    onClick={() => void handlePayBalance()}
+                  >
+                    <CreditCard className="mr-2 h-4 w-4" />
+                    {isPaid ? "Already paid" : submitting ? "Redirecting..." : "Pay balance now"}
+                  </Button>
+                )}
                 <Button asChild variant="outline" className="w-full">
-                  <Link href={`/retreats/${initialData.retreatSlug}`}>
-                    View retreat details
-                    <ExternalLink className="ml-2 h-4 w-4" />
-                  </Link>
+                  <Link href={bookingHref}>View your booking</Link>
                 </Button>
               </div>
             </div>
