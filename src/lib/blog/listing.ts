@@ -41,16 +41,37 @@ export function resolveSelectedPillar(value: string | null): BlogPillar | "all" 
   return value === "rehabilitation" || value === "fitness" || value === "wellbeing" ? value : "all";
 }
 
+/** Tags are typed by hand, so the same one can differ by capitals or stray spaces. */
+const tagKey = (tag: string) => tag.trim().toLocaleLowerCase("en-GB");
+
+/** Each topic once, in the order its label is read. */
+export function collectTags(posts: BlogPostContent[]) {
+  const tags = new Map<string, string>();
+  for (const tag of posts.flatMap((post) => post.tags))
+    if (tagKey(tag) && !tags.has(tagKey(tag))) tags.set(tagKey(tag), tag.trim());
+  return [...tags].sort(([a], [b]) => a.localeCompare(b, "en-GB")).map(([, tag]) => tag);
+}
+
 export function resolveSelectedTag(tagParam: string | null, allTags: string[]) {
   if (!tagParam) return "all";
-  const matched = allTags.find((tag) => tag.toLowerCase() === tagParam.toLowerCase());
-  return matched || "all";
+  return allTags.find((tag) => tagKey(tag) === tagKey(tagParam)) || "all";
+}
+
+export type BlogSort = "newest" | "oldest" | "a-z";
+
+export function resolveSort(value: string | null): BlogSort {
+  return value === "oldest" || value === "a-z" ? value : "newest";
+}
+
+/** Anything that isn't a whole page number is the first page. */
+export function resolvePage(value: string | null) {
+  return value && /^[1-9]\d{0,5}$/.test(value) ? Number(value) : 1;
 }
 
 export function filterAndSortPosts(
   posts: BlogPostContent[],
   selectedTag: string,
-  sortBy: "newest" | "oldest" | "a-z",
+  sortBy: BlogSort,
   searchQuery = "",
   selectedPillar: BlogPillar | "all" = "all"
 ) {
@@ -61,10 +82,8 @@ export function filterAndSortPosts(
   }
 
   if (selectedTag !== "all") {
-    const selectedTagLower = selectedTag.toLowerCase();
-    filtered = filtered.filter((post) =>
-      post.tags.some((tag) => tag.toLowerCase() === selectedTagLower)
-    );
+    const key = tagKey(selectedTag);
+    filtered = filtered.filter((post) => post.tags.some((tag) => tagKey(tag) === key));
   }
 
   const query = searchQuery.trim().toLowerCase();

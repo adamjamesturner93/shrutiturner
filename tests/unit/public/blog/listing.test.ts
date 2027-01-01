@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { blogPosts } from "@/data/blog-data";
 import {
+  collectTags,
   getStartingArticles,
   filterAndSortPosts,
   paginatePosts,
   resolveBlogPillar,
+  resolvePage,
   resolveSelectedPillar,
   resolveSelectedTag,
+  resolveSort,
 } from "@/lib/blog/listing";
 
 describe("blog listing helpers", () => {
@@ -19,6 +22,31 @@ describe("blog listing helpers", () => {
 
   it("resolves a valid tag case-insensitively", () => {
     expect(resolveSelectedTag("strength training", allTags)).toBe("Strength Training");
+  });
+
+  it("offers a tag once however it was typed, and finds every article using it", () => {
+    const posts = [["fitness tips", "Yoga"], ["Fitness Tips "], ["arthritis"]].map(
+      (tags, index) => ({ ...blogPosts[0]!, id: String(index), tags })
+    );
+    const tags = collectTags(posts);
+    expect(tags).toEqual(["arthritis", "fitness tips", "Yoga"]);
+    for (const link of ["fitness tips", "Fitness Tips", "FITNESS TIPS "]) {
+      const selected = resolveSelectedTag(link, tags);
+      expect(filterAndSortPosts(posts, selected, "newest")).toHaveLength(2);
+    }
+  });
+
+  it("reads the page and order from the address, ignoring anything unrecognised", () => {
+    expect(["2", "1", "0", "-1", "2.5", "abc", "", null].map(resolvePage)).toEqual([
+      2, 1, 1, 1, 1, 1, 1, 1,
+    ]);
+    expect(["oldest", "a-z", "newest", "x", null].map(resolveSort)).toEqual([
+      "oldest",
+      "a-z",
+      "newest",
+      "newest",
+      "newest",
+    ]);
   });
 
   it("falls back to all for an invalid tag", () => {
