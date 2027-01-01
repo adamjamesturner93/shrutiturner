@@ -53,6 +53,9 @@ export async function authoriseUpload(
   return handleUploadPresigned({
     request,
     body: body as HandleUploadPresignedBody,
+    // The library won't run without a key for its "upload finished" messages. Vercel doesn't supply
+    // one, and none are used here: finishUpload asks storage instead. Any sent would be refused.
+    webhookPublicKey: "unused",
     getSignedToken: async (pathname) => {
       const file = await findFile(pathname);
       if (!file) throw new Error("NOT_FOUND");
