@@ -59,6 +59,8 @@ const schema = z.object({
   INTERNAL_JOB_SECRET: optionalString,
   CRON_SECRET: optionalString,
   SITE_STAGE: z.enum(["holding", "live"]).optional(),
+  /** "on" saves participation records each day. Otherwise the daily job only counts them. */
+  PARTICIPATION_RECORDS: z.enum(["on", "off"]).default("off"),
 });
 
 function isDeploymentEnvironment(value: z.infer<typeof schema>) {
