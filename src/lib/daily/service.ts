@@ -105,6 +105,7 @@ export async function createSessionRoom(
       });
       if (existing.ok) {
         const payload = (await existing.json()) as { name: string; url: string };
+        if (options?.recording) await enableRoomRecording(payload.name);
         return { roomName: payload.name, roomUrl: payload.url };
       }
     }
@@ -128,6 +129,19 @@ export async function resizeSessionRoom(roomName: string, maxParticipants: numbe
   });
   if (!response.ok) {
     throw new Error(`DAILY_RESIZE_ROOM_FAILED:${response.status}:${await response.text()}`);
+  }
+}
+
+/** Lets a room that already exists be recorded. */
+export async function enableRoomRecording(roomName: string) {
+  const { baseUrl } = getDailyConfig();
+  const response = await fetch(`${baseUrl}/rooms/${roomName}`, {
+    method: "POST",
+    headers: getDailyHeaders(),
+    body: JSON.stringify({ properties: { enable_recording: "cloud" } }),
+  });
+  if (!response.ok) {
+    throw new Error(`DAILY_ENABLE_RECORDING_FAILED:${response.status}:${await response.text()}`);
   }
 }
 
@@ -365,6 +379,85 @@ export async function startRoomRecording(roomName: string) {
 
   const payload = (await response.json().catch(() => ({}))) as Record<string, unknown>;
   return normalizeDailyRecording(payload, roomName);
+}
+
+const DAILY_DEFAULT_RECORDING_SECONDS = 3 * 60 * 60;
+
+/** Records hosts' cameras and screens with everyone's voice. Attendees' cameras and all names stay out. */
+export async function startPresenterRecording(roomName: string, maxDurationSeconds: number) {
+  const { baseUrl } = getDailyConfig();
+  const response = await fetch(`${baseUrl}/rooms/${roomName}/recordings/start`, {
+    method: "POST",
+    headers: getDailyHeaders(),
+    body: JSON.stringify({
+      type: "cloud",
+      width: 1280,
+      height: 720,
+      ...(maxDurationSeconds > DAILY_DEFAULT_RECORDING_SECONDS
+        ? { maxDuration: Math.ceil(maxDurationSeconds) }
+        : {}),
+      layout: {
+        preset: "custom",
+        composition_id: "daily:baseline",
+        composition_params: {
+          mode: "dominant",
+          "videoSettings.preferScreenshare": true,
+          "videoSettings.omitPausedVideo": true,
+          "videoSettings.omitAudioOnly": true,
+          "videoSettings.showParticipantLabels": false,
+        },
+        participants: { video: ["owners"], audio: ["*"] },
+      },
+    }),
+  });
+  if (!response.ok) {
+    throw new Error(`DAILY_START_RECORDING_FAILED:${response.status}:${await response.text()}`);
+  }
+  const payload = (await response.json().catch(() => ({}))) as { recordingId?: string };
+  return { recordingId: payload.recordingId || null };
+}
+
+export type DailyRecordingFile = {
+  recordingId: string;
+  status: string;
+  startedAt: Date | null;
+  durationSeconds: number | null;
+};
+
+/** Every recording Daily holds for a room, newest first. */
+export async function listRoomRecordings(roomName: string): Promise<DailyRecordingFile[]> {
+  const { baseUrl } = getDailyConfig();
+  const response = await fetch(
+    `${baseUrl}/recordings?limit=100&room_name=${encodeURIComponent(roomName)}`,
+    { headers: getDailyHeaders() }
+  );
+  if (!response.ok) {
+    throw new Error(`DAILY_LIST_RECORDINGS_FAILED:${response.status}:${await response.text()}`);
+  }
+  const payload = (await response.json()) as {
+    data?: Array<{ id: string; status?: string; start_ts?: number; duration?: number }>;
+  };
+  return (payload.data || []).map((item) => ({
+    recordingId: item.id,
+    status: item.status || "",
+    startedAt: item.start_ts ? new Date(item.start_ts * 1000) : null,
+    durationSeconds: item.duration ?? null,
+  }));
+}
+
+/** A link to the video that stops working after `seconds`. */
+export async function getRecordingLink(recordingId: string, seconds: number) {
+  const { baseUrl } = getDailyConfig();
+  const response = await fetch(
+    `${baseUrl}/recordings/${recordingId}/access-link?valid_for_secs=${seconds}`,
+    { headers: getDailyHeaders() }
+  );
+  if (!response.ok) {
+    throw new Error(`DAILY_RECORDING_LINK_FAILED:${response.status}:${await response.text()}`);
+  }
+  const payload = (await response.json()) as { download_link?: string };
+  if (!payload.download_link) throw new Error("DAILY_RECORDING_LINK_FAILED:missing");
+  return payload.download_link;
 }
 
 export async function stopRoomRecording(roomName: string) {

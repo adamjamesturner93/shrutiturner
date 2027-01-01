@@ -344,6 +344,15 @@ export async function rescheduleEvent(input: {
         },
         tx
       );
+      // Files due at a set time keep the same distance from the workshop.
+      const shift = startsAt.getTime() - event.startsAt.getTime();
+      for (const file of await tx.workshopResource.findMany({
+        where: { retreatDateId: event.id, release: "scheduled", releaseAt: { gt: new Date() } },
+      }))
+        await tx.workshopResource.update({
+          where: { id: file.id },
+          data: { releaseAt: new Date(file.releaseAt!.getTime() + shift) },
+        });
       // Last, so nothing is saved if the live room can't be moved.
       if (event.dailyRoomName)
         await updateSessionRoomTimes(event.dailyRoomName, startsAt, retreatRoomExpiresAt(endsAt));

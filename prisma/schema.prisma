@@ -425,6 +425,7 @@ model User {
   retreatLiveAttendance           RetreatLiveAttendance[]
   retreatLiveChatMessages         RetreatLiveChatMessage[]
   workshopQuestions               WorkshopQuestion[]
+  replayMessages                  WorkshopReplayMessage[]
   scheduledJobRuns                ScheduledJobRun[]                 @relation("ScheduledJobActor")
   scheduledJobLeases              ScheduledJobLease[]               @relation("ScheduledJobLeaseActor")
   privacyRequestsForSubject       PrivacyRequest[]                  @relation("PrivacyRequestSubject")
@@ -494,11 +495,15 @@ model ReplayAsset {
   deletedAt                   DateTime?
   syncError                   String?
   recordingConfigSnapshotJson Json?
+  /// An edited video uploaded in place of the Daily recording. Educational workshops only.
+  mediaFileId                 String?           @unique
+  deletionWarnedAt            DateTime?
   createdAt                   DateTime          @default(now())
   updatedAt                   DateTime          @updatedAt
 
   retreatDate  RetreatDate?        @relation(fields: [retreatDateId], references: [id], onDelete: Cascade)
   entitlements ReplayEntitlement[]
+  mediaFile    MediaFile?          @relation(fields: [mediaFileId], references: [id], onDelete: SetNull)
 
   @@index([resourceType, status])
   @@index([deleteAfterAt, status])
@@ -1116,6 +1121,11 @@ model RetreatDate {
   reservedPlaces              Int                       @default(4)
   /// Most people shown on one gallery page. Null fits as many as the screen allows.
   peoplePerPage               Int?
+  /// Educational workshops only. Each person's viewing period is counted from here.
+  replayPublishedAt           DateTime?
+  publishedReplayAssetId      String?
+  replayChatMode              WorkshopReplayChatMode    @default(hidden)
+  replayChatOffsetSeconds     Int                       @default(0)
   id                          String                    @id @default(cuid())
   externalDateId              String                    @unique
   retreatSlug                 String
@@ -1182,6 +1192,8 @@ model RetreatDate {
   liveAttendance           RetreatLiveAttendance[]
   liveChatMessages         RetreatLiveChatMessage[]
   questions                WorkshopQuestion[]
+  resources                WorkshopResource[]
+  replayMessages           WorkshopReplayMessage[]
   emailSends               EventEmailSend[]
   messages                 EventMessage[]
 
@@ -1617,6 +1629,8 @@ model RetreatOnlineAccessEntitlement {
   liveAccessEndsAt    DateTime?
   replayAvailableAt   DateTime?
   replayExpiresAt     DateTime?
+  /// More time for this person only. Educational workshops only.
+  replayExtendedUntil DateTime?
   createdAt           DateTime                @default(now())
   updatedAt           DateTime                @updatedAt
 
@@ -1671,6 +1685,71 @@ model RetreatLiveChatMessage {
   @@index([retreatDateId, createdAt])
   @@index([senderUserId, createdAt])
   @@index([expiresAt])
+}
+
+enum WorkshopResourceRelease {
+  at_booking
+  scheduled
+  after_event
+  manual
+}
+
+enum WorkshopReplayChatMode {
+  hidden
+  timed
+  transcript
+}
+
+/// A private file. Kept apart from where it is used, so one file can serve several places.
+model MediaFile {
+  id          String    @id @default(cuid())
+  pathname    String    @unique
+  fileName    String    @db.VarChar(255)
+  contentType String
+  sizeBytes   BigInt?
+  /// Null until the browser has finished sending it.
+  uploadedAt  DateTime?
+  createdAt   DateTime  @default(now())
+
+  resources   WorkshopResource[]
+  replayAsset ReplayAsset?
+}
+
+model WorkshopResource {
+  id            String                  @id @default(cuid())
+  retreatDateId String
+  mediaFileId   String
+  title         String                  @db.VarChar(200)
+  release       WorkshopResourceRelease @default(manual)
+  /// The chosen time, or for a manual file the moment it was released.
+  releaseAt     DateTime?
+  sortOrder     Int                     @default(0)
+  createdAt     DateTime                @default(now())
+  updatedAt     DateTime                @updatedAt
+
+  retreatDate RetreatDate @relation(fields: [retreatDateId], references: [id], onDelete: Cascade)
+  mediaFile   MediaFile   @relation(fields: [mediaFileId], references: [id], onDelete: Restrict)
+
+  @@index([retreatDateId, sortOrder])
+  @@index([mediaFileId])
+}
+
+/// Public chat kept with a replay after the live copy is deleted.
+model WorkshopReplayMessage {
+  id            String   @id @default(cuid())
+  retreatDateId String
+  chatMessageId String   @unique
+  senderUserId  String
+  isHost        Boolean  @default(false)
+  text          String   @db.VarChar(1000)
+  sentAt        DateTime
+  hidden        Boolean  @default(false)
+
+  retreatDate RetreatDate @relation(fields: [retreatDateId], references: [id], onDelete: Cascade)
+  sender      User        @relation(fields: [senderUserId], references: [id], onDelete: Cascade)
+
+  @@index([retreatDateId, sentAt])
+  @@index([senderUserId])
 }
 
 enum WorkshopQuestionStatus {

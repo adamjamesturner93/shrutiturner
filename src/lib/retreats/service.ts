@@ -90,6 +90,7 @@ import {
   getCapacityLimit,
   getRoomSize,
   needsExerciseChecks,
+  RECORDING_RETENTION_DAYS,
   STANDARD_CAPACITY_LIMIT,
   type EducationalDefaults,
 } from "@/lib/retreats/educational-settings";
@@ -4785,7 +4786,7 @@ export async function createAdminRetreatDate(
         replayAccessDurationDays: isOnline
           ? (sourceDate?.replayAccessDurationDays ??
             format?.operationalDefaults.replayAccessDurationDays ??
-            7)
+            (educational.educationalFeatures ? RECORDING_RETENTION_DAYS : 7))
           : null,
         chatEnabled: sourceDate?.chatEnabled ?? format?.operationalDefaults.chatEnabled ?? true,
         participantMicDefaultMuted: sourceDate?.participantMicDefaultMuted ?? isOnline,
@@ -4802,6 +4803,10 @@ export async function createAdminRetreatDate(
         },
       },
     });
+    if (sourceDate?.educationalFeatures) {
+      const { copyWorkshopFiles } = await import("@/lib/retreats/workshop-files");
+      await copyWorkshopFiles(tx, sourceDate, retreatDate);
+    }
 
     if (venueProfile && capabilities.requiresAccommodation && !sourceDate) {
       for (const [groupIndex, group] of venueProfile.roomGroups.entries()) {
@@ -5549,6 +5554,7 @@ export async function setUpRetreatOnlineRoom(retreatDateId: string) {
       {
         maxParticipants: getRoomSize(retreatDate),
         expiresAt: retreatRoomExpiresAt(retreatDate.endsAt),
+        recording: retreatDate.educationalFeatures && retreatDate.isRecorded,
       }
     );
     const updated = await db.retreatDate.update({
@@ -5564,7 +5570,8 @@ export async function setUpRetreatOnlineRoom(retreatDateId: string) {
             : retreatDate.liveRoomState,
       },
     });
-    if (updated.isRecorded) {
+    // Educational workshops save each recording as it starts. See workshop-recording.ts.
+    if (updated.isRecorded && !updated.educationalFeatures) {
       const existingReplay = await db.replayAsset.findFirst({
         where: { retreatDateId: updated.id, resourceType: "retreat_date" },
         orderBy: { createdAt: "asc" },

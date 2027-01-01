@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { verifyDailyWebhookSignature } from "@/lib/daily/service";
 import { syncReplayAssetFromDailyWebhook } from "@/lib/replay/service";
 import { recordRetreatAttendanceEvent } from "@/lib/retreats/live-service";
+import { handleWorkshopRecordingEvent } from "@/lib/retreats/workshop-recording";
 
 type DailyWebhookEvent = {
   type?: string;
@@ -37,6 +38,17 @@ async function handleRecording(event: DailyWebhookEvent) {
     startedAt && typeof payload.duration === "number"
       ? new Date(startedAt.getTime() + payload.duration * 1000)
       : undefined;
+  if (
+    await handleWorkshopRecordingEvent({
+      roomName: payload.room_name,
+      recordingId: payload.recording_id || null,
+      failed: event.type === "recording.error",
+      startedAt: startedAt || null,
+      durationSeconds: payload.duration ?? null,
+      error: payload.error_msg || null,
+    })
+  )
+    return true;
   await syncReplayAssetFromDailyWebhook({
     roomName: payload.room_name,
     recordingId: payload.recording_id || null,

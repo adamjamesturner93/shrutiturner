@@ -386,6 +386,8 @@ export async function cleanupExpiredReplayAssets() {
       deleteAfterAt: {
         lte: now(),
       },
+      // Educational workshops warn Shruti first. See workshop-recording.ts.
+      NOT: { retreatDate: { educationalFeatures: true } },
       status: {
         in: [
           ReplayAssetStatus.ready,

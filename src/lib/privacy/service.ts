@@ -44,6 +44,7 @@ export async function buildUserExportData(userId: string) {
     contactSubmissions,
     giftPurchases,
     workshopQuestions,
+    workshopReplayMessages,
   ] = await Promise.all([
     db.user.findUnique({
       where: { id: userId },
@@ -109,6 +110,10 @@ export async function buildUserExportData(userId: string) {
       where: { askerUserId: userId },
       orderBy: { createdAt: "desc" },
     }),
+    db.workshopReplayMessage.findMany({
+      where: { senderUserId: userId },
+      orderBy: { sentAt: "desc" },
+    }),
   ]);
 
   return {
@@ -127,6 +132,7 @@ export async function buildUserExportData(userId: string) {
     contactSubmissions,
     giftPurchases,
     workshopQuestions,
+    workshopReplayMessages,
   };
 }
 
@@ -204,6 +210,16 @@ function getPrivacyExportSections(exportData: PrivacyExportData): Array<{
             key: "workshop-questions",
             fileName: "workshop-questions.json",
             data: exportData.workshopQuestions,
+          },
+        ]
+      : []),
+    // Only for people whose chat messages were kept with a replay.
+    ...(exportData.workshopReplayMessages?.length
+      ? [
+          {
+            key: "workshop-replay-messages",
+            fileName: "workshop-replay-messages.json",
+            data: exportData.workshopReplayMessages,
           },
         ]
       : []),
@@ -476,6 +492,7 @@ export async function executePrivacyDeletion(actorUserId: string, userId: string
 
     // People may mention their health in a question, so none of the text is kept.
     await tx.workshopQuestion.deleteMany({ where: { askerUserId: userId } });
+    await tx.workshopReplayMessage.deleteMany({ where: { senderUserId: userId } });
 
     await tx.coachingApplication.updateMany({
       where: { userId },

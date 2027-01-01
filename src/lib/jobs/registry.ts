@@ -5,6 +5,7 @@ import { processTransactionalEmailRetries } from "@/lib/jobs/transactional-email
 import { processDueContentfulCampaigns } from "@/lib/newsletter/campaign-automation";
 import { processEventEmails } from "@/lib/retreats/event-email-jobs";
 import { maintainRetreatLiveSessions } from "@/lib/retreats/live-jobs";
+import { maintainWorkshopRecordings } from "@/lib/retreats/workshop-recording";
 
 type JobHandlerResult = Record<string, unknown>;
 
@@ -27,6 +28,12 @@ const registry: RegisteredJob[] = [
     triggerTypes: [ScheduledJobTriggerType.cron, ScheduledJobTriggerType.manual],
     previewSafe: false,
     run: () => maintainRetreatLiveSessions(),
+  },
+  {
+    jobName: "workshop_recordings",
+    triggerTypes: [ScheduledJobTriggerType.cron, ScheduledJobTriggerType.manual],
+    previewSafe: false,
+    run: () => maintainWorkshopRecordings(),
   },
   {
     jobName: "event_emails",
@@ -68,6 +75,7 @@ const registry: RegisteredJob[] = [
 export const DAILY_JOBS = [
   "retreat_live_maintenance",
   "event_emails",
+  "workshop_recordings",
   "transactional_email_retry",
   "billing_metrics_refresh",
   "scheduled_job_runtime_cleanup",

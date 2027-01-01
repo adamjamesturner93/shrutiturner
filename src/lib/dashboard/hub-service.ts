@@ -10,6 +10,7 @@ import {
   type HubAction,
 } from "./hub-presentation";
 import { getRetreatTemplates } from "@/lib/content";
+import { getOpenReplays } from "@/lib/retreats/workshop-replay";
 
 export async function getClientHub(userId: string) {
   const now = appNow();
@@ -75,6 +76,7 @@ export async function getClientHub(userId: string) {
   const legacyTemplates = bookings.some((b) => !b.retreatDate.experience)
     ? await getRetreatTemplates()
     : [];
+  const replays = await getOpenReplays(userId, now);
   const events = await Promise.all(
     [...grouped.entries()].map(async ([id, rows]) => {
       const date = rows[0].retreatDate;
@@ -148,6 +150,8 @@ export async function getClientHub(userId: string) {
         imageAlt: presentation.imageAlt,
         imagePosition: presentation.imagePosition,
         past,
+        /** When this person's replay access ends, if they have one to watch now. */
+        replayUntil: replays.get(id)?.toISOString() || null,
         href,
         bookings: summaries,
         attendeeCount: active.reduce((sum, b) => sum + b.attendeeCount, 0),
