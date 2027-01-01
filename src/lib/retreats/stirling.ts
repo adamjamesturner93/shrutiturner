@@ -96,7 +96,7 @@ export function stirlingPaymentCopy(terms: ReturnType<typeof stirlingTerms>) {
       : fullPaymentOnly
         ? "Pay in full when you book."
         : `Secure your place with a ${terms.percentage} deposit or pay in full when you book.`,
-    depositOption: `Reserve your place today and pay the remaining balance by ${balanceDeadline}.`,
+    depositOption: `Reserve your place today and pay the remaining balance by ${ukTime(balanceDueAt)} UK time on ${balanceDeadline}. Start a deposit payment before ${depositsClose} that evening.`,
     payInFullOption: "Pay the full amount today, with no remaining balance.",
   };
 }
