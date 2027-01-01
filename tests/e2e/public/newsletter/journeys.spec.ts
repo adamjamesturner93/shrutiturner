@@ -94,8 +94,8 @@ test("homepage footer signup submits with the footer source", async ({ page }) =
 
   await page.goto("/");
   const footer = page.locator("footer");
-  await footer.getByPlaceholder("Your first name").fill("Jordan");
-  await footer.getByPlaceholder("your.email@example.com").fill("jordan@example.com");
+  await footer.getByPlaceholder("First name (optional)").fill("Jordan");
+  await footer.getByPlaceholder("Your email address").fill("jordan@example.com");
   await footer.getByRole("checkbox").check();
   await expect(footer.getByRole("button", { name: "Join my newsletter" })).toBeEnabled();
   await footer.getByRole("button", { name: "Join my newsletter" }).click();
@@ -127,7 +127,7 @@ test("the phone footer stays short, keeps every link and names the current guide
     const footer = page.locator("footer").last();
     await expect(footer).toContainText("plus my free guide, A Guide Chosen In Contentful.");
     for (const name of [
-      ...["About", "Coaching", "Retreats", "Blog", "Newsletter", "Contact"],
+      ...["About", "Coaching", "Retreats & workshops", "Blog", "Newsletter", "Contact"],
       ...["Login", "Email preferences"],
       ...["Follow on YouTube", "Follow on Instagram", "Follow on Facebook"],
       ...["Terms", "Privacy", "Cookies", "Refund policy", "Health declaration", "Acceptable use"],
@@ -146,10 +146,10 @@ test("the phone footer stays short, keeps every link and names the current guide
     expect(violations).toEqual([]);
 
     // Fields, consent, then the button, with the spam check appearing once the form is started.
-    await footer.getByPlaceholder("Your first name").focus();
+    await footer.getByPlaceholder("First name (optional)").focus();
     await expect(footer.getByTestId("turnstile-bypass")).toBeVisible();
     await page.keyboard.press("Tab");
-    await expect(footer.getByPlaceholder("your.email@example.com")).toBeFocused();
+    await expect(footer.getByPlaceholder("Your email address")).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(footer.getByRole("checkbox")).toBeFocused();
     await page.keyboard.press("Space");

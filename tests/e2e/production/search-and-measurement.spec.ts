@@ -233,9 +233,9 @@ test("the security check loads only once someone starts the footer form", async 
   await page.waitForLoadState("load");
   expect(visitLog.cloudflare).toHaveLength(0);
   await page.locator("footer form").scrollIntoViewIfNeeded();
-  await expect(page.getByPlaceholder("Your first name")).toBeInViewport();
+  await expect(page.getByPlaceholder("First name (optional)")).toBeInViewport();
   expect(visitLog.cloudflare).toHaveLength(0);
-  await page.locator("footer form").getByPlaceholder("Your first name").focus();
+  await page.locator("footer form").getByPlaceholder("First name (optional)").focus();
   await expect.poll(() => visitLog.cloudflare.length).toBe(1);
 });
 

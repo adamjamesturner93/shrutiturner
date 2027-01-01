@@ -19,6 +19,8 @@ test.afterAll(() => db.$disconnect());
 
 /** Checks a screen and, when SHOTS names a folder, keeps a picture of it for review. */
 async function check(page: Page, name: string) {
+  // Colours are checked once settled, not part-way through a button becoming available.
+  await page.addStyleTag({ content: "* { transition: none !important }" });
   const { violations } = await new AxeBuilder({ page })
     .include("body")
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])

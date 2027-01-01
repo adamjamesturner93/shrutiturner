@@ -27,6 +27,27 @@ const entries = SEED_GROUPS.flatMap(({ contentType, entries: group }) =>
     },
   }))
 );
+// Older articles that fill three blog pages, with one topic typed three ways and no reading time.
+const topics = ["Fitness Tips", "fitness tips", " Fitness tips ", "One-off topic"];
+for (let index = 1; index <= 8; index += 1) {
+  const date = `2020-01-0${index}T00:00:00Z`;
+  entries.push({
+    type: "blogPost",
+    sys: { id: `blogPost-archive-${index}`, createdAt: date, updatedAt: date, publishedAt: date },
+    fields: {
+      title: `Archive article ${index}`,
+      slug: `archive-${index}`,
+      coverImageUrl: "/images/shruti.jpeg",
+      coverAlt: "Shruti Turner",
+      excerpt: "An older article.",
+      content: "## An older article\n\nStill useful.",
+      authors: [link("authorProfile", "shruti-turner")],
+      tags: topics[index - 1] ? [topics[index - 1]] : [],
+      category: "fitness",
+      publishedAt: date,
+    },
+  });
+}
 entries.push({
   type: "retreatVenue",
   sys: { id: "test-venue", createdAt: publishedAt, publishedAt },

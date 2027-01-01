@@ -21,6 +21,8 @@ export function HoldingNewsletterForm() {
   const [email, setEmail] = useState("");
   const [consent, setConsent] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState("");
+  // A spam check only works once, so a failed attempt needs a new one.
+  const [attempt, setAttempt] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [serverMessage, setServerMessage] = useState<string | null>(null);
@@ -30,15 +32,10 @@ export function HoldingNewsletterForm() {
     const nextErrors = {
       consent: "",
       email: "",
-      firstName: "",
     };
 
     if (!showValidation) {
       return nextErrors;
-    }
-
-    if (!firstName.trim()) {
-      nextErrors.firstName = "Please enter your first name.";
     }
 
     if (!isValidEmail(email)) {
@@ -50,10 +47,9 @@ export function HoldingNewsletterForm() {
     }
 
     return nextErrors;
-  }, [consent, email, firstName, showValidation]);
+  }, [consent, email, showValidation]);
 
-  const isFormValid =
-    firstName.trim().length > 0 && isValidEmail(email) && consent && turnstileToken.length > 0;
+  const isFormValid = isValidEmail(email) && consent && turnstileToken.length > 0;
 
   const verificationMessage =
     verifiedState === "success"
@@ -104,6 +100,7 @@ export function HoldingNewsletterForm() {
 
     setIsSubmitting(false);
     setSubmitted(result.ok);
+    if (!result.ok) setAttempt((count) => count + 1);
     setServerMessage(
       result.message ||
         (result.ok ? NEWSLETTER_PENDING : "Unable to subscribe right now. Please try again.")
@@ -146,22 +143,15 @@ export function HoldingNewsletterForm() {
       <form onSubmit={handleSubmit} className="mt-4 space-y-3" noValidate>
         <div className="space-y-2">
           <label htmlFor="holding-first-name" className="text-sm text-white/84">
-            First name
+            First name (optional)
           </label>
           <Input
             id="holding-first-name"
             value={firstName}
             onChange={(event) => setFirstName(event.target.value)}
-            placeholder="First name"
-            aria-describedby={errors.firstName ? "holding-first-name-error" : undefined}
-            aria-invalid={errors.firstName ? true : undefined}
+            autoComplete="given-name"
             className="h-11 border-white/20 bg-white/12 text-base text-white placeholder:text-white/35"
           />
-          {errors.firstName ? (
-            <p id="holding-first-name-error" className="text-sm text-red-200">
-              {errors.firstName}
-            </p>
-          ) : null}
         </div>
 
         <div className="space-y-2">
@@ -217,6 +207,7 @@ export function HoldingNewsletterForm() {
 
         <div className="rounded-2xl border border-white/10 bg-black/10 p-2.5">
           <TurnstileWidget
+            key={attempt}
             onTokenChange={setTurnstileToken}
             theme="dark"
             className="text-white/72"

@@ -60,7 +60,8 @@ describe("Stirling cancellation and booking", () => {
       choice: "Secure your place with a 25% deposit or pay in full when you book.",
       deadlines:
         "Your 25% accommodation deposit is refundable up to and including 8 March 2027, which is also when your remaining balance is due.",
-      depositOption: "Reserve your place today and pay the remaining balance by 8 March 2027.",
+      depositOption:
+        "Reserve your place today and pay the remaining balance by 11:59pm UK time on 8 March 2027. Start a deposit payment before 11:29pm that evening.",
       payInFullOption: "Pay the full amount today, with no remaining balance.",
       balanceDeadline: "8 March 2027",
     });

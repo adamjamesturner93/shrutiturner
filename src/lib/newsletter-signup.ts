@@ -37,7 +37,7 @@ export async function submitNewsletterSignup(payload: NewsletterSignupPayload): 
   message?: string;
   state?: "pending" | "subscribed";
 }> {
-  const res = await fetch("/api/newsletter/subscribe", {
+  const request = fetch("/api/newsletter/subscribe", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -47,6 +47,12 @@ export async function submitNewsletterSignup(payload: NewsletterSignupPayload): 
       honeypot: "",
     }),
   });
+  const res = await request.catch(() => null);
+  if (!res)
+    return {
+      ok: false,
+      message: "We couldn’t connect. Check your internet connection and try again.",
+    };
 
   const data = (await res.json().catch(() => null)) as {
     message?: string;

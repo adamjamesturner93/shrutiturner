@@ -22,7 +22,7 @@ export function AnalyticsPreferencesButton() {
   return (
     <button
       type="button"
-      className="min-h-6 text-inherit underline underline-offset-4"
+      className="min-h-6 text-left text-inherit underline underline-offset-4"
       onClick={() => window.dispatchEvent(new Event("analytics-preferences"))}
     >
       Analytics preferences
@@ -127,9 +127,8 @@ export function AnalyticsProvider({ productionDeployment }: { productionDeployme
         >
           <h2 className="text-xl">Analytics preferences</h2>
           <p className="mt-2 text-sm">
-            May we use Google Analytics to understand how visitors use this website? It helps us
-            measure visits, enquiries and bookings. Analytics is optional and stays off unless you
-            accept. You can change your choice at any time.
+            May we use Google Analytics to measure visits, enquiries and bookings? It stays off
+            unless you accept, and you can change your mind at any time.
           </p>
           <div className="mt-4 flex flex-wrap items-center gap-3">
             <Button variant="outline" onClick={() => saveConsent("granted")}>
@@ -148,10 +147,10 @@ export function AnalyticsProvider({ productionDeployment }: { productionDeployme
         <DialogContent>
           <DialogTitle>Analytics preferences</DialogTitle>
           <DialogDescription>
-            Analytics helps us understand how visitors use the website and measure enquiries and
-            bookings. You can switch it on or off here. Turning it off stops future analytics
-            collection but doesn&apos;t delete information already collected. We don&apos;t use
-            Google Analytics for personalised advertising.
+            Google Analytics helps us understand how visitors use the website and measure enquiries
+            and bookings. Turning this off stops future Google Analytics collection but doesn&apos;t
+            delete information already collected. We don&apos;t use Google Analytics for
+            personalised advertising.
           </DialogDescription>
           <label className="flex min-h-11 items-center gap-3">
             <input

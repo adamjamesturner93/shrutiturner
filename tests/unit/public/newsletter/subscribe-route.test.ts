@@ -68,39 +68,24 @@ describe("POST /api/newsletter/subscribe", () => {
     recordNewsletterSignupEventMock.mockResolvedValue(undefined);
   });
 
-  it("accepts a popup subscription without a first name", async () => {
-    const response = await route.POST(
-      createRequest({
-        email: "reader@example.com",
-        source: "popup",
-        consent: true,
-        marketingOptIn: true,
-        turnstileToken: "token",
-      })
-    );
-    expect(response.status).toBe(200);
-    expect(createPendingMarketingSubscriberMock).toHaveBeenCalledWith(
-      expect.objectContaining({ firstName: "", source: "popup" })
-    );
-  });
-  it("rejects requests without a first name", async () => {
-    const response = await route.POST(
-      createRequest({
-        email: "reader@example.com",
-        firstName: "",
-        consent: true,
-        marketingOptIn: true,
-        source: "holding-page",
-        turnstileToken: "token",
-      })
-    );
-
-    expect(response.status).toBe(400);
-    await expect(response.json()).resolves.toEqual({
-      message: "Please enter your first name.",
-    });
-  });
-
+  it.each(["popup", "footer", "inline", "subscribe", "holding-page"])(
+    "accepts a %s subscription without a first name",
+    async (source) => {
+      const response = await route.POST(
+        createRequest({
+          email: "reader@example.com",
+          source,
+          consent: true,
+          marketingOptIn: true,
+          turnstileToken: "token",
+        })
+      );
+      expect(response.status).toBe(200);
+      expect(createPendingMarketingSubscriberMock).toHaveBeenCalledWith(
+        expect.objectContaining({ firstName: "", source })
+      );
+    }
+  );
   it("rejects an invalid email address", async () => {
     const response = await route.POST(
       createRequest({

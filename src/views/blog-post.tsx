@@ -118,8 +118,12 @@ export function BlogPostPage({ post, posts, stirlingPath }: BlogPostPageProps) {
                     </p>
                     <div className="text-brand-white/70 flex flex-wrap items-center gap-2 text-sm">
                       <span>{fmtDate(post.date)}</span>
-                      <span>•</span>
-                      <span>{post.readTime}</span>
+                      {post.readTime ? (
+                        <>
+                          <span aria-hidden="true">•</span>
+                          <span>{post.readTime}</span>
+                        </>
+                      ) : null}
                     </div>
                   </div>
                 </div>

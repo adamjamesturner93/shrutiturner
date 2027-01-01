@@ -33,8 +33,8 @@ test("grouped room choices and curated quotes remain accessible", async ({ page 
         import { RetreatVenueMap } from './src/components/retreat-venue-map';
         const base = {description:'Test room', type:'shared_twin', bookingUnit:'bed_space', guestsIncluded:1, capacity:2, availableSpots:2, normalPricePence:45000, bathroomType:'private'};
         const rooms = [
-          {...base,id:'twin',label:'Twin',bedSetup:'fixed_twin'},
-          {...base,id:'convertible',label:'Convertible',bedSetup:'convertible_double_twin'},
+          {...base,id:'twin',label:'Twin',description:'Twin room',bedSetup:'fixed_twin'},
+          {...base,id:'convertible',label:'Convertible',description:'King or twin room',bedSetup:'convertible_double_twin'},
           {...base,id:'private',label:'Private',bookingUnit:'whole_room',bedSetup:'fixed_double',normalPricePence:55000,ratePlans:[{guestCount:1,totalPricePence:55000},{guestCount:2,totalPricePence:90000}]},
           {...base,id:'sold-twin',label:'Private twin',bookingUnit:'whole_room',bedSetup:'fixed_twin',availableSpots:0,ratePlans:[{guestCount:1,totalPricePence:55000},{guestCount:2,totalPricePence:90000}]},
           {...base,id:'sold',label:'Sold out',bathroomType:'shared',availableSpots:0},
@@ -80,6 +80,10 @@ test("grouped room choices and curated quotes remain accessible", async ({ page 
   await shared.focus();
   await page.keyboard.press("Enter");
   await expect(page.getByLabel("Selected booking option")).toHaveText("twin");
+  // Only the chosen room is described, not every room of that kind.
+  await page.locator("summary").filter({ hasText: "Room details" }).click();
+  await expect(page.getByText("Twin room", { exact: true })).toBeVisible();
+  await expect(page.getByText("King or twin room", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Change room", exact: true }).click();
   await expect(page.getByRole("button", { name: /Shared room · Shared bathroom/ })).toContainText(
     "Sold out"

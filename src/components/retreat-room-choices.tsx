@@ -30,7 +30,8 @@ export function RetreatRoomChoices({
   onGuestCountChange?: (count: number) => void;
   bedPreference?: BedPreference;
   onBedPreferenceChange?: (bed: BedPreference) => void;
-  onSelect: (room: RetreatRoomOptionContent | null) => void;
+  /** `needsBeds` means a room is chosen, but not yet whether it has a king bed or twin beds. */
+  onSelect: (room: RetreatRoomOptionContent | null, needsBeds?: boolean) => void;
 }) {
   const groups = groupRoomChoices(options, guestCount);
   const [chosenGroup, setChosenGroup] = useState("");
@@ -61,7 +62,7 @@ export function RetreatRoomChoices({
       group.options.some((room) => roomSupportsBed(room, bed))
     );
     if (guestCount === 2 && group.privateRoom && beds.length > 1) {
-      onSelect(null);
+      onSelect(null, true);
       return;
     }
     if (beds.length === 1) onBedPreferenceChange?.(beds[0]);
@@ -158,7 +159,9 @@ export function RetreatRoomChoices({
                       )}
                       {[
                         ...new Set(
-                          group.options.map((option) => option.description).filter(Boolean)
+                          (selectedRoom ? [selectedRoom] : group.options)
+                            .map((option) => option.description)
+                            .filter(Boolean)
                         ),
                       ].map((description) => (
                         <p key={description}>{description}</p>
