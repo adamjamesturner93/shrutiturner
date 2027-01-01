@@ -15,6 +15,19 @@ interface LayoutProps {
   footerVariant?: "marketing" | "utility";
 }
 
+const RETRY_MS = 10_000;
+
+/** Someone using a menu or part-way through a form shouldn't be interrupted. */
+function visitorIsBusy() {
+  if (document.querySelector('header [aria-expanded="true"], header details[open]')) return true;
+  if (document.activeElement?.matches("input, select, textarea, iframe")) return true;
+  return [
+    ...document.querySelectorAll<HTMLInputElement>(
+      "form textarea, form input:not([type=hidden], [type=checkbox], [type=radio])"
+    ),
+  ].some((field) => field.value.trim());
+}
+
 const discoveryPages = new Set(["/", "/about", "/blog", "/retreats"]);
 function NewsletterPopupController({
   footerVariant,
@@ -33,6 +46,7 @@ function NewsletterPopupController({
 
     if (newsletterPopupSuppressed()) return;
     let shown = false;
+    let retryTimer = 0;
     function openPopup() {
       if (
         shown ||
@@ -40,6 +54,12 @@ function NewsletterPopupController({
         document.querySelector('[data-cookie-consent-banner], [role="dialog"]')
       )
         return;
+      if (visitorIsBusy()) {
+        // Put off, not dismissed: look again shortly.
+        window.clearTimeout(retryTimer);
+        retryTimer = window.setTimeout(openPopup, RETRY_MS);
+        return;
+      }
       shown = true;
       dismissNewsletterPopup();
       setShowPopup(true);
@@ -54,7 +74,6 @@ function NewsletterPopupController({
       window.clearTimeout(retryTimer);
       retryTimer = window.setTimeout(openPopup, 30000);
     };
-    let retryTimer = 0;
     window.addEventListener("analytics-consent", afterConsent);
     return () => {
       window.clearTimeout(timer);

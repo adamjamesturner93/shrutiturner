@@ -104,6 +104,8 @@ function MarketingFooter({ showNewsletter = true }: { showNewsletter?: boolean }
   const [firstName, setFirstName] = useState("");
   const [consent, setConsent] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState("");
+  // A spam check only works once, so a failed attempt needs a new one.
+  const [attempt, setAttempt] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [subscribed, setSubscribed] = useState(false);
@@ -127,6 +129,7 @@ function MarketingFooter({ showNewsletter = true }: { showNewsletter?: boolean }
     });
     setIsSubmitting(false);
     if (!result.ok) {
+      setAttempt((count) => count + 1);
       setError(result.message || "Unable to subscribe right now. Please try again.");
       return;
     }
@@ -144,7 +147,7 @@ function MarketingFooter({ showNewsletter = true }: { showNewsletter?: boolean }
   return (
     <footer className="bg-brand-dark text-brand-white mt-24 border-t">
       <div className="container mx-auto max-w-7xl px-4 py-10 sm:py-16">
-        <div className="grid grid-cols-2 gap-x-6 gap-y-8 sm:gap-10 lg:grid-cols-6">
+        <div className="grid grid-cols-2 gap-x-6 gap-y-8 lg:grid-cols-6 lg:gap-10">
           {/* Brand + Newsletter */}
           <div className="col-span-2 space-y-6">
             <div role="img" aria-label={businessName}>
@@ -174,15 +177,15 @@ function MarketingFooter({ showNewsletter = true }: { showNewsletter?: boolean }
                     className="max-w-sm space-y-2"
                   >
                     <Label htmlFor="footer-newsletter-first-name" className="sr-only">
-                      First name
+                      First name (optional)
                     </Label>
                     <Input
                       id="footer-newsletter-first-name"
                       type="text"
                       value={firstName}
                       onChange={(e) => setFirstName(e.target.value)}
-                      placeholder="Your first name"
-                      required
+                      placeholder="First name (optional)"
+                      autoComplete="given-name"
                       className="border-brand-white/20 bg-brand-white/10 text-brand-white placeholder:text-brand-white/40"
                     />
                     <Label htmlFor="footer-newsletter-email" className="sr-only">
@@ -193,7 +196,8 @@ function MarketingFooter({ showNewsletter = true }: { showNewsletter?: boolean }
                       type="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder={signupCopy.formPlaceholder}
+                      placeholder="Your email address"
+                      autoComplete="email"
                       required
                       className="border-brand-white/20 bg-brand-white/10 text-brand-white placeholder:text-brand-white/40"
                     />
@@ -213,6 +217,7 @@ function MarketingFooter({ showNewsletter = true }: { showNewsletter?: boolean }
                     </label>
                     {started ? (
                       <TurnstileWidget
+                        key={attempt}
                         onTokenChange={setTurnstileToken}
                         className="border-brand-white/30 bg-brand-white/8 text-brand-white/80"
                       />
@@ -231,12 +236,16 @@ function MarketingFooter({ showNewsletter = true }: { showNewsletter?: boolean }
                 ) : (
                   <p className="text-brand-accent-light text-sm">{successMessage}</p>
                 )}
-                {error ? <p className="mt-1 text-xs text-red-300">{error}</p> : null}
+                {error ? (
+                  <p role="alert" className="mt-1 text-xs text-red-300">
+                    {error}
+                  </p>
+                ) : null}
               </div>
             ) : null}
           </div>
 
-          <nav aria-label="Explore" className="row-span-2 sm:row-span-1">
+          <nav aria-label="Explore" className="row-span-2 lg:row-span-1">
             <h4 className="text-brand-accent-light mb-4">Explore</h4>
             <ul className="text-brand-white/70 space-y-2">
               <li>
@@ -251,7 +260,7 @@ function MarketingFooter({ showNewsletter = true }: { showNewsletter?: boolean }
               </li>
               <li>
                 <Link href="/retreats" className="hover:text-brand-accent-light transition-colors">
-                  Retreats
+                  Retreats &amp; workshops
                 </Link>
               </li>
               <li>
@@ -324,9 +333,9 @@ function MarketingFooter({ showNewsletter = true }: { showNewsletter?: boolean }
             </div>
           </div>
 
-          <nav aria-label="Legal" className="col-span-2 sm:col-span-1">
-            <h4 className="text-brand-accent-light mb-4 hidden sm:block">Legal</h4>
-            <ul className="text-brand-white/70 flex flex-wrap gap-x-5 gap-y-2 text-sm sm:block sm:space-y-2 sm:text-base [&_button]:text-sm sm:[&_button]:text-base">
+          <nav aria-label="Legal" className="col-span-2 lg:col-span-1">
+            <h4 className="text-brand-accent-light mb-4 hidden lg:block">Legal</h4>
+            <ul className="text-brand-white/70 flex flex-wrap gap-x-5 gap-y-2 text-sm lg:block lg:space-y-2 lg:text-base [&_button]:text-sm lg:[&_button]:text-base">
               <li>
                 <Link href="/terms" className="hover:text-brand-accent-light transition-colors">
                   Terms

@@ -42,9 +42,11 @@ export function RetreatNavigation({ mobile = false }: { mobile?: boolean }) {
     <details
       ref={panel}
       onToggle={load}
-      className={mobile ? "rounded-md" : "relative"}
+      className={mobile ? "rounded-md" : undefined}
       onKeyDown={(event) => {
-        if (event.key === "Escape") {
+        if (event.key === "Escape" && panel.current?.open) {
+          // The phone menu around this one closes on the next press.
+          event.stopPropagation();
           close();
           panel.current?.querySelector("summary")?.focus();
         }
@@ -63,7 +65,8 @@ export function RetreatNavigation({ mobile = false }: { mobile?: boolean }) {
         className={
           mobile
             ? "space-y-2 px-1 pb-3"
-            : `bg-background absolute top-full right-0 z-50 grid max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-3xl border p-5 shadow-xl ${item || showSkeleton ? "w-[min(48rem,90vw)] grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] gap-5" : "w-[min(24rem,90vw)]"}`
+            : // Centred in the header, which keeps both edges on screen at every width.
+              `bg-background absolute inset-x-4 top-full z-50 mx-auto grid max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-3xl border p-5 shadow-xl ${item || showSkeleton ? "max-w-3xl grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] gap-5" : "max-w-sm"}`
         }
       >
         {!mobile && showSkeleton ? (

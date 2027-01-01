@@ -23,6 +23,8 @@ export function NewsletterPopup({ isOpen, onClose }: NewsletterPopupProps) {
   const [firstName, setFirstName] = useState("");
   const [consent, setConsent] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState("");
+  // A spam check only works once, so a failed attempt needs a new one.
+  const [attempt, setAttempt] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
@@ -55,6 +57,7 @@ export function NewsletterPopup({ isOpen, onClose }: NewsletterPopupProps) {
     });
     setIsSubmitting(false);
     if (!result.ok) {
+      setAttempt((count) => count + 1);
       setError(result.message || "Unable to subscribe right now. Please try again.");
       return;
     }
@@ -135,7 +138,7 @@ export function NewsletterPopup({ isOpen, onClose }: NewsletterPopupProps) {
                 />
                 <span className="text-muted-foreground">{POPUP_CONSENT}</span>
               </label>
-              <TurnstileWidget onTokenChange={setTurnstileToken} />
+              <TurnstileWidget key={attempt} onTokenChange={setTurnstileToken} />
               <Button
                 type="submit"
                 size="lg"
@@ -147,7 +150,11 @@ export function NewsletterPopup({ isOpen, onClose }: NewsletterPopupProps) {
               <p className="text-muted-foreground text-center text-xs">
                 No spam. Unsubscribe anytime.
               </p>
-              {error ? <p className="text-center text-xs text-red-600">{error}</p> : null}
+              {error ? (
+                <p role="alert" className="text-center text-xs text-red-600">
+                  {error}
+                </p>
+              ) : null}
             </form>
           </>
         ) : (
@@ -177,6 +184,8 @@ export function NewsletterInline({ buttonLabel }: NewsletterInlineProps = {}) {
   const [firstName, setFirstName] = useState("");
   const [consent, setConsent] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState("");
+  // A spam check only works once, so a failed attempt needs a new one.
+  const [attempt, setAttempt] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
@@ -199,6 +208,7 @@ export function NewsletterInline({ buttonLabel }: NewsletterInlineProps = {}) {
     });
     setIsSubmitting(false);
     if (!result.ok) {
+      setAttempt((count) => count + 1);
       setError(result.message || "Unable to subscribe right now. Please try again.");
       return;
     }
@@ -233,15 +243,15 @@ export function NewsletterInline({ buttonLabel }: NewsletterInlineProps = {}) {
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-2">
           <Label htmlFor="newsletter-inline-first-name" className="sr-only">
-            First name
+            First name (optional)
           </Label>
           <Input
             id="newsletter-inline-first-name"
             type="text"
             value={firstName}
             onChange={(e) => setFirstName(e.target.value)}
-            placeholder="First name"
-            required
+            placeholder="First name (optional)"
+            autoComplete="given-name"
           />
         </div>
         <div className="space-y-2">
@@ -253,21 +263,12 @@ export function NewsletterInline({ buttonLabel }: NewsletterInlineProps = {}) {
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder={signupCopy.formPlaceholder}
+            placeholder="Your email address"
+            autoComplete="email"
             required
           />
         </div>
       </div>
-
-      <Button
-        type="submit"
-        size="lg"
-        className="w-full"
-        disabled={isSubmitting || !turnstileToken || !consent}
-      >
-        {isSubmitting ? "Subscribing..." : (buttonLabel ?? signupCopy.buttonLabel)}
-      </Button>
-      <TurnstileWidget onTokenChange={setTurnstileToken} />
 
       <label className="bg-secondary/20 flex cursor-pointer items-start gap-3 rounded-lg p-3 text-sm">
         <input
@@ -281,8 +282,21 @@ export function NewsletterInline({ buttonLabel }: NewsletterInlineProps = {}) {
           I want newsletter and update emails. I can unsubscribe anytime.
         </span>
       </label>
+      <TurnstileWidget key={attempt} onTokenChange={setTurnstileToken} />
+      <Button
+        type="submit"
+        size="lg"
+        className="w-full"
+        disabled={isSubmitting || !turnstileToken || !consent}
+      >
+        {isSubmitting ? "Subscribing..." : (buttonLabel ?? signupCopy.buttonLabel)}
+      </Button>
       <p className="text-muted-foreground text-center text-sm">{signupCopy.consentText}</p>
-      {error ? <p className="text-center text-xs text-red-600">{error}</p> : null}
+      {error ? (
+        <p role="alert" className="text-center text-xs text-red-600">
+          {error}
+        </p>
+      ) : null}
     </form>
   );
 }

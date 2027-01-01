@@ -43,6 +43,8 @@ export function SubscribePage() {
   const [firstName, setFirstName] = useState("");
   const [consent, setConsent] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState("");
+  // A spam check only works once, so a failed attempt needs a new one.
+  const [attempt, setAttempt] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -65,6 +67,7 @@ export function SubscribePage() {
 
     setSubmitting(false);
     if (!result.ok) {
+      setAttempt((count) => count + 1);
       setError(result.message || "Unable to subscribe right now. Please try again.");
       return;
     }
@@ -184,15 +187,14 @@ export function SubscribePage() {
                   <form onSubmit={handleSubmit} className="mt-7 space-y-5">
                     <div>
                       <label htmlFor="subscribe-first-name" className="text-sm font-medium">
-                        First name
+                        First name (optional)
                       </label>
                       <Input
                         id="subscribe-first-name"
                         type="text"
                         value={firstName}
                         onChange={(e) => setFirstName(e.target.value)}
-                        placeholder="Your first name"
-                        required
+                        autoComplete="given-name"
                         className="bg-brand-white text-brand-dark placeholder:text-brand-dark/40 mt-2 h-12 border-none text-base"
                       />
                     </div>
@@ -206,7 +208,8 @@ export function SubscribePage() {
                         type="email"
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
-                        placeholder="your.email@example.com"
+                        placeholder="Your email address"
+                        autoComplete="email"
                         required
                         className="bg-brand-white text-brand-dark placeholder:text-brand-dark/40 mt-2 h-12 border-none text-base"
                       />
@@ -227,6 +230,7 @@ export function SubscribePage() {
                     </label>
 
                     <TurnstileWidget
+                      key={attempt}
                       onTokenChange={setTurnstileToken}
                       className="border-brand-white/25 bg-brand-white/5 text-brand-white/72"
                     />
@@ -243,7 +247,11 @@ export function SubscribePage() {
                     <p className="text-brand-white/55 text-center text-xs leading-relaxed">
                       No spam. Unsubscribe anytime.
                     </p>
-                    {error ? <p className="text-center text-sm text-red-300">{error}</p> : null}
+                    {error ? (
+                      <p role="alert" className="text-center text-sm text-red-300">
+                        {error}
+                      </p>
+                    ) : null}
                   </form>
                 ) : (
                   <div className="animate-in fade-in zoom-in border-brand-white/10 bg-brand-white/8 mt-8 space-y-4 rounded-[1.4rem] border p-6 text-center duration-300">
