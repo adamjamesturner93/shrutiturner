@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 // Added to the test database by tests/helpers/seed-workshop.ts.
-const MIDDLE_GROUND_DATE_TIME = "09:30-12:00 7th June 2099";
+const MIDDLE_GROUND_DATE_TIME = "Sunday 7 June 2099 · 9.30 am–12 pm UK time";
 
 async function expectNoSeriousAccessibilityViolations(page: Page) {
   const results = await new AxeBuilder({ page })
@@ -51,9 +51,9 @@ test.describe("retreat catalogue", () => {
     const workshopCard = page
       .locator("article")
       .filter({ has: workshopHeading })
-      .filter({ hasText: "7th June 2099" });
-    await expect(workshopCard).toContainText("7th June 2099");
-    await expect(workshopCard).toContainText("09:30–12:00");
+      .filter({ hasText: "7 June 2099" });
+    await expect(workshopCard).toContainText("7 June 2099");
+    await expect(workshopCard).toContainText("9.30 am–12 pm UK time");
     await expect(workshopCard).toContainText("Live online");
     await expect(workshopCard).toContainText("2.5 hours");
     await expect(workshopCard).toContainText("£35");
@@ -72,7 +72,7 @@ test.describe("retreat catalogue", () => {
     await page.goto("/retreats");
     await page
       .locator("article")
-      .filter({ hasText: "7th June 2099" })
+      .filter({ hasText: "7 June 2099" })
       .getByRole("link", { name: "Explore the workshop" })
       .click();
 
@@ -111,7 +111,7 @@ test.describe("retreat catalogue", () => {
     await expect(
       detailMain.getByText(MIDDLE_GROUND_DATE_TIME, { exact: true }).first()
     ).toBeVisible();
-    await expect(detailMain.getByText("Times shown in Europe/London").first()).toBeVisible();
+    await expect(detailMain).not.toContainText("09:30");
     await expect(
       detailMain.getByText(
         "For people who want to understand and adapt their movement as routines, energy and bodies change with the season.",

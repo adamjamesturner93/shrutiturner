@@ -1,5 +1,7 @@
 import type { RetreatCombinedContent, RetreatRoomOptionContent } from "@/lib/content/types";
 import {
+  calculateOnlineNonRefundableAmount,
+  DEFAULT_ONLINE_REFUND_CUTOFF_DAYS,
   getEffectiveRetreatRatePricePence,
   type RetreatRatePlanInput,
 } from "@/lib/retreats/pricing";
@@ -142,11 +144,72 @@ export function getEventNoun(
 export function formatEventDates(event: EventDates) {
   const dates = formatRetreatDateTimeRange(event.startsAt, event.endsAt, event.timezone);
   if (event.retreatType !== "online" && event.eventKind !== "online_workshop") return dates;
-  // Browsers and the server abbreviate the same timezone differently ("GMT", "GMT+0").
-  const timezone = event.timezone || DEFAULT_RETREAT_TIMEZONE;
+  return `${dates} (${getTimezoneLabel(event.timezone)})`;
+}
+
+/** Browsers and the server abbreviate the same timezone differently ("GMT", "GMT+0"). */
+export function getTimezoneLabel(timezone = DEFAULT_RETREAT_TIMEZONE) {
   const place =
     timezone === "Europe/London" ? "UK" : timezone.split("/").pop()!.replaceAll("_", " ");
-  return `${dates} (${place} time)`;
+  return `${place} time`;
+}
+
+/** "9.30 am", or "6 pm" on the hour. */
+function formatClockTime(date: Date, timezone: string) {
+  const [hour, minute] = new Intl.DateTimeFormat("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+    timeZone: timezone,
+  })
+    .format(date)
+    .split(":")
+    .map(Number);
+  const minutes = minute ? `.${String(minute).padStart(2, "0")}` : "";
+  return `${hour % 12 || 12}${minutes} ${hour < 12 ? "am" : "pm"}`;
+}
+
+const formatPlainDate = (date: Date, timezone: string) =>
+  new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: timezone,
+  }).format(date);
+
+/** An online workshop's date and times, worded the same everywhere someone chooses or books it. */
+export function getWorkshopWhen(
+  start: Date | string,
+  end: Date | string,
+  timezone = DEFAULT_RETREAT_TIMEZONE
+) {
+  const [startsAt, endsAt] = [new Date(start), new Date(end)];
+  const day = (date: Date) =>
+    `${new Intl.DateTimeFormat("en-GB", { weekday: "long", timeZone: timezone }).format(date)} ${formatPlainDate(date, timezone)}`;
+  const sameDay = day(startsAt) === day(endsAt);
+  const date = day(startsAt);
+  const time = `${formatClockTime(startsAt, timezone)}–${sameDay ? "" : `${day(endsAt)}, `}${formatClockTime(endsAt, timezone)} ${getTimezoneLabel(timezone)}`;
+  return { date, time, full: `${date} · ${time}` };
+}
+
+/** The standard cancellation rule for one online workshop. Gifts have their own terms. */
+export function getOnlineCancellationNote(input: {
+  startsAt: Date | string;
+  timezone?: string;
+  totalPence: number;
+  currency: string;
+}) {
+  const timezone = input.timezone || DEFAULT_RETREAT_TIMEZONE;
+  const cutoff = new Date(
+    new Date(input.startsAt).getTime() - DEFAULT_ONLINE_REFUND_CUTOFF_DAYS * 86400000
+  );
+  const fee = calculateOnlineNonRefundableAmount(input.totalPence);
+  const amount = new Intl.NumberFormat("en-GB", {
+    style: "currency",
+    currency: input.currency,
+    maximumFractionDigits: fee % 100 ? 2 : 0,
+  }).format(fee / 100);
+  return `Cancel before ${formatClockTime(cutoff, timezone)} ${getTimezoneLabel(timezone)} on ${formatPlainDate(cutoff, timezone)} for a refund less ${amount} per booking. From then on, bookings are non-refundable.`;
 }
 
 /** Tells people browsing when an event is full or nearly full. */

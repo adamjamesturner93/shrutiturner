@@ -26,6 +26,7 @@ import { getEffectiveRetreatRatePricePence } from "@/lib/retreats/pricing";
 import {
   getPlacesLabel,
   getRetreatCardDateLabels,
+  getWorkshopWhen,
   getRetreatRoomRatePlans,
   getRetreatStartingPrice,
 } from "@/lib/retreats/presentation";
@@ -260,6 +261,10 @@ export function RetreatsPage({ retreats, now, faqs, testimonials = [] }: Retreat
                 date.endDate,
                 date.timezone
               );
+              const isLiveWorkshop = date.eventKind === "online_workshop";
+              const workshopWhen = isLiveWorkshop
+                ? getWorkshopWhen(date.startDate, date.endDate, date.timezone)
+                : null;
               const isOnline =
                 retreat.deliveryMode === "online_live" ||
                 retreat.deliveryMode === "online_on_demand" ||
@@ -324,11 +329,11 @@ export function RetreatsPage({ retreats, now, faqs, testimonials = [] }: Retreat
                         </dt>
                         <dd>
                           <p className="font-medium">
-                            {dateLabels?.dateLabel || "Dates to be announced"}
+                            {workshopWhen?.date || dateLabels?.dateLabel || "Dates to be announced"}
                           </p>
                           {dateLabels ? (
                             <p className="text-muted-foreground mt-1 text-xs">
-                              {dateLabels.timeLabel}
+                              {workshopWhen?.time || dateLabels.timeLabel}
                             </p>
                           ) : null}
                         </dd>

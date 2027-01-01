@@ -54,6 +54,8 @@ import {
 import {
   formatRetreatDate,
   formatRetreatDateTimeRange,
+  getOnlineCancellationNote,
+  getWorkshopWhen,
   getBookableRates,
   getSelectableRates,
 } from "@/lib/retreats/presentation";
@@ -412,6 +414,10 @@ export function RetreatCheckoutPage({
   const isSimpleCheckout = !requiresAccommodation;
   const experienceLabel = selectedEventKind.includes("workshop") ? "workshop" : "retreat";
   const optionLabel = requiresAccommodation ? "room" : "ticket";
+  const describeDate = (date: { startDate: string; endDate: string; timezone?: string }) =>
+    isOnlineExperience
+      ? getWorkshopWhen(date.startDate, date.endDate, date.timezone).full
+      : formatRetreatDateTimeRange(date.startDate, date.endDate, date.timezone);
   const totalPricePence = selectedRatePlan?.totalPricePence ?? selectedRoom?.normalPricePence ?? 0;
   const effectiveTotalPricePence = selectedRatePlan
     ? getEffectiveRetreatRatePricePence(selectedRatePlan)
@@ -719,13 +725,7 @@ export function RetreatCheckoutPage({
                   <div className="flex items-start justify-between gap-3">
                     <span className="text-muted-foreground">Date</span>
                     <span className="max-w-56 text-right">
-                      {selectedDate
-                        ? formatRetreatDateTimeRange(
-                            selectedDate.startDate,
-                            selectedDate.endDate,
-                            selectedDate.timezone
-                          )
-                        : "Select a date"}
+                      {selectedDate ? describeDate(selectedDate) : "Select a date"}
                     </span>
                   </div>
                   <div className="flex items-start justify-between gap-3">
@@ -999,13 +999,7 @@ export function RetreatCheckoutPage({
                   <h2 id="workshop-booking-summary" className="text-2xl">
                     {retreat.title}
                   </h2>
-                  <p>
-                    {formatRetreatDateTimeRange(
-                      selectedDate.startDate,
-                      selectedDate.endDate,
-                      selectedDate.timezone
-                    )}
-                  </p>
+                  <p>{describeDate(selectedDate)}</p>
                   <p className="text-muted-foreground">
                     {isOnlineExperience
                       ? selectedDate.educational
@@ -1049,11 +1043,7 @@ export function RetreatCheckoutPage({
                       >
                         {retreat.dates.map((date) => (
                           <option key={date.id} value={date.id}>
-                            {formatRetreatDateTimeRange(
-                              date.startDate,
-                              date.endDate,
-                              date.timezone
-                            )}
+                            {describeDate(date)}
                           </option>
                         ))}
                       </select>
@@ -1066,7 +1056,7 @@ export function RetreatCheckoutPage({
                         className="underline"
                         href={`/login?redirect=${encodeURIComponent(checkoutPath)}`}
                       >
-                        Sign in to fill your details
+                        Sign in to fill in your details
                       </Link>
                       .
                     </p>
@@ -1111,13 +1101,7 @@ export function RetreatCheckoutPage({
                         >
                           <div className="flex flex-wrap items-center justify-between gap-3">
                             <div>
-                              <p className="text-lg">
-                                {formatRetreatDateTimeRange(
-                                  date.startDate,
-                                  date.endDate,
-                                  date.timezone
-                                )}
-                              </p>
+                              <p className="text-lg">{describeDate(date)}</p>
                               <p className="text-muted-foreground mt-1 text-sm">
                                 Limited to {date.totalSpaces} places
                               </p>
@@ -1853,6 +1837,16 @@ export function RetreatCheckoutPage({
                       </label>
                     )}
 
+                    {isOnlineExperience && selectedDate && effectiveTotalPricePence > 0 ? (
+                      <p className="mt-4 text-sm">
+                        {getOnlineCancellationNote({
+                          startsAt: selectedDate.startDate,
+                          timezone: selectedDate.timezone,
+                          totalPence: effectiveTotalPricePence,
+                          currency: retreat.currency,
+                        })}
+                      </p>
+                    ) : null}
                     <p className="text-muted-foreground mt-4 text-sm">
                       {isSimpleCheckout
                         ? bookingNextSteps

@@ -1,6 +1,10 @@
 import { RefreshWhileWaiting } from "@/components/refresh-while-waiting";
 import { AnalyticsPage } from "@/components/analytics/page";
-import { formatRetreatDate, formatRetreatDateTimeRange } from "@/lib/retreats/presentation";
+import {
+  formatRetreatDate,
+  formatRetreatDateTimeRange,
+  getWorkshopWhen,
+} from "@/lib/retreats/presentation";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import Link from "next/link";
@@ -129,7 +133,11 @@ export default async function Page({
             </div>
             <div>
               <dt className="text-muted-foreground">Date</dt>
-              <dd>{formatRetreatDateTimeRange(state.startsAt, state.endsAt, state.timezone)}</dd>
+              <dd>
+                {state.isOnline
+                  ? getWorkshopWhen(state.startsAt, state.endsAt, state.timezone).full
+                  : formatRetreatDateTimeRange(state.startsAt, state.endsAt, state.timezone)}
+              </dd>
             </div>
             {state.roomLabel ? (
               <div>
