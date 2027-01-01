@@ -1,21 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
-import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
-import path from "node:path";
-import tailwindcss from "@tailwindcss/postcss";
+import { bundlePage } from "./page-bundle";
 
 // The real host and attendee pages, with stand-ins for Daily and the server.
-const require = createRequire(import.meta.url);
-const viteRequire = createRequire(require.resolve("vitest/package.json"));
-const bundlerRequire = createRequire(viteRequire.resolve("vite/package.json"));
-const postcss = bundlerRequire("postcss") as (plugins: unknown[]) => {
-  process: (css: string, options: { from: string }) => Promise<{ css: string }>;
-};
-const { build } = bundlerRequire("esbuild") as {
-  build: (options: Record<string, unknown>) => Promise<{ outputFiles: { text: string }[] }>;
-};
-
 test.use({
   launchOptions: {
     args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
@@ -27,69 +14,15 @@ const PICTURES = process.env.LIVE_TEACHING_PICTURES;
 let script = "";
 let css = "";
 
-const mocks: Record<string, string> = {
-  "@daily-co/daily-js": "export default window.DailyIframe;",
-  "next/link":
-    "import React from 'react'; export default ({children,href,...rest})=><a href={href} {...rest}>{children}</a>;",
-  "next/navigation": "export const useRouter=()=>window.testRouter;",
-  "@/components/dashboard-layout": "export const DashboardLayout=({children})=>children;",
-  "auth-context": "export const useAuth=()=>({user:window.testUser});",
-};
-
 test.beforeAll(async () => {
-  const bundle = await build({
-    stdin: {
-      contents: `
+  ({ script, css } = await bundlePage(`
         import React from 'react';
         import { createRoot } from 'react-dom/client';
         import { DashboardRetreatLive } from './src/views/dashboard/retreat-live';
         import { DashboardRetreatHostLive } from './src/views/dashboard/retreat-host-live';
         const Page = window.testRole === 'host' ? DashboardRetreatHostLive : DashboardRetreatLive;
         createRoot(document.getElementById('root')).render(<main><Page initialData={window.testState} /></main>);
-      `,
-      resolveDir: process.cwd(),
-      loader: "tsx",
-    },
-    bundle: true,
-    write: false,
-    format: "iife",
-    jsx: "automatic",
-    define: { "process.env.NODE_ENV": '"test"' },
-    plugins: [
-      {
-        name: "stand-ins",
-        setup(plugin: {
-          onResolve: (o: { filter: RegExp }, h: (a: { path: string }) => object) => void;
-          onLoad: (
-            o: { filter: RegExp; namespace: string },
-            h: (a: { path: string }) => object
-          ) => void;
-        }) {
-          plugin.onResolve(
-            {
-              filter:
-                /^(@daily-co\/daily-js|next\/(link|navigation)|@\/components\/dashboard-layout)$|auth-context$/,
-            },
-            ({ path: name }) => ({
-              path: name.endsWith("auth-context") ? "auth-context" : name,
-              namespace: "stand-in",
-            })
-          );
-          plugin.onLoad({ filter: /.*/, namespace: "stand-in" }, ({ path: name }) => ({
-            contents: mocks[name],
-            loader: "tsx",
-            resolveDir: process.cwd(),
-          }));
-        },
-      },
-    ],
-  });
-  script = bundle.outputFiles[0].text;
-  css = (
-    await postcss([tailwindcss()]).process(readFileSync("src/styles/index.css", "utf8"), {
-      from: path.resolve("src/styles/index.css"),
-    })
-  ).css;
+      `));
 });
 
 type Requests = { method: string; url: string; body: Record<string, unknown> | null }[];
@@ -111,6 +44,8 @@ async function openRoom(
     teaching?: Record<string, boolean> | null;
     captionsFail?: boolean;
     prepared?: boolean;
+    recorded?: "idle" | "recording";
+    recordingFails?: boolean;
   } = {}
 ) {
   page.on("pageerror", (error) => {
@@ -150,8 +85,9 @@ async function openRoom(
         defaultMicMuted: true,
         defaultCameraOff: true,
         chatEnabled: true,
-        isRecorded: false,
-        recordingState: "idle",
+        isRecorded: Boolean(options.recorded),
+        recordingState: options.recorded || "idle",
+        startsRecordingItself: Boolean(options.recorded && teaching),
         teaching,
         ...(teaching ? { exerciseChecks: false } : {}),
       };
@@ -296,6 +232,13 @@ async function openRoom(
           return reply({ data: { ...body, dailySyncStatus: "synced" } });
         }
         if (url.endsWith("/lifecycle")) {
+          if (/recording/.test(body.action)) {
+            if (options.recordingFails) return reply({ message: "No" }, 409);
+            const recordingState = body.action === "start_recording" ? "recording" : "stopped";
+            room.testState = { ...room.testState, recordingState };
+            room.emit(recordingState === "recording" ? "recording-started" : "recording-stopped");
+            return reply({ recordingState });
+          }
           if (body.action === "start") room.testState = { ...room.testState, roomState: "started" };
           if (/chat/.test(body.action))
             room.testState = { ...room.testState, chatEnabled: body.action === "enable_chat" };
@@ -552,3 +495,71 @@ for (const role of ["host", "attendee"] as const)
       )
     ).toBe(false);
   });
+
+const recordingRequests = (page: Page) =>
+  windowValue(page, (room) =>
+    room.requests.map(({ body }) => body).filter((body) => /recording/.test(String(body?.action)))
+  );
+
+test("recording starts with the workshop, and a host can stop and resume it", async ({ page }) => {
+  await openRoom(page, "host", { prepared: true, recorded: "idle" });
+  await expect(page.getByRole("button", { name: "Start workshop" })).toBeEnabled();
+  expect(await recordingRequests(page)).toEqual([]);
+  await page.getByRole("button", { name: "Start workshop" }).click();
+  await expect(page.getByText("their voice will be in the replay")).toBeVisible();
+  await expect(page.getByText("Recording", { exact: true })).toBeVisible();
+  expect(await recordingRequests(page)).toMatchObject([
+    { action: "start_recording", automatic: true },
+  ]);
+  await expectUsable(page);
+  await picture(page, "6-host-recording");
+  await page.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("button", { name: "Stop workshop recording" }).click();
+  await expect(page.getByText("Not recording", { exact: true })).toBeVisible();
+  await expect(page.getByText("This workshop isn’t being recorded.")).toHaveCount(0);
+  await page.getByRole("button", { name: "Start workshop recording" }).click();
+  await expect(page.getByText("Recording", { exact: true })).toBeVisible();
+
+  // Daily stopping by itself must not go unnoticed.
+  await emit(page, "recording-error");
+  await expect(page.getByText("This workshop isn’t being recorded.")).toBeVisible();
+  await page.getByRole("button", { name: "Start recording again" }).click();
+  await expect(page.getByText("Recording", { exact: true })).toBeVisible();
+  // The room asks by itself only once.
+  expect((await recordingRequests(page)).filter((body) => body?.automatic)).toHaveLength(1);
+});
+
+test("a host is told when recording never starts", async ({ page }) => {
+  await openRoom(page, "host", { recorded: "idle", recordingFails: true });
+  await expect(page.getByText("This workshop isn’t being recorded.")).toBeVisible({
+    timeout: 20_000,
+  });
+  expect(await recordingRequests(page)).toMatchObject([
+    { lastAttempt: false },
+    { lastAttempt: false },
+    { lastAttempt: false },
+    { lastAttempt: true },
+  ]);
+});
+
+test("attendees are told their voice is recorded, and see when it is on", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openRoom(page, "attendee", { recorded: "recording" });
+  await expect(page.getByText("your voice will be in the replay")).toBeVisible();
+  await expect(page.getByText("send your question privately instead")).toBeVisible();
+  await expectUsable(page);
+  await picture(page, "7-attendee-recording-notice");
+  await page.getByRole("button", { name: /join/i }).click();
+  await expect(page.getByText("Recording", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /recording/i })).toHaveCount(0);
+  await expectUsable(page);
+  await emit(page, "recording-stopped");
+  await expect(page.getByText("Not recording", { exact: true })).toBeVisible();
+});
+
+test("an existing recorded workshop keeps its wording and manual recording", async ({ page }) => {
+  await openRoom(page, "host", { teaching: null, recorded: "idle" });
+  await expect(page.getByRole("button", { name: "Start workshop recording" })).toBeVisible();
+  await expect(page.getByText(/^(Recording|Not recording)$/)).toHaveCount(0);
+  expect(await recordingRequests(page)).toEqual([]);
+});

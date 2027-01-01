@@ -1524,7 +1524,7 @@ export function AdminRetreatDetail({
               <CardContent className="space-y-4 text-sm">
                 {section === "delivery" ? (
                   <div>
-                    {retreat.replayAssets[0] ? (
+                    {retreat.replayAssets[0] && !retreat.educational ? (
                       <div className="mt-4 rounded-lg border p-4">
                         <p className="font-medium">Replay</p>
                         <p className="text-muted-foreground mt-1">

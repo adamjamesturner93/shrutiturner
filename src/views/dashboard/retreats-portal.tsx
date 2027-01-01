@@ -25,6 +25,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import type { RetreatBookingDetailDto } from "@/lib/api/types";
+import { WorkshopLibrary } from "@/components/workshop-library";
+import type { WorkshopLibraryDto } from "@/lib/retreats/workshop-replay";
 import { formatEventDates, getEventNoun } from "@/lib/retreats/presentation";
 
 function formatDate(value: string | null) {
@@ -53,8 +55,11 @@ function paymentVariant(status: string): "default" | "secondary" | "outline" | "
 
 export function DashboardRetreatDetail({
   initialData,
+  workshop = null,
 }: {
   initialData?: RetreatBookingDetailDto | null;
+  /** Set only for educational workshops. */
+  workshop?: WorkshopLibraryDto | null;
 }) {
   const { id } = useParams<{ id: string }>();
   const searchParams = useSearchParams();
@@ -323,16 +328,25 @@ export function DashboardRetreatDetail({
             <CardContent className="space-y-3 text-sm leading-relaxed">
               {booking.onlineAccess?.entitled ? (
                 <>
-                  <p className="text-muted-foreground">
-                    Your booking includes protected access to the live workshop. The room opens
-                    shortly before the scheduled start time.
-                  </p>
-                  <Button asChild disabled={!booking.onlineAccess.liveAccessEnabled}>
-                    <Link href={`/dashboard/retreats/${booking.id}/live`}>
-                      Join workshop
-                      <Video className="ml-2 h-4 w-4" />
-                    </Link>
-                  </Button>
+                  {workshop?.ended ? null : (
+                    <>
+                      <p className="text-muted-foreground">
+                        Your booking includes protected access to the live workshop. The room opens
+                        shortly before the scheduled start time.
+                      </p>
+                      <Button asChild disabled={!booking.onlineAccess.liveAccessEnabled}>
+                        <Link href={`/dashboard/retreats/${booking.id}/live`}>
+                          Join workshop
+                          <Video className="ml-2 h-4 w-4" />
+                        </Link>
+                      </Button>
+                    </>
+                  )}
+                  {workshop ? (
+                    <div className={workshop.ended ? "" : "border-t pt-6"}>
+                      <WorkshopLibrary bookingId={booking.id} initial={workshop} />
+                    </div>
+                  ) : null}
                   {booking.onlineAccess.replayAssetId ? (
                     <Button
                       type="button"

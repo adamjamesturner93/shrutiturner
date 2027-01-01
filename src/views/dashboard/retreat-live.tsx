@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { PreJoinLobby } from "@/components/video/pre-join-lobby";
 import { useLiveStatus } from "@/hooks/use-live-status";
 import { LocalMediaPreview } from "@/components/video/local-media-preview";
+import { WorkshopLibrary } from "@/components/workshop-library";
 import { AttendeeQuestionList } from "@/components/workshop-questions";
 import { useWorkshopQuestions } from "@/hooks/use-workshop-questions";
 import type { LiveTeaching } from "@/lib/retreats/educational-settings";
@@ -39,6 +40,8 @@ export type RetreatLiveLanding = {
   focusedPresenterUserId: string | null;
   chatEnabled: boolean;
   isRecorded: boolean;
+  /** Set only for educational workshops. */
+  recordingState?: "idle" | "recording" | "stopped" | "failed" | null;
   peoplePerPage?: number | null;
   teaching?: LiveTeaching | null;
   exerciseChecks?: boolean;
@@ -249,9 +252,11 @@ export function DashboardRetreatLive({
       <StateCard
         title={`${initialData.title} has ended`}
         body={
-          initialData.isRecorded
-            ? "Live joining is now closed. If a replay is made available, you’ll be able to watch it here."
-            : "Live joining is now closed. You can still view your booking details in My Studio."
+          initialData.teaching
+            ? "Thank you for joining. Your replay and files are below, and in your booking."
+            : initialData.isRecorded
+              ? "Live joining is now closed. If a replay is made available, you’ll be able to watch it here."
+              : "Live joining is now closed. You can still view your booking details in My Studio."
         }
       >
         <Button asChild>
@@ -260,6 +265,11 @@ export function DashboardRetreatLive({
         <Button variant="outline" asChild>
           <Link href="/dashboard/events">Back to events</Link>
         </Button>
+        {initialData.teaching ? (
+          <div className="mt-4 w-full">
+            <WorkshopLibrary bookingId={initialData.bookingId} />
+          </div>
+        ) : null}
         {initialData.teaching?.questions ? (
           <EndedQuestions retreatDateId={initialData.retreatDateId} />
         ) : null}
@@ -337,6 +347,7 @@ export function DashboardRetreatLive({
         initialCameraOn={initialCameraOn}
         initialCommunityMode={initialData.displayMode === "gallery"}
         isRecorded={initialData.isRecorded}
+        initialRecording={initialData.recordingState === "recording"}
         chatEnabled={initialData.chatEnabled}
         peoplePerPage={initialData.peoplePerPage}
         teaching={initialData.teaching}
@@ -360,6 +371,8 @@ export function DashboardRetreatLive({
       defaultMicMuted={initialData.defaultMicMuted}
       defaultCameraOff={initialData.defaultCameraOff}
       isRecorded={initialData.isRecorded}
+      recordsVoices={Boolean(initialData.teaching)}
+      takesQuestions={initialData.teaching?.questions}
       chatEnabled={initialData.chatEnabled}
       joinsMuted={Boolean(initialData.teaching)}
       includesExercise={!initialData.teaching || initialData.exerciseChecks !== false}
