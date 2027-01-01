@@ -6,7 +6,7 @@ import { Footer } from "./footer";
 import { ScrollToTop } from "./scroll-to-top";
 import { NewsletterPopup } from "./newsletter";
 import { ReactNode, Suspense, useEffect, useState } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useAuth } from "@/context/auth-context";
 
 interface LayoutProps {
@@ -16,6 +16,8 @@ interface LayoutProps {
 }
 
 const RETRY_MS = 10_000;
+/** Opening a page, or moving through a list, can scroll by itself. That isn't someone reading. */
+const IGNORE_SCROLL_MS = 1_000;
 
 /** Someone using a menu or part-way through a form shouldn't be interrupted. */
 function visitorIsBusy() {
@@ -37,8 +39,10 @@ function NewsletterPopupController({
   const [showPopup, setShowPopup] = useState(false);
   const pathname = usePathname();
   const { isAuthenticated } = useAuth();
+  // Someone on a later page of the blog is already looking for something to read.
+  const laterPage = Number(useSearchParams().get("page")) > 1;
   const canShowPopup =
-    footerVariant === "marketing" && !isAuthenticated && discoveryPages.has(pathname);
+    footerVariant === "marketing" && !isAuthenticated && discoveryPages.has(pathname) && !laterPage;
   useEffect(() => {
     if (!canShowPopup) {
       return;
@@ -47,6 +51,7 @@ function NewsletterPopupController({
     if (newsletterPopupSuppressed()) return;
     let shown = false;
     let retryTimer = 0;
+    const openedAt = Date.now();
     function openPopup() {
       if (
         shown ||
@@ -65,6 +70,7 @@ function NewsletterPopupController({
       setShowPopup(true);
     }
     function handleScroll() {
+      if (Date.now() - openedAt < IGNORE_SCROLL_MS) return;
       const distance = document.documentElement.scrollHeight - window.innerHeight;
       if (distance > 0 && window.scrollY >= distance * 0.45) openPopup();
     }

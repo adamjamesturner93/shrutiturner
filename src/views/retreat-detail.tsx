@@ -22,7 +22,7 @@ import { useEffect, useMemo, useState } from "react";
 import { AlertCircle, ArrowRight, Calendar, Check, Gift, MapPin, X } from "lucide-react";
 import { getScheduleDateLabel, getScheduleDisplayTitle } from "@/lib/retreats/schedule-sections";
 import { RetreatSchedule } from "@/components/retreat-schedule";
-import { RetreatVenueMap } from "@/components/retreat-venue-map";
+import { getVenueAddress, RetreatVenueMap } from "@/components/retreat-venue-map";
 import { RetreatGallery } from "@/components/retreat-gallery";
 import { Layout } from "@/components/layout";
 import { RetreatBedPreference } from "@/components/retreat-bed-preference";
@@ -288,6 +288,8 @@ export function RetreatDetailPage({
   const connection = retreat.slug === "the-nature-of-connection";
   const bullets = (items: string[]) => (stirling ? evenBullets(items) : items);
   const eventPage = retreat.eventPage;
+  const hasIncluded = retreat.included.length > 0;
+  const showsNotIncluded = retreat.notIncluded.length > 0 && !isOnlineExperience;
   const workshop = selectedDate && isLiveOnlineExperience && Boolean(eventPage);
   const single = selectedRoomRatePlans.find((rate) => rate.guestCount === 1);
   const pair = selectedRoomRatePlans.find((rate) => rate.guestCount === 2);
@@ -469,7 +471,16 @@ export function RetreatDetailPage({
   };
 
   const venueTravel =
-    selectedVenue && !isOnlineExperience ? (
+    selectedVenue &&
+    !isOnlineExperience &&
+    [
+      getVenueAddress(selectedVenue),
+      selectedVenue.arrivalInformation,
+      selectedVenue.travelInformation,
+      selectedVenue.travelByTrain,
+      selectedVenue.travelByCar,
+      selectedVenue.localTransferInformation,
+    ].some((text) => text?.trim()) ? (
       <div className="mt-8 border-t pt-8">
         <h3 className="text-2xl">Getting there</h3>
         <RetreatVenueMap venue={selectedVenue} />
@@ -711,9 +722,11 @@ export function RetreatDetailPage({
           <a className="py-2 underline-offset-4 hover:underline" href="#overview">
             Overview
           </a>
-          <a className="py-2 underline-offset-4 hover:underline" href="#included">
-            What’s included
-          </a>
+          {hasIncluded || showsNotIncluded ? (
+            <a className="py-2 underline-offset-4 hover:underline" href="#included">
+              What’s included
+            </a>
+          ) : null}
           <a className="py-2 underline-offset-4 hover:underline" href="#rhythm">
             {requiresAccommodation ? "Daily rhythm" : "Schedule"}
           </a>
@@ -775,42 +788,50 @@ export function RetreatDetailPage({
               </div>
             ) : null}
 
-            <section
-              id="included"
-              className="bg-brand-dark scroll-mt-40 overflow-hidden rounded-[1.85rem] text-white shadow-sm"
-            >
-              <div className="p-7 md:p-9">
-                <p className="mb-3 text-sm tracking-[0.16em] uppercase">
-                  {connection ? "Your morning" : isWorkshop ? "Your workshop" : "Your time away"}
-                </p>
-                <h2 className="text-3xl md:text-4xl">
-                  {eventPage?.includedHeading || "What's included"}
-                </h2>
-                <ul className="mt-7 grid gap-x-7 gap-y-5 md:grid-cols-2">
-                  {bullets(retreat.included).map((item) => (
-                    <li key={item} className="flex items-start gap-3">
-                      <span className="mt-0.5 rounded-full bg-white/15 p-1">
-                        <Check aria-hidden="true" className="h-4 w-4" />
-                      </span>
-                      <span className="leading-relaxed">{item}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-              {retreat.notIncluded.length > 0 && !isOnlineExperience ? (
-                <div className="border-t border-white/20 bg-white/5 p-7 md:px-9">
-                  <h3 className="mb-4 text-xl">Not included</h3>
-                  <ul className="grid gap-3 md:grid-cols-2">
-                    {bullets(retreat.notIncluded).map((item) => (
-                      <li key={item} className="flex items-start gap-3">
-                        <X aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0" />
-                        <span>{item}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ) : null}
-            </section>
+            {hasIncluded || showsNotIncluded ? (
+              <section
+                id="included"
+                className="bg-brand-dark scroll-mt-40 overflow-hidden rounded-[1.85rem] text-white shadow-sm"
+              >
+                {hasIncluded ? (
+                  <div className="p-7 md:p-9">
+                    <p className="mb-3 text-sm tracking-[0.16em] uppercase">
+                      {connection
+                        ? "Your morning"
+                        : isWorkshop
+                          ? "Your workshop"
+                          : "Your time away"}
+                    </p>
+                    <h2 className="text-3xl md:text-4xl">
+                      {eventPage?.includedHeading || "What's included"}
+                    </h2>
+                    <ul className="mt-7 grid gap-x-7 gap-y-5 md:grid-cols-2">
+                      {bullets(retreat.included).map((item) => (
+                        <li key={item} className="flex items-start gap-3">
+                          <span className="mt-0.5 rounded-full bg-white/15 p-1">
+                            <Check aria-hidden="true" className="h-4 w-4" />
+                          </span>
+                          <span className="leading-relaxed">{item}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+                {showsNotIncluded ? (
+                  <div className="border-t border-white/20 bg-white/5 p-7 md:px-9">
+                    <h3 className="mb-4 text-xl">Not included</h3>
+                    <ul className="grid gap-3 md:grid-cols-2">
+                      {bullets(retreat.notIncluded).map((item) => (
+                        <li key={item} className="flex items-start gap-3">
+                          <X aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0" />
+                          <span>{item}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+              </section>
+            ) : null}
 
             <section
               className="bg-background rounded-2xl border p-6"
