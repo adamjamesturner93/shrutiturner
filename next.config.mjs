@@ -1,3 +1,5 @@
+import { maintenanceRewrites } from "./src/lib/maintenance.mjs";
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   distDir: process.env.NEXT_DIST_DIR || ".next",
@@ -11,6 +13,9 @@ const nextConfig = {
       { source: "/programmes", destination: "/coaching", permanent: false },
       { source: "/programmes/:path+", destination: "/coaching", permanent: false },
     ];
+  },
+  rewrites() {
+    return { beforeFiles: maintenanceRewrites(process.env), afterFiles: [], fallback: [] };
   },
   async headers() {
     const noindex = [{ key: "X-Robots-Tag", value: "noindex, nofollow" }];

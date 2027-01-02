@@ -12,7 +12,11 @@ export const POST = handleApiRoute(
       return apiOk({ requestId: result.id, deleted: true });
     } catch (error) {
       if (error instanceof Error && error.message === "PRIVACY_DELETION_BLOCKED") {
-        throw badRequest("Account deletion is currently blocked due to an active legal hold.");
+        throw badRequest(
+          error.cause === "Active legal hold"
+            ? "Your deletion request is paused, because we need to keep your information for a legal reason. Please email shruti@shrutiturner.co.uk if you have any questions."
+            : "We can't delete your account automatically at the moment. Please email shruti@shrutiturner.co.uk and we'll help."
+        );
       }
       throw error;
     }

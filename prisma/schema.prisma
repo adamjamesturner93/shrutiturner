@@ -386,6 +386,8 @@ model User {
   deletedAt                        DateTime?
   legalHoldUntil                   DateTime?
   legalHoldReason                  String?
+  /// Last login or use of the site while logged in, updated at most once a day.
+  lastActiveAt                     DateTime  @default(now())
   createdAt                        DateTime  @default(now())
   updatedAt                        DateTime  @updatedAt
 
@@ -435,6 +437,8 @@ model User {
   lifecycleActions                UserLifecycleEvent[]              @relation("UserLifecycleActor")
   platformSettingsUpdates         PlatformSetting[]                 @relation("PlatformSettingUpdatedBy")
   billingDisputeCases             BillingDisputeCase[]              @relation("BillingDisputeUser")
+
+  @@index([lastActiveAt])
 }
 
 model PolicyDocumentVersion {
@@ -2026,4 +2030,84 @@ model OfferingClearance {
   user           User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, offeringKey])
+}
+
+enum ParticipationRecordType {
+  /// Something the person had a place on. The only type with an end date.
+  activity
+  coaching_change
+  health_declaration
+  booking_health
+  exercise_clearance
+  acceptance
+}
+
+/// Someone who has taken part in exercise. Deliberately not linked to User, so it outlasts an account.
+model ParticipationPerson {
+  id           String    @id @default(cuid())
+  userId       String?   @unique
+  email        String
+  nameKey      String
+  firstName    String?
+  lastName     String?
+  phone        String?
+  dob          DateTime?
+  /// True when this might be the same person as another record. Never joined automatically.
+  needsReview  Boolean   @default(false)
+  reviewReason String?
+  /// Set when Shruti confirms this is the same person as another record. Both are kept as copied.
+  joinedToId   String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  records  ParticipationRecord[]
+  joinedTo ParticipationPerson?  @relation("SamePerson", fields: [joinedToId], references: [id], onDelete: SetNull)
+  joined   ParticipationPerson[] @relation("SamePerson")
+
+  @@index([email])
+  @@index([needsReview])
+  @@index([joinedToId])
+}
+
+/// Stops all deletion for someone until it is lifted. It never ends by itself.
+/// Matched by account or email, so it also covers people without an account.
+model LegalHold {
+  id              String    @id @default(cuid())
+  userId          String?
+  email           String
+  name            String?
+  reason          String
+  /// False when there's a legal reason not to tell them that their deletion request is paused.
+  tellPerson      Boolean   @default(true)
+  reviewOn        DateTime
+  createdByUserId String
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  liftedAt        DateTime?
+  liftedByUserId  String?
+  liftReason      String?
+
+  @@index([userId])
+  @@index([email])
+  @@index([liftedAt])
+}
+
+/// A copy made at the time, so later changes to an account or event don't alter it.
+model ParticipationRecord {
+  id         String                  @id @default(cuid())
+  personId   String
+  type       ParticipationRecordType
+  /// Where the copy came from, so that nothing is copied twice.
+  sourceKey  String                  @unique
+  occurredAt DateTime
+  /// For activities only. Empty while coaching continues.
+  endsAt     DateTime?
+  dataJson   Json
+  createdAt  DateTime                @default(now())
+  updatedAt  DateTime                @updatedAt
+
+  person ParticipationPerson @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@index([personId, type])
+  @@index([type, endsAt])
 }

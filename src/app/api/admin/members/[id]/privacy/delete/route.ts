@@ -35,7 +35,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
     }
     if (error instanceof Error && error.message === "PRIVACY_DELETION_BLOCKED") {
       return NextResponse.json(
-        { message: "Deletion is blocked by an active dispute hold." },
+        { message: "Deletion is blocked by a legal hold or an open payment dispute." },
         { status: 409 }
       );
     }

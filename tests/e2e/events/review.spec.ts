@@ -273,7 +273,8 @@ test.describe("The Nature of Connection", () => {
       [1, "£35"],
       [2, "£50"],
     ] as const) {
-      await page.goto(`/retreats/${connectionSlug}/checkout?guests=${guests}`);
+      // Links on the site always name the ticket type as well as the number of people.
+      await page.goto(`/retreats/${connectionSlug}/checkout?room=standard&guests=${guests}`);
       await pay(price);
     }
   });
