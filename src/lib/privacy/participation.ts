@@ -3,11 +3,13 @@ import "server-only";
 import { createHash } from "node:crypto";
 import type { ParticipationRecordType, Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
+import { addMonths } from "@/lib/privacy/activity";
+import { RETENTION } from "@/lib/privacy/periods";
 
 /** Bookings in these states held a place. A cancelled one counts only if the event had started. */
 const HELD_PLACE = ["deposit_paid", "balance_due", "paid_in_full"] as const;
 const CANCELLED = ["cancelled", "refunded"] as const;
-const REDACTED_EMAIL = "@redacted.invalid";
+export const REDACTED_EMAIL = "@redacted.invalid";
 
 type Tx = Prisma.TransactionClient;
 
@@ -233,11 +235,15 @@ const attendeeInclude = {
 
 type Attendee = Prisma.RetreatAttendeeGetPayload<{ include: typeof attendeeInclude }>;
 
+/** Older activities aren't copied, or a record deleted after its 3 years would come straight back. */
+const tooOldToCopy = (now: Date) => addMonths(now, -12 * RETENTION.participationYears);
+
 /** Everyone with a place on an event with exercise that has started, unless cancelled beforehand. */
 function startedEventPlaces(now: Date) {
   return {
     retreatDate: {
       startsAt: { lte: now },
+      endsAt: { gt: tooOldToCopy(now) },
       // The same rule as needsExerciseChecks: only an educational workshop can be without exercise.
       NOT: { educationalFeatures: true, requiresOfferingClearance: false },
     },
@@ -436,8 +442,22 @@ class ReportOnly extends Error {}
  * Copies what's needed for a claim, for everyone who has taken part in exercise. Safe to run again:
  * it adds only what's missing. With `reportOnly`, it counts what it would add and saves nothing.
  */
-export async function captureParticipation(options: { now?: Date; reportOnly?: boolean } = {}) {
+export async function captureParticipation(
+  options: {
+    now?: Date;
+    reportOnly?: boolean;
+    /** Only this person's own places and coaching. */
+    only?: { userId: string; email: string };
+  } = {}
+) {
   const now = options.now || new Date();
+  const { only } = options;
+  const isThem = only && {
+    OR: [
+      { userId: only.userId },
+      { userId: null, email: { equals: only.email, mode: "insensitive" as const } },
+    ],
+  };
   const counts: Counts = {
     activities: 0,
     peopleAdded: 0,
@@ -449,7 +469,7 @@ export async function captureParticipation(options: { now?: Date; reportOnly?: b
 
   const bookings = (
     await db.retreatBooking.findMany({
-      where: startedEventPlaces(now),
+      where: { ...startedEventPlaces(now), ...(isThem ? { attendees: { some: isThem } } : {}) },
       select: {
         id: true,
         attendeeCount: true,
@@ -457,7 +477,7 @@ export async function captureParticipation(options: { now?: Date; reportOnly?: b
         cancelledAt: true,
         retreatDate: { select: { startsAt: true } },
         attendees: {
-          where: { NOT: { email: { endsWith: REDACTED_EMAIL } } },
+          where: { NOT: { email: { endsWith: REDACTED_EMAIL } }, ...isThem },
           select: { id: true, status: true },
         },
         _count: { select: { attendees: true } },
@@ -479,10 +499,18 @@ export async function captureParticipation(options: { now?: Date; reportOnly?: b
   const clients = await db.coachingClientProfile.findMany({
     where: {
       user: { deletedAt: null },
+      ...(only ? { userId: only.userId } : {}),
       OR: [
         { startDate: { lte: now } },
         { startDate: null, status: { in: ["active", "paused", "completed"] } },
       ],
+      NOT: {
+        status: "completed",
+        OR: [
+          { completedAt: { lte: tooOldToCopy(now) } },
+          { completedAt: null, updatedAt: { lte: tooOldToCopy(now) } },
+        ],
+      },
     },
     select: { id: true },
     orderBy: { createdAt: "asc" },

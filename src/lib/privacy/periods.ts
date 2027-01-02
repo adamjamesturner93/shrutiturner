@@ -6,6 +6,13 @@ export const RETENTION = {
   paymentYears: 3,
   eventPracticalMonths: 6,
   declinedEnquiryMonths: 6,
+  contactMonths: 12,
+  emailRecordMonths: 12,
+  workshopQuestionMonths: 12,
+  /** For accounts deleted before the newer rules, which promised this. */
+  deletedAccountMonths: 6,
+  /** Longer than any backup is kept. */
+  deletionListDays: 90,
   liveChatDays: 30,
   dataDownloadDays: 30,
   firstWarningDays: 30,

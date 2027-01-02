@@ -392,6 +392,7 @@ model User {
   updatedAt                        DateTime  @updatedAt
 
   offeringClearances OfferingClearance[]
+  inactivityNotice   InactivityNotice?
 
   accounts Account[]
   sessions Session[]
@@ -2110,4 +2111,48 @@ model ParticipationRecord {
 
   @@index([personId, type])
   @@index([type, endsAt])
+}
+
+/// Warnings sent before an account is deleted for inactivity. Removed if they come back.
+model InactivityNotice {
+  userId        String    @id
+  /// The last activity the warnings are about. A later one cancels them.
+  inactiveSince DateTime
+  deleteOn      DateTime?
+  firstSentAt   DateTime?
+  finalSentAt   DateTime?
+  /// Why a warning couldn't be sent. The account isn't deleted while this is set.
+  problem       String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([deleteOn])
+}
+
+/// What was deleted and when. Never holds names or health information.
+model DeletionLog {
+  id        String   @id @default(cuid())
+  rule      String
+  count     Int
+  /// For a whole account only. The ID means nothing once the account is gone.
+  accountId String?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+/// Something to delete or stop by hand at another company. The name and email go once it's done.
+model OutsideDeletionTask {
+  id           String    @id @default(cuid())
+  service      String
+  instruction  String
+  name         String?
+  email        String?
+  createdAt    DateTime  @default(now())
+  doneAt       DateTime?
+  doneByUserId String?
+
+  @@index([doneAt])
 }

@@ -2,22 +2,16 @@ import { createHash } from "node:crypto";
 import { PrivacyRequestStatus, PrivacyRequestType, Prisma } from "@prisma/client";
 import { createAdminActionLog } from "@/lib/admin/action-log-service";
 import { db } from "@/lib/db";
+import { forgetAccount } from "@/lib/privacy/account-status";
+import { addMonths, getActivity } from "@/lib/privacy/activity";
+import { anonymisedEmail, areDeletionRulesOn, eraseAccount } from "@/lib/privacy/erase";
 import { findAccountHold } from "@/lib/privacy/holds";
+import { RETENTION } from "@/lib/privacy/periods";
 import { createZipArchive } from "@/lib/privacy/zip";
 import { recordUserLifecycleEvent } from "@/lib/user-lifecycle";
 
 function buildChecksum(value: string) {
   return createHash("sha256").update(value).digest("hex");
-}
-
-function anonymizedEmail(userId: string) {
-  return `deleted+${userId}@redacted.invalid`;
-}
-
-function addMonths(date: Date, months: number) {
-  const next = new Date(date);
-  next.setUTCMonth(next.getUTCMonth() + months);
-  return next;
 }
 
 function toJsonString(value: unknown) {
@@ -383,25 +377,27 @@ export async function downloadPrivacyExportRequest(requestId: string) {
 }
 
 export async function previewPrivacyDeletion(userId: string) {
-  const [openDisputes, sessions, healthProfile, retreatBookings, hold] = await Promise.all([
-    db.billingDisputeCase.count({
-      where: {
-        userId,
-        status: "open",
-      },
-    }),
-    db.session.count({ where: { userId } }),
-    db.healthProfile.findUnique({
-      where: { userId },
-      select: { id: true },
-    }),
-    db.retreatBooking.count({
-      where: {
-        OR: [{ purchaserUserId: userId }, { attendeeUserId: userId }],
-      },
-    }),
-    findAccountHold(userId),
-  ]);
+  const [openDisputes, sessions, healthProfile, retreatBookings, hold, activity] =
+    await Promise.all([
+      db.billingDisputeCase.count({
+        where: {
+          userId,
+          status: "open",
+        },
+      }),
+      db.session.count({ where: { userId } }),
+      db.healthProfile.findUnique({
+        where: { userId },
+        select: { id: true },
+      }),
+      db.retreatBooking.count({
+        where: {
+          OR: [{ purchaserUserId: userId }, { attendeeUserId: userId }],
+        },
+      }),
+      findAccountHold(userId),
+      getActivity(userId),
+    ]);
 
   const activeLegalHold = hold ? "Active legal hold" : null;
 
@@ -411,36 +407,53 @@ export async function previewPrivacyDeletion(userId: string) {
     /** False when they mustn't be told about a hold. */
     tellPerson: hold?.tellPerson ?? true,
     blockReason: activeLegalHold || (openDisputes > 0 ? "Active dispute hold" : null),
+    /** What they still have. They can't delete the account themselves until it's finished. */
+    current: activity.current,
+    hasLiveSubscription: activity.hasLiveSubscription,
     summary: {
       authSessions: sessions,
       hasHealthProfile: Boolean(healthProfile),
       retreatBookings,
     },
     deletes: [
-      "Active Auth.js sessions",
-      "Immediate account access and live sessions",
-      "Questions asked in workshops, and their answers",
+      "Every way to log in, including Google",
+      "Profile, photo and preferences",
+      "Questions, chat messages and attendance from live events",
+      "Content of emails sent to them or about them",
+      ...(areDeletionRulesOn()
+        ? ["Health declarations, exercise clearance and the terms they accepted"]
+        : []),
     ],
     anonymises: [
-      "Core account profile fields",
-      "Retreat booking personal and health fields",
-      "Coaching application answers and notes",
-      "Contact submissions",
-      "Newsletter subscriber identity",
+      "Their own details on bookings and gifts",
+      "Coaching enquiries and contact messages",
+      "Newsletter subscription, which ends",
+      "Blog comments, which stay without a name",
     ],
     preserves: [
-      "Health declarations and revisions for up to 6 months after deletion",
-      "Legal acceptance records for up to 6 months after deletion",
-      "Finance and payment records",
-      "Dispute and audit trails",
-      "Booking identifiers",
-      "Privacy request records",
+      ...(areDeletionRulesOn()
+        ? [
+            `If they took part in exercise, the private record for ${RETENTION.participationYears} years after their last activity ended`,
+            `Payment records for ${RETENTION.paymentYears} years`,
+          ]
+        : [
+            "Health declarations and accepted terms for up to 6 months after deletion",
+            "Payment records",
+          ]),
+      "Dispute and audit records",
+      "Requests they made about their information",
     ],
   };
 }
 
+/**
+ * Deletes an account because someone asked. People can't delete their own while they still have
+ * something booked, paid for or open. Shruti can, if they insist.
+ */
 export async function executePrivacyDeletion(actorUserId: string, userId: string) {
   const preview = await previewPrivacyDeletion(userId);
+  if (!preview.blocked && actorUserId === userId && preview.current.length)
+    throw new Error("PRIVACY_DELETION_CURRENT", { cause: preview.current });
   // This is included if they download their information.
   const blockReason =
     preview.blocked && !preview.tellPerson ? "Needs Shruti's help" : preview.blockReason;
@@ -467,122 +480,17 @@ export async function executePrivacyDeletion(actorUserId: string, userId: string
     throw new Error("PRIVACY_DELETION_BLOCKED", { cause: blockReason });
   }
 
-  const replacementEmail = anonymizedEmail(userId);
   const executedAt = new Date();
-  const retainedUntil = addMonths(executedAt, 6);
-
-  await db.$transaction(async (tx) => {
-    await tx.session.deleteMany({
-      where: { userId },
-    });
-
-    // People may mention their health in a question, so none of the text is kept.
-    await tx.workshopQuestion.deleteMany({ where: { askerUserId: userId } });
-
-    await tx.coachingApplication.updateMany({
-      where: { userId },
-      data: {
-        applicantName: "Deleted User",
-        applicantFirstName: "Deleted",
-        applicantLastName: "User",
-        applicantEmail: replacementEmail,
-        answersJson: {},
-        adminNotes: null,
-        decisionReason: null,
-        enquiryConsentText: null,
-        consultationNotes: null,
-      },
-    });
-
-    await tx.contactSubmission.updateMany({
-      where: { userId },
-      data: {
-        firstName: "Deleted",
-        lastName: "User",
-        email: replacementEmail,
-        conditions: null,
-        howFound: null,
-        message: "[deleted]",
-      },
-    });
-
-    await tx.newsletterSubscriber.updateMany({
-      where: { userId },
-      data: {
-        email: replacementEmail,
-        status: "unsubscribed",
-        unsubscribedAt: executedAt,
-      },
-    });
-
-    await tx.retreatBooking.updateMany({
-      where: {
-        OR: [{ purchaserUserId: userId }, { attendeeUserId: userId }],
-      },
-      data: {
-        purchaserFirstName: "Deleted",
-        purchaserLastName: "User",
-        purchaserEmail: replacementEmail,
-        attendeeFirstName: "Deleted",
-        attendeeLastName: "User",
-        attendeeEmail: replacementEmail,
-        phone: "",
-        emergencyContactName: "",
-        emergencyContactPhone: "",
-        dietaryRequirements: null,
-        medicalConditions: null,
-        mobilityNeeds: null,
-        guestTwoFirstName: null,
-        guestTwoLastName: null,
-        guestTwoEmail: null,
-        guestTwoDietaryRequirements: null,
-      },
-    });
-
-    await tx.retreatAttendee.updateMany({
-      where: { userId },
-      data: {
-        firstName: "Deleted",
-        lastName: "User",
-        displayName: "Deleted User",
-        email: replacementEmail,
-        claimToken: null,
-        dietaryRequirements: null,
-        mobilityNeeds: null,
-        phone: null,
-        emergencyContactName: null,
-        emergencyContactPhone: null,
-        practicalConfirmedAt: null,
-      },
-    });
-
-    await tx.user.update({
-      where: { id: userId },
-      data: {
-        firstName: null,
-        lastName: null,
-        name: "Deleted User",
-        email: replacementEmail,
-        deletedAt: executedAt,
-        image: null,
-        dob: null,
-        gender: null,
-        ethnicity: null,
-        heardAboutSource: null,
-        heardAboutDetail: null,
-        adminNotes: null,
-        instructorProfileEntryId: null,
-      },
-    });
-
-    await tx.privacyRequest.update({
-      where: { id: request.id },
-      data: {
-        status: PrivacyRequestStatus.completed,
-        executedAt,
-      },
-    });
+  await eraseAccount(userId, {
+    reason: "request",
+    now: executedAt,
+    alsoDo: (tx) =>
+      tx.privacyRequest.update({
+        where: { id: request.id },
+        data: { status: PrivacyRequestStatus.completed, executedAt },
+      }),
   });
+  forgetAccount(userId);
 
   await createAdminActionLog({
     actorUserId,
@@ -591,9 +499,13 @@ export async function executePrivacyDeletion(actorUserId: string, userId: string
     targetId: request.id,
     metadataJson: {
       userId,
-      replacementEmail,
-      retainedUntil: retainedUntil.toISOString(),
-      retainedData: ["acceptance_events", "health_profile"],
+      replacementEmail: anonymisedEmail(userId),
+      ...(areDeletionRulesOn()
+        ? {}
+        : {
+            retainedUntil: addMonths(executedAt, RETENTION.deletedAccountMonths).toISOString(),
+            retainedData: ["acceptance_events", "health_profile"],
+          }),
     },
   });
 
@@ -601,9 +513,7 @@ export async function executePrivacyDeletion(actorUserId: string, userId: string
     eventType: "user_deleted",
     userId,
     actorUserId,
-    payload: {
-      replacementEmail,
-    },
+    payload: { replacementEmail: anonymisedEmail(userId) },
   }).catch(() => null);
 
   return db.privacyRequest.findUniqueOrThrow({

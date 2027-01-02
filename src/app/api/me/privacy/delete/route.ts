@@ -11,6 +11,13 @@ export const POST = handleApiRoute(
       const result = await executePrivacyDeletion(sessionUser.id, sessionUser.id);
       return apiOk({ requestId: result.id, deleted: true });
     } catch (error) {
+      if (error instanceof Error && error.message === "PRIVACY_DELETION_CURRENT") {
+        const current = error.cause as string[];
+        throw badRequest(
+          `You still have: ${current.join("; ")}. Please finish or cancel this first, or email shruti@shrutiturner.co.uk and we'll help.`,
+          { current }
+        );
+      }
       if (error instanceof Error && error.message === "PRIVACY_DELETION_BLOCKED") {
         throw badRequest(
           error.cause === "Active legal hold"

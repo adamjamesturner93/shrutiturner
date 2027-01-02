@@ -11,6 +11,7 @@ import { recordFailedLoginAttempt } from "@/lib/auth-security";
 import { db } from "@/lib/db";
 import { env, getAdminEmailAllowlist } from "@/lib/env";
 import { isOwnerAdminRole, isStaffAdminRole } from "@/lib/authz/roles";
+import { isAccountDeleted } from "@/lib/privacy/account-status";
 import { recordLastActive } from "@/lib/privacy/last-active";
 import { recordUserLifecycleEvent } from "@/lib/user-lifecycle";
 
@@ -203,7 +204,11 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       if (user) {
         token.id = String(user.id || token.sub || "");
         token.role = (user.role as UserRole | undefined) || "member";
+        return token;
       }
+      // Returning null logs them out.
+      const id = String(token.id || token.sub || "");
+      if (id && (await isAccountDeleted(id))) return null;
       return token;
     },
     async signIn({ user, account }) {

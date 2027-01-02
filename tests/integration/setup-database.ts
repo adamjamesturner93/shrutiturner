@@ -1,3 +1,5 @@
 import { resetTestDatabase } from "../../scripts/test-db.mjs";
 
-export default resetTestDatabase;
+export default function setup() {
+  return resetTestDatabase({ separate: true });
+}

@@ -44,6 +44,13 @@ const registry: RegisteredJob[] = [
       }),
   },
   {
+    jobName: "deletion_rules",
+    triggerTypes: [ScheduledJobTriggerType.cron, ScheduledJobTriggerType.manual],
+    // The report is safe anywhere. Deleting and emailing people are not.
+    previewSafe: env.DELETION_RULES !== "on",
+    run: async () => (await import("@/lib/privacy/deletion-rules")).runDeletionRules(),
+  },
+  {
     jobName: "scheduled_job_runtime_cleanup",
     triggerTypes: [ScheduledJobTriggerType.cron, ScheduledJobTriggerType.manual],
     previewSafe: true,
@@ -80,6 +87,7 @@ export const DAILY_JOBS = [
   "transactional_email_retry",
   "billing_metrics_refresh",
   "participation_records",
+  "deletion_rules",
   "scheduled_job_runtime_cleanup",
 ];
 

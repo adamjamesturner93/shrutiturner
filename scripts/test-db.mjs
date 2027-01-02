@@ -2,6 +2,7 @@
 // It never reads .env, so it cannot reach the development database or a remote one.
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
+import pg from "pg";
 
 const defaultUrl = "postgresql://postgres:postgres@127.0.0.1:5436/shrutiturner_test";
 
@@ -26,11 +27,34 @@ export function pointAtTestDatabase() {
 const run = (command, ...args) => execFileSync(command, args, { stdio: "inherit" });
 const compose = (...args) => run("docker", "compose", "-f", "docker-compose.test.yml", ...args);
 
-export function resetTestDatabase() {
+/**
+ * An empty copy for tests that act on everyone at once, such as deletion. They'd otherwise change
+ * what other tests are using.
+ */
+export const separateDatabaseUrl = () => testDatabaseUrl().replace(/_test$/, "_separate_test");
+
+async function copyForSeparateTests() {
+  const nameOf = (url) => `"${new URL(url).pathname.slice(1)}"`;
+  const admin = new URL(testDatabaseUrl());
+  admin.pathname = "/postgres";
+  const client = new pg.Client({ connectionString: admin.href });
+  await client.connect();
+  try {
+    await client.query(`DROP DATABASE IF EXISTS ${nameOf(separateDatabaseUrl())} WITH (FORCE)`);
+    await client.query(
+      `CREATE DATABASE ${nameOf(separateDatabaseUrl())} TEMPLATE ${nameOf(testDatabaseUrl())}`
+    );
+  } finally {
+    await client.end();
+  }
+}
+
+export async function resetTestDatabase({ separate = false } = {}) {
   pointAtTestDatabase();
   if (!process.env.TEST_DATABASE_URL) compose("up", "-d", "--wait");
   run("pnpm", "exec", "prisma", "db", "execute", "--file", "scripts/sql/empty-test-db.sql");
   run("pnpm", "exec", "prisma", "migrate", "deploy");
+  if (separate) await copyForSeparateTests();
   run("pnpm", "exec", "tsx", "prisma/seed.ts");
   run("pnpm", "exec", "tsx", "tests/helpers/seed-workshop.ts");
 }
@@ -38,10 +62,10 @@ export function resetTestDatabase() {
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const action = process.argv[2];
   if (action === "up") compose("up", "-d", "--wait");
-  else if (action === "reset") resetTestDatabase();
+  else if (action === "reset") await resetTestDatabase();
   else if (action === "dev") {
     // The website on the test database, for the browser suites that expect it on port 3000.
-    resetTestDatabase();
+    await resetTestDatabase();
     run("pnpm", "exec", "next", "dev");
   } else if (action === "down") compose("down", "-v");
   else throw new Error("Use: node scripts/test-db.mjs up | reset | dev | down");
