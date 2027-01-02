@@ -393,6 +393,8 @@ model User {
 
   offeringClearances OfferingClearance[]
   inactivityNotice   InactivityNotice?
+  consentChoices     ConsentChoice[]
+  healthCounted      HealthCounted[]
 
   accounts Account[]
   sessions Session[]
@@ -1550,7 +1552,7 @@ model RetreatAttendee {
   dietaryRequirements   String?
   mobilityNeeds         String?
   practicalConfirmedAt  DateTime?
-  /// Set by Shruti when someone with a place didn't come. Used only for the anonymous totals.
+  /// Set by Shruti when someone with a place didn't come. They get no lasting record and aren't counted.
   didNotAttendAt        DateTime?
   invitationQueuedAt    DateTime?
   createdAt             DateTime              @default(now())
@@ -2060,8 +2062,6 @@ model ParticipationPerson {
   reviewReason      String?
   /// Set when Shruti confirms this is the same person as another record. Both are kept as copied.
   joinedToId        String?
-  /// When they withdrew health consent. Later health totals leave them out unless they agree again.
-  healthWithdrawnAt DateTime?
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
@@ -2111,10 +2111,57 @@ model ParticipationRecord {
   createdAt  DateTime                @default(now())
   updatedAt  DateTime                @updatedAt
 
-  person ParticipationPerson @relation(fields: [personId], references: [id], onDelete: Cascade)
+  /// The activity this copy belongs to. They are deleted together. Empty for the activity itself.
+  activityId String?
+
+  person   ParticipationPerson   @relation(fields: [personId], references: [id], onDelete: Cascade)
+  activity ParticipationRecord?  @relation("ActivityCopies", fields: [activityId], references: [id], onDelete: Cascade)
+  copies   ParticipationRecord[] @relation("ActivityCopies")
 
   @@index([personId, type])
   @@index([type, endsAt])
+  @@index([activityId])
+}
+
+/// An optional choice someone made. Every answer is kept, and the newest one counts.
+model ConsentChoice {
+  id        String   @id @default(cuid())
+  userId    String
+  purpose   String
+  /// What it's for, such as one event. Empty when it applies everywhere.
+  scope     String   @default("")
+  agreed    Boolean
+  /// The words they saw.
+  statement String   @db.Text
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose, scope, createdAt])
+  @@index([purpose, scope])
+}
+
+/// This year's health counts so far. Never shown, and deleted once the year's totals are saved.
+model HealthTally {
+  year           Int
+  service        String
+  asked          Int
+  conditionsJson Json
+
+  @@id([year, service])
+}
+
+/// Who is already in the counts, so nobody is counted twice. Never says what they answered.
+model HealthCounted {
+  userId  String
+  /// 0 for the all-time count.
+  year    Int
+  service String
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, year, service])
+  @@index([year])
 }
 
 /// Warnings sent before an account is deleted for inactivity. Removed if they come back.

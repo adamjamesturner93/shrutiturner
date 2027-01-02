@@ -2,11 +2,13 @@ import "server-only";
 
 import type { Prisma } from "@prisma/client";
 import { HEALTH_CATEGORIES } from "@/data/health-profile-data";
-import { TOTALS_CONSENT_VERSION } from "@/data/legal-documents";
 import { createAdminActionLog } from "@/lib/admin/action-log-service";
 import { badRequest, notFound } from "@/lib/api/errors";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
+import { ATTENDANCE_WAIT_MS, knowsWhoJoined, tookPart } from "@/lib/privacy/attendance";
+import { findAgreed } from "@/lib/privacy/choices";
+import { REDACTED_EMAIL } from "@/lib/privacy/participation";
 import {
   getChosenConditions,
   showCondition,
@@ -15,8 +17,6 @@ import {
 } from "@/lib/privacy/totals-rules";
 import { needsExerciseChecks } from "@/lib/retreats/educational-settings";
 
-/** Gives Shruti a week to say who didn't come. */
-const WAIT_MS = 7 * 24 * 60 * 60 * 1000;
 const HELD_PLACE = ["deposit_paid", "balance_due", "paid_in_full"] as const;
 
 const SERVICES: Record<string, string> = {
@@ -31,108 +31,6 @@ const SERVICES: Record<string, string> = {
 const areTotalsOn = () => env.ANONYMOUS_TOTALS === "on";
 
 const startOfYear = (year: number) => new Date(Date.UTC(year, 0, 1));
-
-const personSelect = {
-  id: true,
-  joinedToId: true,
-  userId: true,
-  email: true,
-  healthWithdrawnAt: true,
-  records: {
-    where: { type: { in: ["activity", "health_declaration", "acceptance"] } },
-    select: { type: true, sourceKey: true, occurredAt: true, endsAt: true, dataJson: true },
-  },
-} satisfies Prisma.ParticipationPersonSelect;
-type Row = Prisma.ParticipationPersonGetPayload<{ select: typeof personSelect }>;
-
-/** One person, including any records that Shruti confirmed are also them. Never saved. */
-type Person = {
-  userIds: Set<string>;
-  emails: Set<string>;
-  activities: Array<{
-    service: string;
-    attendeeId: string | null;
-    /** They were seen in the live room, even if that record has since been deleted. */
-    joinedRoom: boolean;
-    from: Date;
-    to: Date | null;
-  }>;
-  declarations: Array<{ at: Date; conditions: string[] }>;
-  /** When they agreed that their health information may be counted. */
-  agreedAt: Date | null;
-};
-
-const asObject = (value: unknown) => (value || {}) as Record<string, unknown>;
-
-/** The only place that decides whose health information may be counted. */
-function getAgreedAt(rows: Row[]) {
-  if (!TOTALS_CONSENT_VERSION) return null;
-  const withdrawnAt = Math.max(...rows.map((row) => row.healthWithdrawnAt?.getTime() || 0));
-  const agreed = rows
-    .flatMap(({ records }) => records)
-    .filter(({ type, dataJson, occurredAt }) => {
-      const { agreement, version, acceptedBy } = asObject(dataJson);
-      return (
-        type === "acceptance" &&
-        agreement === "health_data" &&
-        String(version) >= TOTALS_CONSENT_VERSION &&
-        // Someone else can't agree to this for them.
-        acceptedBy !== "the person who paid" &&
-        occurredAt.getTime() > withdrawnAt
-      );
-    })
-    .map(({ occurredAt }) => occurredAt.getTime());
-  return agreed.length ? new Date(Math.min(...agreed)) : null;
-}
-
-async function loadPeople() {
-  const groups = new Map<string, Row[]>();
-  for (const row of await db.participationPerson.findMany({ select: personSelect })) {
-    const main = row.joinedToId || row.id;
-    groups.set(main, [...(groups.get(main) || []), row]);
-  }
-  const people = [...groups.values()].map((rows): Person => {
-    const records = rows.flatMap((row) => row.records);
-    return {
-      userIds: new Set(rows.flatMap(({ userId }) => userId || [])),
-      emails: new Set(rows.map(({ email }) => email)),
-      activities: records
-        .filter(({ type }) => type === "activity")
-        .map(({ sourceKey, occurredAt, endsAt, dataJson }) => ({
-          service: String(asObject(dataJson).kind),
-          attendeeId: sourceKey.startsWith("event-place:")
-            ? sourceKey.slice("event-place:".length)
-            : null,
-          joinedRoom: Array.isArray(asObject(dataJson).attendance),
-          from: occurredAt,
-          to: endsAt,
-        })),
-      declarations: records
-        .filter(({ type }) => type === "health_declaration")
-        .map(({ occurredAt, dataJson }) => ({
-          at: occurredAt,
-          conditions: getChosenConditions(asObject(dataJson).declaration),
-        }))
-        .sort((a, b) => b.at.getTime() - a.at.getTime()),
-      agreedAt: getAgreedAt(rows),
-    };
-  });
-  const byUser = new Map(people.flatMap((p) => [...p.userIds].map((id) => [id, p] as const)));
-  const byEmail = new Map(people.flatMap((p) => [...p.emails].map((e) => [e, p] as const)));
-  const byAttendee = new Map(
-    people.flatMap((p) =>
-      p.activities.flatMap((a) => (a.attendeeId ? [[a.attendeeId, p] as const] : []))
-    )
-  );
-  return { people, byUser, byEmail, byAttendee };
-}
-type People = Awaited<ReturnType<typeof loadPeople>>;
-
-/** What they had chosen by then, or null if they weren't asked or haven't agreed to be counted. */
-function getConditions(person: Person | undefined, by: Date) {
-  if (!person?.agreedAt || person.agreedAt > by) return null;
-  return person.declarations.find(({ at }) => at <= by)?.conditions ?? null;
-}
 
 const eventSelect = {
   id: true,
@@ -158,21 +56,41 @@ type Event = Prisma.RetreatDateGetPayload<{ select: typeof eventSelect }>;
 
 const serviceOf = (event: Event) => (needsExerciseChecks(event) ? event.eventKind : "talk");
 
-/** The live room knows who joined an online event. Otherwise it's everyone with a place who came. */
-function getAttendance(event: Event, people: People) {
-  const joined = new Set(event.liveAttendance.map(({ userId }) => userId));
-  const guests = event.bookings.flatMap(({ attendees }) => attendees);
-  const joinedRoom = (guest: (typeof guests)[number]) =>
-    Boolean(guest.userId && joined.has(guest.userId)) ||
-    Boolean(
-      people.byAttendee
-        .get(guest.id)
-        ?.activities.some((activity) => activity.attendeeId === guest.id && activity.joinedRoom)
-    );
-  const fromLiveRoom = event.eventKind === "online_workshop" && guests.some(joinedRoom);
-  const came = guests.filter((guest) =>
-    fromLiveRoom ? joinedRoom(guest) : guest.status !== "cancelled" && !guest.didNotAttendAt
+/** Deleted accounts and payments have no address of their own, so they can't be told apart. */
+const isRedacted = (email: string) => email.endsWith(REDACTED_EMAIL);
+
+type Guest = Event["bookings"][number]["attendees"][number];
+/** The account with each confirmed address, for guests who booked without logging in. */
+type Accounts = Map<string, string>;
+
+async function findAccounts(events: Event[]): Promise<Accounts> {
+  const emails = events.flatMap(({ bookings }) =>
+    bookings.flatMap(({ attendees }) =>
+      attendees.filter(({ userId }) => !userId).map(({ email }) => email.trim().toLowerCase())
+    )
   );
+  const users = await db.user.findMany({
+    where: {
+      email: { in: [...new Set(emails)], mode: "insensitive" },
+      emailVerified: { not: null },
+    },
+    select: { id: true, email: true },
+  });
+  return new Map(users.map(({ id, email }) => [email.trim().toLowerCase(), id]));
+}
+
+/** The same for each place one person had. Only used while counting, and never saved. */
+function personOf({ id, userId, email }: Guest, accounts: Accounts) {
+  if (userId) return userId;
+  if (isRedacted(email)) return id;
+  const address = email.trim().toLowerCase();
+  return accounts.get(address) || address;
+}
+
+function getAttendance(event: Event) {
+  const guests = event.bookings.flatMap(({ attendees }) => attendees);
+  const fromLiveRoom = knowsWhoJoined(event);
+  const came = guests.filter((guest) => tookPart(event, guest));
   // Extra guests whose details were never given still had a place.
   const unnamed = fromLiveRoom
     ? 0
@@ -180,8 +98,7 @@ function getAttendance(event: Event, people: People) {
         (sum, { attendeeCount, attendees }) => sum + Math.max(0, attendeeCount - attendees.length),
         0
       );
-  const missed = guests.filter((guest) => !came.includes(guest));
-  return { fromLiveRoom, came, missed, count: came.length + unnamed };
+  return { fromLiveRoom, came, count: came.length + unnamed };
 }
 
 const loadEvents = (before: Date) =>
@@ -194,13 +111,65 @@ const loadEvents = (before: Date) =>
     select: eventSelect,
   });
 
-async function saveEventTotals(events: Event[], people: People) {
+const startedCoaching = {
+  OR: [{ startDate: { not: null } }, { status: { in: ["active", "paused", "completed"] } }],
+} satisfies Prisma.CoachingClientProfileWhereInput;
+
+async function loadCoaching(now: Date) {
+  const clients = await db.coachingClientProfile.findMany({
+    where: startedCoaching,
+    select: {
+      userId: true,
+      startDate: true,
+      createdAt: true,
+      completedAt: true,
+      updatedAt: true,
+      status: true,
+      user: { select: { deletedAt: true } },
+    },
+  });
+  return clients
+    .map(({ userId, user, ...client }) => ({
+      userId,
+      from: client.startDate || client.createdAt,
+      to:
+        user.deletedAt ||
+        (client.status === "completed" ? client.completedAt || client.updatedAt : null),
+    }))
+    .filter(({ from }) => from <= now);
+}
+type Coaching = Awaited<ReturnType<typeof loadCoaching>>;
+
+/**
+ * What people who ticked the optional box have chosen from the website's list. Nobody else's
+ * health information is read.
+ */
+async function loadConditions(now: Date) {
+  const agreed = await findAgreed("statistics", now);
+  const profiles = await db.healthProfile.findMany({
+    where: {
+      userId: { in: [...agreed] },
+      user: { deletedAt: null },
+    },
+    select: { userId: true, selections: { select: { conditionKey: true } } },
+  });
+  return new Map(
+    profiles.map(({ userId, selections }) => [
+      userId,
+      getChosenConditions({ conditions: selections }),
+    ])
+  );
+}
+type Conditions = Awaited<ReturnType<typeof loadConditions>>;
+
+async function saveEventTotals(events: Event[], conditions: Conditions, accounts: Accounts) {
   for (const event of events) {
-    const { came, count, fromLiveRoom } = getAttendance(event, people);
+    const { came, count, fromLiveRoom } = getAttendance(event);
     const healthAsked = needsExerciseChecks(event);
-    const counted = came
-      .map(({ id }) => getConditions(people.byAttendee.get(id), event.endsAt))
-      .filter((conditions) => conditions !== null);
+    const counted = came.flatMap((guest) => {
+      const chosen = conditions.get(personOf(guest, accounts));
+      return chosen ? [chosen] : [];
+    });
     await db.eventTotal.createMany({
       data: {
         retreatDateId: event.id,
@@ -219,113 +188,144 @@ async function saveEventTotals(events: Event[], people: People) {
   }
 }
 
-/** Everyone who came to a talk, by person. Talks have no lasting record, so bookings are used. */
-const findTalkGuests = (events: Event[], people: People) =>
-  events
-    .filter((event) => !needsExerciseChecks(event))
-    .flatMap((event) =>
-      getAttendance(event, people).came.map(({ userId, email }) => {
-        const address = email.trim().toLowerCase();
-        return {
-          year: event.startsAt.getUTCFullYear(),
-          person:
-            (userId && people.byUser.get(userId)) ||
-            people.byEmail.get(address) ||
-            userId ||
-            address,
-        };
-      })
-    );
-
-const countConditions = (lists: string[][]) => {
-  const counts: Record<string, number> = {};
-  for (const key of lists.flat()) counts[key] = (counts[key] || 0) + 1;
-  return counts;
+const addConditions = (counts: Record<string, number>, keys: string[]) => {
+  const next = { ...counts };
+  for (const key of keys) next[key] = (next[key] || 0) + 1;
+  return next;
 };
 
-async function saveYear(year: number, events: Event[], people: People) {
+/** For the hidden all-time count, kept beside each year's until the year is saved. */
+const FIRST_TIME = "first_time";
+const EVER = { year: 0, service: "ever" };
+
+/**
+ * Adds people to this year's running counts as soon as they've taken part, because their health
+ * information may be deleted before the year ends. Each is added once a year for each service.
+ */
+async function addToTallies(
+  years: number[],
+  events: Event[],
+  coaching: Coaching,
+  conditions: Conditions,
+  accounts: Accounts
+) {
+  const due: Array<{ userId: string; year: number; service: string }> = [];
+  for (const event of events.filter(needsExerciseChecks))
+    for (const guest of getAttendance(event).came)
+      due.push({
+        userId: personOf(guest, accounts),
+        year: event.startsAt.getUTCFullYear(),
+        service: serviceOf(event),
+      });
+  for (const { userId, from, to } of coaching)
+    for (const year of years)
+      if (from < startOfYear(year + 1) && (!to || to >= startOfYear(year)))
+        due.push({ userId, year, service: "coaching" });
+
+  await db.$transaction(
+    async (tx) => {
+      // Two runs at once would otherwise overwrite each other's counts.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('health-tally'))`;
+      const last = await tx.allTimeTotal.findUnique({ where: { id: "default" } });
+      const add = async (year: number, service: string, chosen: string[]) => {
+        const id = { year_service: { year, service } };
+        const tally = await tx.healthTally.findUnique({ where: id });
+        const data = {
+          asked: (tally?.asked || 0) + 1,
+          conditionsJson: addConditions(
+            (tally?.conditionsJson || {}) as Record<string, number>,
+            chosen
+          ),
+        };
+        await tx.healthTally.upsert({
+          where: id,
+          create: { year, service, ...data },
+          update: data,
+        });
+      };
+      for (const { userId, year, service } of due.sort((a, b) => a.year - b.year)) {
+        const chosen = conditions.get(userId);
+        if (!chosen || !years.includes(year) || (last && year <= last.lastYear)) continue;
+        const isNew = async (where: { year: number; service: string }) =>
+          (
+            await tx.healthCounted.createMany({
+              data: { userId, ...where },
+              skipDuplicates: true,
+            })
+          ).count > 0;
+        if (await isNew({ year, service })) await add(year, service, chosen);
+        if (await isNew(EVER)) await add(year, FIRST_TIME, chosen);
+      }
+    },
+    { timeout: 60_000, maxWait: 10_000 }
+  );
+}
+
+async function saveYear(year: number, events: Event[], coaching: Coaching, accounts: Accounts) {
   const from = startOfYear(year);
   const to = startOfYear(year + 1);
-  const lastMoment = new Date(to.getTime() - 1);
-  const before = events.filter(({ startsAt }) => startsAt < to);
-  const talks = findTalkGuests(before, people);
-  const missed = new Set(
-    before.flatMap((event) => getAttendance(event, people).missed.map(({ id }) => id))
-  );
-  const activitiesIn = (person: Person, start: Date, end: Date) =>
-    person.activities.filter(
-      (a) => a.from < end && (!a.to || a.to >= start) && !(a.attendeeId && missed.has(a.attendeeId))
-    );
-
-  const services = new Map<string, Set<Person | string>>();
-  const add = (service: string, person: Person | string) =>
+  const services = new Map<string, Set<string>>();
+  const earlier = new Set<string>();
+  const add = (service: string, person: string) =>
     services.set(service, (services.get(service) || new Set()).add(person));
-  for (const person of people.people)
-    for (const { service } of activitiesIn(person, from, to)) add(service, person);
-  for (const talk of talks) if (talk.year === year) add("talk", talk.person);
-
-  const rows = [...services].map(([service, members]) => {
-    const asked = [...members]
-      .map((person) => (typeof person === "string" ? null : getConditions(person, lastMoment)))
-      .filter((conditions) => conditions !== null);
-    const healthAsked = service !== "talk";
-    return {
-      year,
-      service,
-      people: showPeople(members.size),
-      healthAsked,
-      conditionsJson: healthAsked ? showConditions(countConditions(asked), asked.length) : {},
-    };
-  });
-
+  for (const event of events.filter(({ startsAt }) => startsAt < to))
+    for (const guest of getAttendance(event).came) {
+      const person = personOf(guest, accounts);
+      if (event.startsAt < from) earlier.add(person);
+      else add(serviceOf(event), person);
+    }
+  for (const client of coaching) {
+    if (client.from < from) earlier.add(client.userId);
+    if (client.from < to && (!client.to || client.to >= from)) add("coaching", client.userId);
+  }
   const everyone = new Set([...services.values()].flatMap((members) => [...members]));
-  const earlierTalks = new Set(talks.filter((t) => t.year < year).map(({ person }) => person));
-  const isNew = (person: Person | string) =>
-    !earlierTalks.has(person) &&
-    (typeof person === "string" ||
-      !activitiesIn(person, new Date(0), from).some((activity) => activity.from < from));
-  /** Someone already supported is added to the health count in the first year they can be. */
-  const canCountHealthIn = (person: Person, y: number) =>
-    activitiesIn(person, startOfYear(y), startOfYear(y + 1)).length > 0 &&
-    getConditions(person, new Date(startOfYear(y + 1).getTime() - 1)) !== null;
-  const isNewToHealth = (person: Person) => {
-    if (!person.agreedAt || !canCountHealthIn(person, year)) return false;
-    for (let y = person.agreedAt.getUTCFullYear(); y < year; y += 1)
-      if (canCountHealthIn(person, y)) return false;
-    return true;
-  };
-  const newHealth = [...everyone]
-    .filter((person): person is Person => typeof person !== "string" && isNewToHealth(person))
-    .map((person) => getConditions(person, lastMoment) || []);
 
   // All together, so a failure part way through can't count anyone twice.
   await db.$transaction(async (tx) => {
     const sofar = await tx.allTimeTotal.findUnique({ where: { id: "default" } });
     if (sofar && sofar.lastYear >= year) return;
-    await tx.yearTotal.createMany({ data: rows });
+    const tallies = new Map(
+      (await tx.healthTally.findMany({ where: { year } })).map((tally) => [
+        tally.service,
+        { asked: tally.asked, conditions: tally.conditionsJson as Record<string, number> },
+      ])
+    );
+    const none = { asked: 0, conditions: {} as Record<string, number> };
+    await tx.yearTotal.createMany({
+      data: [...services].map(([service, members]) => {
+        const { asked, conditions } = tallies.get(service) || none;
+        const healthAsked = service !== "talk";
+        return {
+          year,
+          service,
+          people: showPeople(members.size),
+          healthAsked,
+          conditionsJson: healthAsked ? showConditions(conditions, asked) : {},
+        };
+      }),
+    });
+    const firstTime = tallies.get(FIRST_TIME) || none;
     const conditions = { ...(sofar?.conditionsJson as Record<string, number> | undefined) };
-    for (const [key, count] of Object.entries(countConditions(newHealth)))
+    for (const [key, count] of Object.entries(firstTime.conditions))
       conditions[key] = (conditions[key] || 0) + count;
     const data = {
       lastYear: year,
-      people: (sofar?.people || 0) + [...everyone].filter(isNew).length,
-      healthPeople: (sofar?.healthPeople || 0) + newHealth.length,
+      people: (sofar?.people || 0) + [...everyone].filter((person) => !earlier.has(person)).length,
+      healthPeople: (sofar?.healthPeople || 0) + firstTime.asked,
       conditionsJson: conditions,
     };
-    await tx.allTimeTotal.upsert({
-      where: { id: "default" },
-      create: data,
-      update: data,
-    });
+    await tx.allTimeTotal.upsert({ where: { id: "default" }, create: data, update: data });
+    await tx.healthTally.deleteMany({ where: { year } });
+    await tx.healthCounted.deleteMany({ where: { year } });
   });
 }
 
 async function findFirstYear() {
-  const [activity, event] = await Promise.all([
-    db.participationRecord.findFirst({
-      where: { type: "activity" },
-      orderBy: { occurredAt: "asc" },
-      select: { occurredAt: true },
+  const [client, event] = await Promise.all([
+    db.coachingClientProfile.findFirst({
+      where: { startDate: { not: null } },
+      orderBy: { startDate: "asc" },
+      select: { startDate: true },
     }),
     db.retreatDate.findFirst({
       where: { bookings: { some: { bookingStatus: { in: [...HELD_PLACE] } } } },
@@ -333,7 +333,7 @@ async function findFirstYear() {
       select: { startsAt: true },
     }),
   ]);
-  const dates = [activity?.occurredAt, event?.startsAt].flatMap((date) => date || []);
+  const dates = [client?.startDate, event?.startsAt].flatMap((date) => date || []);
   return dates.length ? Math.min(...dates.map((date) => date.getUTCFullYear())) : null;
 }
 
@@ -343,27 +343,32 @@ async function findFirstYear() {
  */
 export async function saveAnonymousTotals({ now = new Date() }: { now?: Date } = {}) {
   if (!areTotalsOn()) return { on: false, events: 0, years: 0 };
-  if (env.PARTICIPATION_RECORDS !== "on")
-    throw new Error("ANONYMOUS_TOTALS needs PARTICIPATION_RECORDS to be on");
   const saved = await db.eventTotal.findMany({ select: { retreatDateId: true } });
   const savedIds = new Set(saved.map(({ retreatDateId }) => retreatDateId));
   const events = await loadEvents(now);
-  const ended = new Date(now.getTime() - WAIT_MS);
-  const due = events.filter(({ id, endsAt }) => endsAt <= ended && !savedIds.has(id));
+  const ended = new Date(now.getTime() - ATTENDANCE_WAIT_MS);
+  const finished = events.filter(({ endsAt }) => endsAt <= ended);
+  const due = finished.filter(({ id }) => !savedIds.has(id));
 
   // A week into January, so the year's last events have had their week too.
   const lastEnded = ended.getUTCFullYear() - 1;
   const counted = await db.allTimeTotal.findUnique({ where: { id: "default" } });
   const first = counted ? counted.lastYear + 1 : ((await findFirstYear()) ?? lastEnded + 1);
-  if (!due.length && first > lastEnded) return { on: true, events: 0, years: 0 };
+  const thisYear = now.getUTCFullYear();
+  const open = Array.from({ length: Math.max(0, thisYear - first + 1) }, (_, i) => first + i);
 
-  const people = await loadPeople();
-  await saveEventTotals(due, people);
-  for (let year = first; year <= lastEnded; year += 1) await saveYear(year, events, people);
+  const accounts = await findAccounts(events);
+  const conditions = await loadConditions(now);
+  const coaching = await loadCoaching(now);
+  await saveEventTotals(due, conditions, accounts);
+  await addToTallies(open, finished, coaching, conditions, accounts);
+  for (let year = first; year <= lastEnded; year += 1)
+    await saveYear(year, events, coaching, accounts);
   return { on: true, events: due.length, years: Math.max(0, lastEnded - first + 1) };
 }
 
 const CONDITION_LABELS = HEALTH_CATEGORIES.flatMap(({ items }) => items);
+const asObject = (value: unknown) => (value || {}) as Record<string, unknown>;
 const listConditions = (value: Prisma.JsonValue) => {
   const counts = asObject(value) as Record<string, number>;
   return CONDITION_LABELS.filter(({ key }) => counts[key]).map(({ key, label }) => ({
@@ -373,37 +378,81 @@ const listConditions = (value: Prisma.JsonValue) => {
   }));
 };
 
+/** Who came matters to both the totals and the lasting records. */
+const needsAttendance = () => areTotalsOn() || env.PARTICIPATION_RECORDS === "on";
+
+/** Events in the last week where nothing recorded who came, so Shruti is asked. */
+export async function findEventsToCheck(now = new Date()) {
+  if (!needsAttendance()) return [];
+  const events = await db.retreatDate.findMany({
+    where: {
+      status: { notIn: ["draft", "cancelled"] },
+      startsAt: { lte: now },
+      endsAt: { gt: new Date(now.getTime() - ATTENDANCE_WAIT_MS) },
+    },
+    orderBy: { startsAt: "asc" },
+    select: {
+      id: true,
+      retreatTitleSnapshot: true,
+      eventKind: true,
+      startsAt: true,
+      endsAt: true,
+      liveAttendance: { select: { userId: true } },
+      bookings: {
+        where: {
+          OR: [
+            { bookingStatus: { in: [...HELD_PLACE] } },
+            { bookingStatus: { in: ["cancelled", "refunded"] }, cancelledAt: { not: null } },
+          ],
+        },
+        select: {
+          cancelledAt: true,
+          bookingStatus: true,
+          attendees: {
+            select: {
+              id: true,
+              firstName: true,
+              lastName: true,
+              status: true,
+              didNotAttendAt: true,
+            },
+            orderBy: { firstName: "asc" },
+          },
+        },
+      },
+    },
+  });
+  return events
+    .filter((event) => event.eventKind !== "online_workshop" || event.endsAt <= now)
+    .filter((event) => !knowsWhoJoined(event))
+    .map((event) => ({
+      id: event.id,
+      title: event.retreatTitleSnapshot,
+      endsAt: event.endsAt,
+      checkBy: new Date(event.endsAt.getTime() + ATTENDANCE_WAIT_MS),
+      guests: event.bookings
+        // Someone who cancelled after it began may still have taken part.
+        .filter(({ cancelledAt }) => !cancelledAt || cancelledAt > event.startsAt)
+        .flatMap(({ cancelledAt, attendees }) =>
+          attendees
+            .filter(({ status }) => cancelledAt || status !== "cancelled")
+            .map(({ id, firstName, lastName, didNotAttendAt }) => ({
+              id,
+              name: `${firstName} ${lastName}`.trim(),
+              came: !didNotAttendAt,
+            }))
+        ),
+    }))
+    .filter(({ guests }) => guests.length);
+}
+
 /** What Shruti can see. The exact running count never leaves this function. */
 export async function getTotals(now = new Date()) {
   const [events, years, allTime, recent] = await Promise.all([
     db.eventTotal.findMany({ orderBy: { startsAt: "desc" } }),
     db.yearTotal.findMany({ orderBy: [{ year: "desc" }, { service: "asc" }] }),
     db.allTimeTotal.findUnique({ where: { id: "default" } }),
-    db.retreatDate.findMany({
-      where: {
-        eventKind: { not: "online_workshop" },
-        status: { notIn: ["draft", "cancelled"] },
-        startsAt: { lte: now },
-        endsAt: { gt: new Date(now.getTime() - WAIT_MS) },
-        bookings: { some: { bookingStatus: { in: [...HELD_PLACE] } } },
-      },
-      orderBy: { startsAt: "asc" },
-      select: {
-        id: true,
-        retreatTitleSnapshot: true,
-        endsAt: true,
-        bookings: {
-          where: { bookingStatus: { in: [...HELD_PLACE] } },
-          select: {
-            attendees: {
-              where: { status: { not: "cancelled" } },
-              select: { id: true, firstName: true, lastName: true, didNotAttendAt: true },
-              orderBy: { firstName: "asc" },
-            },
-          },
-        },
-      },
-    }),
+    findEventsToCheck(now),
   ]);
   const serviceName = (service: string) => SERVICES[service] || service;
   return {
@@ -436,24 +485,11 @@ export async function getTotals(now = new Date()) {
         showConditions(allTime.conditionsJson as Record<string, number>, allTime.healthPeople)
       ),
     },
-    recent: areTotalsOn()
-      ? recent.map((event) => ({
-          id: event.id,
-          title: event.retreatTitleSnapshot,
-          countedOn: new Date(event.endsAt.getTime() + WAIT_MS),
-          guests: event.bookings.flatMap(({ attendees }) =>
-            attendees.map(({ id, firstName, lastName, didNotAttendAt }) => ({
-              id,
-              name: `${firstName} ${lastName}`.trim(),
-              came: !didNotAttendAt,
-            }))
-          ),
-        }))
-      : [],
+    recent,
   };
 }
 
-/** For in-person events, where nothing records who came. Only until the event is counted. */
+/** Where nothing recorded who came. Only for a week, because records and totals are saved then. */
 export async function setAttended(
   actorUserId: string,
   input: { attendeeId: string; came: boolean },
@@ -461,13 +497,15 @@ export async function setAttended(
 ) {
   const attendee = await db.retreatAttendee.findUnique({
     where: { id: input.attendeeId },
-    select: { booking: { select: { retreatDate: { select: { id: true, startsAt: true } } } } },
+    select: {
+      booking: { select: { retreatDate: { select: { id: true, startsAt: true, endsAt: true } } } },
+    },
   });
   if (!attendee) throw notFound("That booking no longer exists.");
   const event = attendee.booking.retreatDate;
   if (event.startsAt > now) throw badRequest("This event hasn't started yet.");
-  if (await db.eventTotal.findUnique({ where: { retreatDateId: event.id } }))
-    throw badRequest("This event has already been counted, so it can't be changed.");
+  if (event.endsAt.getTime() <= now.getTime() - ATTENDANCE_WAIT_MS)
+    throw badRequest("This event ended more than a week ago, so it can't be changed.");
   await db.$transaction(async (tx) => {
     await tx.retreatAttendee.update({
       where: { id: input.attendeeId },

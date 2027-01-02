@@ -82,6 +82,8 @@ export async function deleteHealthInformation(tx: Tx, userId: string) {
 export async function deleteRetainedRecords(tx: Tx, userId: string) {
   await deleteHealthInformation(tx, userId);
   await tx.acceptanceEvent.deleteMany({ where: { userId } });
+  await tx.consentChoice.deleteMany({ where: { userId } });
+  await tx.healthCounted.deleteMany({ where: { userId } });
   await tx.guestAcceptanceEvent.deleteMany({ where: { purchaserEmail: anonymisedEmail(userId) } });
   await tx.user.update({
     where: { id: userId },

@@ -40,7 +40,7 @@ const RULE_TEXT: Record<DeletionRule, { name: string; when: string }> = {
   },
   participation: {
     name: "Private records",
-    when: `${RETENTION.participationYears} years after their last activity ended`,
+    when: `${RETENTION.participationYears} years after each activity ended`,
   },
   payments: {
     name: "Names and Stripe references on payments",

@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import type { ParticipationRecordType, Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { addMonths } from "@/lib/privacy/activity";
+import { ATTENDANCE_WAIT_MS, knowsWhoJoined, tookPart } from "@/lib/privacy/attendance";
 import { RETENTION } from "@/lib/privacy/periods";
 
 /** Bookings in these states held a place. A cancelled one counts only if the event had started. */
@@ -157,60 +158,137 @@ async function resolvePerson(tx: Tx, contact: Contact) {
   return { person: created, added: true };
 }
 
-async function addCopies(tx: Tx, personId: string, copies: Copy[]) {
+type ActivityRow = { id: string; sourceKey: string; personId: string };
+
+/** Each activity has its own copies, so that they can all go 3 years after it ended. */
+async function addCopies(tx: Tx, activity: ActivityRow, copies: Copy[]) {
   if (!copies.length) return 0;
   const added = await tx.participationRecord.createMany({
-    data: copies.map(({ data, ...copy }) => ({ ...copy, personId, dataJson: data })),
+    data: copies.map(({ data, sourceKey, ...copy }) => ({
+      ...copy,
+      sourceKey: `${sourceKey}@${activity.sourceKey}`,
+      personId: activity.personId,
+      activityId: activity.id,
+      dataJson: data,
+    })),
     // A copy that exists is never altered.
     skipDuplicates: true,
   });
   return added.count;
 }
 
-/** Health declarations with their earlier versions, and everything accepted while logged in. */
-async function collectAccountCopies(tx: Tx, userId: string): Promise<Copy[]> {
+type Period = { from: Date; to: Date; reviewedAt?: Date | null };
+
+const asObject = (value: unknown) => (value || {}) as Record<string, unknown>;
+
+/** Only what they told us about their health, and whether Shruti entered it for them. */
+function toDeclaration(snapshot: unknown) {
+  const {
+    declarationStatus,
+    conditions,
+    details,
+    additionalNotes,
+    lastConfirmedAt,
+    updateContext,
+  } = asObject(snapshot);
+  return {
+    declarationStatus,
+    conditions,
+    details,
+    additionalNotes,
+    lastConfirmedAt,
+    ...(asObject(updateContext).actor === "admin" ? { enteredBy: "Shruti" } : {}),
+  };
+}
+
+/**
+ * The answers that applied to one activity: those Shruti reviewed, those in place when it started,
+ * and any change made before it ended. Earlier and later answers are left out.
+ */
+async function collectDeclarations(tx: Tx, userId: string, period: Period): Promise<Copy[]> {
   const profile = await tx.healthProfile.findUnique({
     where: { userId },
-    include: { selections: { orderBy: { conditionKey: "asc" } }, revisions: true },
+    include: {
+      selections: { orderBy: { conditionKey: "asc" } },
+      revisions: { where: { createdAt: { lte: period.to } }, orderBy: { createdAt: "asc" } },
+    },
   });
-  const acceptances = await tx.acceptanceEvent.findMany({
-    where: { userId, type: { not: "marketing" } },
-  });
-
-  const copies: Copy[] = acceptances.map((event) => ({
-    type: "acceptance",
-    sourceKey: `acceptance:${event.id}`,
-    occurredAt: event.acceptedAt,
-    data: toJson({
-      agreement: event.type,
-      version: event.version,
-      policyVersionId: event.policyVersionId,
-      acceptedOn: event.acceptanceSurface,
-    }),
-  }));
-  for (const revision of profile?.revisions || []) {
-    copies.push({
-      type: "health_declaration",
-      sourceKey: `health-revision:${revision.id}`,
-      occurredAt: revision.createdAt,
-      data: toJson({ declaration: revision.snapshotJson }),
-    });
-  }
-  if (profile && !profile.revisions.length) {
+  if (!profile) return [];
+  const { revisions } = profile;
+  if (!revisions.length) {
+    // Saved before changes were kept, so there is only the newest version.
+    if (profile.lastUpdatedAt > period.to) return [];
     const declaration = {
-      status: profile.declarationStatus,
+      declarationStatus: profile.declarationStatus,
       additionalNotes: profile.additionalNotes,
       conditions: profile.selections.map(({ conditionKey, detail }) => ({ conditionKey, detail })),
       lastConfirmedAt: profile.lastConfirmedAt,
     };
-    copies.push({
-      type: "health_declaration",
-      sourceKey: `health-profile:${profile.id}:${versionOf(declaration)}`,
-      occurredAt: profile.lastUpdatedAt,
-      data: toJson({ declaration }),
-    });
+    return [
+      {
+        type: "health_declaration",
+        sourceKey: `health-profile:${profile.id}`,
+        occurredAt: profile.lastUpdatedAt,
+        data: toJson({ declaration }),
+      },
+    ];
   }
-  return copies;
+  const newestBy = (date: Date) => revisions.findLast(({ createdAt }) => createdAt <= date);
+  const wanted = new Set([
+    ...(period.reviewedAt ? [newestBy(period.reviewedAt)] : []),
+    newestBy(period.from),
+    ...revisions.filter(({ createdAt }) => createdAt > period.from),
+  ]);
+  return revisions
+    .filter((revision) => wanted.has(revision))
+    .map((revision) => ({
+      type: "health_declaration",
+      sourceKey: `health-revision:${revision.id}`,
+      occurredAt: revision.createdAt,
+      data: toJson({ declaration: toDeclaration(revision.snapshotJson) }),
+    }));
+}
+
+const EVENT_AGREEMENTS = ["terms", "health_waiver", "health_data"] as const;
+const COACHING_AGREEMENTS = [...EVENT_AGREEMENTS, "coaching_agreement"] as const;
+
+/** The version of each agreement in place when the activity started, and any accepted during it. */
+async function collectAcceptances(
+  tx: Tx,
+  userId: string,
+  types: readonly (typeof COACHING_AGREEMENTS)[number][],
+  period: Period
+): Promise<Copy[]> {
+  const events = await tx.acceptanceEvent.findMany({
+    where: { userId, type: { in: [...types] }, acceptedAt: { lte: period.to } },
+    orderBy: { acceptedAt: "asc" },
+  });
+  const inPlace = types.map((type) =>
+    events.findLast((event) => event.type === type && event.acceptedAt <= period.from)
+  );
+  return events
+    .filter((event) => event.acceptedAt > period.from || inPlace.includes(event))
+    .map((event) => ({
+      type: "acceptance",
+      sourceKey: `acceptance:${event.id}`,
+      occurredAt: event.acceptedAt,
+      data: toJson({
+        agreement: event.type,
+        version: event.version,
+        policyVersionId: event.policyVersionId,
+        acceptedOn: event.acceptanceSurface,
+      }),
+    }));
+}
+
+/** Who decided, in words, because the account behind an ID may not last as long as the record. */
+async function findReviewerName(tx: Tx, reviewerId: string | null) {
+  if (!reviewerId) return null;
+  const user = await tx.user.findUnique({
+    where: { id: reviewerId },
+    select: { firstName: true, lastName: true, email: true },
+  });
+  return user ? [user.firstName, user.lastName].filter(Boolean).join(" ") || user.email : null;
 }
 
 const attendeeInclude = {
@@ -238,7 +316,7 @@ type Attendee = Prisma.RetreatAttendeeGetPayload<{ include: typeof attendeeInclu
 /** Older activities aren't copied, or a record deleted after its 3 years would come straight back. */
 const tooOldToCopy = (now: Date) => addMonths(now, -12 * RETENTION.participationYears);
 
-/** Everyone with a place on an event with exercise that has started, unless cancelled beforehand. */
+/** Places on events with exercise that have started, unless cancelled beforehand. */
 function startedEventPlaces(now: Date) {
   return {
     retreatDate: {
@@ -273,9 +351,10 @@ async function copyEventPlace(tx: Tx, attendee: Attendee) {
   const sourceKey = `event-place:${attendee.id}`;
   const existing = await tx.participationRecord.findUnique({ where: { sourceKey } });
   let records = 0;
+  let activity: ActivityRow;
   if (existing) {
     // Only the end date and who joined the live room can still change. The rest stays as copied.
-    await tx.participationRecord.update({
+    activity = await tx.participationRecord.update({
       where: { sourceKey },
       data: {
         personId: person.id,
@@ -288,7 +367,7 @@ async function copyEventPlace(tx: Tx, attendee: Attendee) {
       },
     });
   } else {
-    await tx.participationRecord.create({
+    activity = await tx.participationRecord.create({
       data: {
         personId: person.id,
         type: "activity",
@@ -328,7 +407,7 @@ async function copyEventPlace(tx: Tx, attendee: Attendee) {
   const guestAcceptances = [
     ...booking.guestAcceptanceEvents,
     ...(booking.giftPurchase?.guestAcceptanceEvents || []),
-  ].filter(({ type }) => type !== "marketing");
+  ].filter(({ type }) => (EVENT_AGREEMENTS as readonly string[]).includes(type));
   for (const acceptance of guestAcceptances) {
     copies.push({
       type: "acceptance",
@@ -356,6 +435,7 @@ async function copyEventPlace(tx: Tx, attendee: Attendee) {
         considerations: clearance.considerations,
         confirmedAt: clearance.confirmedAt,
         reviewedAt: clearance.reviewedAt,
+        reviewedBy: await findReviewerName(tx, clearance.reviewerId),
       };
       copies.push({
         type: "exercise_clearance",
@@ -364,9 +444,17 @@ async function copyEventPlace(tx: Tx, attendee: Attendee) {
         data: toJson({ event: event.retreatTitleSnapshot, ...decision }),
       });
     }
-    copies.push(...(await collectAccountCopies(tx, attendee.userId)));
+    const period = {
+      from: event.startsAt,
+      to: event.endsAt,
+      reviewedAt: clearance?.reviewedAt,
+    };
+    copies.push(
+      ...(await collectDeclarations(tx, attendee.userId, period)),
+      ...(await collectAcceptances(tx, attendee.userId, EVENT_AGREEMENTS, period))
+    );
   }
-  records += await addCopies(tx, person.id, copies);
+  records += await addCopies(tx, activity, copies);
   return { added, records, needsReview: added && person.needsReview };
 }
 
@@ -378,7 +466,7 @@ const coachingInclude = {
 
 type CoachingClient = Prisma.CoachingClientProfileGetPayload<{ include: typeof coachingInclude }>;
 
-async function copyCoaching(tx: Tx, client: CoachingClient) {
+async function copyCoaching(tx: Tx, client: CoachingClient, now: Date) {
   const { person, added } = await resolvePerson(tx, {
     userId: client.userId,
     email: client.user.email,
@@ -392,13 +480,14 @@ async function copyCoaching(tx: Tx, client: CoachingClient) {
   const sourceKey = `coaching:${client.id}`;
   const existing = await tx.participationRecord.findUnique({ where: { sourceKey } });
   let records = 0;
+  let activity: ActivityRow;
   if (existing) {
-    await tx.participationRecord.update({
+    activity = await tx.participationRecord.update({
       where: { sourceKey },
       data: { personId: person.id, endsAt },
     });
   } else {
-    await tx.participationRecord.create({
+    activity = await tx.participationRecord.create({
       data: {
         personId: person.id,
         type: "activity",
@@ -424,14 +513,16 @@ async function copyCoaching(tx: Tx, client: CoachingClient) {
     pausedAt: client.pausedAt,
     completedAt: client.completedAt,
   };
-  records += await addCopies(tx, person.id, [
+  const period = { from: startedAt, to: endsAt || now };
+  records += await addCopies(tx, activity, [
     {
       type: "coaching_change",
       sourceKey: `coaching-change:${client.id}:${versionOf(state)}`,
       occurredAt: client.completedAt || client.pausedAt || startedAt,
       data: toJson(state),
     },
-    ...(await collectAccountCopies(tx, client.userId)),
+    ...(await collectDeclarations(tx, client.userId, period)),
+    ...(await collectAcceptances(tx, client.userId, COACHING_AGREEMENTS, period)),
   ]);
   return { added, records, needsReview: added && person.needsReview };
 }
@@ -439,8 +530,8 @@ async function copyCoaching(tx: Tx, client: CoachingClient) {
 class ReportOnly extends Error {}
 
 /**
- * Copies what's needed for a claim, for everyone who has taken part in exercise. Safe to run again:
- * it adds only what's missing. With `reportOnly`, it counts what it would add and saves nothing.
+ * Copies what's needed for a claim, for everyone who took part in exercise. Safe to run again: it
+ * adds only what's missing. In-person events wait a week, so Shruti can say who didn't come. With `reportOnly`, it counts what it would add and saves nothing.
  */
 export async function captureParticipation(
   options: {
@@ -475,10 +566,17 @@ export async function captureParticipation(
         attendeeCount: true,
         bookingStatus: true,
         cancelledAt: true,
-        retreatDate: { select: { startsAt: true } },
+        retreatDate: {
+          select: {
+            startsAt: true,
+            endsAt: true,
+            eventKind: true,
+            liveAttendance: { select: { userId: true } },
+          },
+        },
         attendees: {
           where: { NOT: { email: { endsWith: REDACTED_EMAIL } }, ...isThem },
-          select: { id: true, status: true },
+          select: { id: true, status: true, userId: true, didNotAttendAt: true },
         },
         _count: { select: { attendees: true } },
       },
@@ -490,10 +588,17 @@ export async function captureParticipation(
       (booking.cancelledAt && booking.cancelledAt > booking.retreatDate.startsAt)
   );
   const attendeeIds = bookings.flatMap((booking) => {
+    const event = booking.retreatDate;
+    // Someone whose information is about to be deleted can't wait.
+    const isReady =
+      only || knowsWhoJoined(event) || event.endsAt.getTime() <= now.getTime() - ATTENDANCE_WAIT_MS;
+    if (!isReady) return [];
     counts.guestsWithoutDetails += Math.max(0, booking.attendeeCount - booking._count.attendees);
     const wholeBookingCancelled = (CANCELLED as readonly string[]).includes(booking.bookingStatus);
     return booking.attendees
-      .filter(({ status }) => wholeBookingCancelled || status !== "cancelled")
+      .filter((guest) =>
+        tookPart(event, wholeBookingCancelled ? { ...guest, status: "claimed" } : guest)
+      )
       .map(({ id }) => id);
   });
   const clients = await db.coachingClientProfile.findMany({
@@ -531,7 +636,7 @@ export async function captureParticipation(
         where: { id },
         include: coachingInclude,
       });
-      return copyCoaching(tx, client);
+      return copyCoaching(tx, client, now);
     }),
   ];
   counts.activities = work.length;
@@ -556,6 +661,23 @@ export async function captureParticipation(
       });
     return { reportOnly: true, ...counts };
   }
+
+  // Copied early, because their account was being deleted, before Shruti said they hadn't come.
+  const missed = await db.retreatAttendee.findMany({
+    where: {
+      didNotAttendAt: { not: null },
+      booking: {
+        retreatDate: {
+          endsAt: { gt: tooOldToCopy(now), lte: new Date(now.getTime() - ATTENDANCE_WAIT_MS) },
+        },
+      },
+    },
+    select: { id: true },
+  });
+  if (!only)
+    await db.participationRecord.deleteMany({
+      where: { sourceKey: { in: missed.map(({ id }) => `event-place:${id}`) } },
+    });
 
   for (const copy of work) {
     try {

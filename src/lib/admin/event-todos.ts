@@ -2,6 +2,7 @@ import "server-only";
 import type { EventAdminTodoDto } from "@/lib/api/types";
 import { disputeUrl, getDisputeReplyBy } from "@/lib/billing/dispute-service";
 import { db } from "@/lib/db";
+import { findEventsToCheck } from "@/lib/privacy/totals";
 import { awaitingClearance, currentClearanceStatus } from "@/lib/retreats/clearance-policy";
 import { daysUntil } from "@/lib/retreats/event-time";
 import { appNow } from "@/lib/testing/clock";
@@ -186,9 +187,29 @@ async function disputeTodos(): Promise<EventAdminTodoDto[]> {
   });
 }
 
+/** Only people who took part get a lasting record, and nothing else says who came in person. */
+async function attendanceTodos(now: Date): Promise<EventAdminTodoDto[]> {
+  return (await findEventsToCheck(now))
+    .filter(({ endsAt }) => endsAt <= now)
+    .map((event) => ({
+      id: `attendance:${event.id}`,
+      title: `Did everyone come? ${event.title}`,
+      detail: `Untick anyone who didn't, before ${event.checkBy.toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "Europe/London" })}.`,
+      href: "/admin/totals",
+      label: "Check who came",
+      urgent: false,
+    }));
+}
+
 export async function getEventAdminTodos(now = appNow()): Promise<EventAdminTodoDto[]> {
   const todos = (
-    await Promise.all([disputeTodos(), clearanceTodos(now), overdueTodos(now), cancellationTodos()])
+    await Promise.all([
+      disputeTodos(),
+      clearanceTodos(now),
+      overdueTodos(now),
+      cancellationTodos(),
+      attendanceTodos(now),
+    ])
   ).flat();
   return [...todos.filter((todo) => todo.urgent), ...todos.filter((todo) => !todo.urgent)];
 }

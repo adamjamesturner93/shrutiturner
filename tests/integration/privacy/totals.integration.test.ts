@@ -27,10 +27,6 @@ vi.mock("@/lib/env", async (original) => {
     }),
   };
 });
-vi.mock("@/data/legal-documents", async (original) => ({
-  ...(await original<typeof import("@/data/legal-documents")>()),
-  TOTALS_CONSENT_VERSION: "2031-01-01",
-}));
 vi.mock("@vercel/blob", () => ({
   put: async () => {},
   del: async () => {},
@@ -39,7 +35,7 @@ vi.mock("@vercel/blob", () => ({
 
 import { db } from "@/lib/db";
 import { runDeletionRules } from "@/lib/privacy/deletion-rules";
-import { captureParticipation } from "@/lib/privacy/participation";
+import { deleteHealthInformation } from "@/lib/privacy/erase";
 import { getTotals, saveAnonymousTotals, setAttended } from "@/lib/privacy/totals";
 
 const date = (value: string) => new Date(`${value}T10:00:00.000Z`);
@@ -65,6 +61,10 @@ const addEvent = (on: string, data: Partial<Prisma.RetreatDateUncheckedCreateInp
 };
 
 type Person = { id: string; email: string };
+const choose = (userId: string, agreed: boolean, on: string) =>
+  db.consentChoice.create({
+    data: { userId, purpose: "statistics", agreed, statement: "Test", createdAt: date(on) },
+  });
 /** Someone who has chosen these conditions, and agreed on this day to be counted. */
 async function addPerson(conditions: string[] | null, agreedOn: string | null = "2031-01-02") {
   const user = await db.user.create({
@@ -74,16 +74,7 @@ async function addPerson(conditions: string[] | null, agreedOn: string | null = 
       lastActiveAt: date("2031-01-01"),
     },
   });
-  if (agreedOn)
-    await db.acceptanceEvent.create({
-      data: {
-        userId: user.id,
-        type: "health_data",
-        version: "2031-01-01",
-        acceptanceSurface: "test",
-        acceptedAt: date(agreedOn),
-      },
-    });
+  if (agreedOn) await choose(user.id, true, agreedOn);
   if (conditions)
     await db.healthProfile.create({
       data: {
@@ -137,17 +128,14 @@ const book = async (event: { id: string }, people: Array<{ id?: string; email: s
       },
     });
 };
-/** What the daily jobs do, on this day. */
-const runOn = async (day: string) => {
-  const now = date(day);
-  await captureParticipation({ now });
-  return saveAnonymousTotals({ now });
-};
+/** What the daily job does, on this day. */
+const runOn = (day: string) => saveAnonymousTotals({ now: date(day) });
 
 async function clear() {
   await db.eventTotal.deleteMany();
   await db.yearTotal.deleteMany();
   await db.allTimeTotal.deleteMany();
+  await db.healthTally.deleteMany();
   await db.participationPerson.deleteMany();
   await db.retreatBooking.deleteMany();
   await db.retreatDate.deleteMany();
@@ -157,7 +145,7 @@ async function clear() {
 }
 beforeEach(async () => {
   settings.ANONYMOUS_TOTALS = "on";
-  settings.PARTICIPATION_RECORDS = "on";
+  settings.PARTICIPATION_RECORDS = "off";
   await clear();
 });
 afterAll(clear);
@@ -227,7 +215,7 @@ describe("each event", () => {
     expect((await getTotals()).events[0].attended).toBe(5);
     await expect(
       setAttended(admin.id, { ...change, came: true }, date("2031-03-09"))
-    ).rejects.toThrow("already been counted");
+    ).rejects.toThrow("more than a week ago");
   });
 });
 
@@ -289,21 +277,53 @@ describe("each year and all time", () => {
     expect(JSON.stringify(await getTotals())).not.toContain("iabetes");
   });
 
-  it("leaves out someone who has withdrawn consent", async () => {
-    await book(await addEvent("2031-03-01"), [
-      ...(await addPeople(5, ["asthma"])),
-      ...(await addPeople(6, [])),
-    ]);
-    await captureParticipation({ now: date("2031-03-02") });
-    const health = await db.healthProfile.findFirstOrThrow({
-      where: { selections: { some: {} } },
-    });
-    await db.participationPerson.updateMany({
-      where: { userId: health.userId },
-      data: { healthWithdrawnAt: date("2031-04-01") },
-    });
+  it("leaves out someone who changed their mind before they were counted", async () => {
+    const withAsthma = await addPeople(5, ["asthma"]);
+    await book(await addEvent("2031-03-01"), [...withAsthma, ...(await addPeople(6, []))]);
+    await choose(withAsthma[0].id, false, "2031-03-03");
+    await runOn("2031-03-08");
     await runOn("2032-01-09");
     expect((await getTotals()).years[0].services[0]).toMatchObject({ people: 11, conditions: [] });
+  });
+
+  it("still counts someone whose health information was deleted before the year ended", async () => {
+    const people = [...(await addPeople(5, ["asthma"])), ...(await addPeople(5, []))];
+    await book(await addEvent("2031-03-01"), people);
+    await runOn("2031-03-08");
+    await db.$transaction(async (tx) => {
+      for (const { id } of people) await deleteHealthInformation(tx, id);
+    });
+    await runOn("2032-01-09");
+    const totals = await getTotals();
+    expect(totals.years[0].services[0].conditions).toMatchObject([{ key: "asthma", people: 5 }]);
+    expect(totals.allTime?.conditions).toMatchObject([{ key: "asthma", people: 5 }]);
+    // The working counts go once the year is saved.
+    expect(await db.healthTally.count()).toBe(0);
+    expect(await db.healthCounted.count({ where: { year: { gt: 0 } } })).toBe(0);
+  });
+
+  it("counts coaching in each year it runs, and someone with two services once all time", async () => {
+    const people = [...(await addPeople(5, ["asthma"])), ...(await addPeople(5, []))];
+    await db.coachingClientProfile.createMany({
+      data: people.map(({ id }) => ({
+        userId: id,
+        tier: "coaching" as const,
+        status: "active" as const,
+        startDate: date("2031-02-01"),
+      })),
+    });
+    await book(await addEvent("2031-03-01"), people);
+    await runOn("2031-03-08");
+    await runOn("2032-01-09");
+    const totals = await getTotals();
+    expect(totals.years[0].services).toMatchObject([
+      { service: "coaching", people: 10, conditions: [{ people: 5 }] },
+      { service: "day_retreat", people: 10, conditions: [{ people: 5 }] },
+    ]);
+    expect(totals.allTime).toMatchObject({ people: 10, conditions: [{ people: 5 }] });
+    await runOn("2033-01-09");
+    expect((await getTotals()).years[0]).toMatchObject({ year: 2032, services: [{ people: 10 }] });
+    expect((await getTotals()).allTime).toMatchObject({ people: 10 });
   });
 });
 
@@ -332,16 +352,15 @@ describe("running it", () => {
 
   it("stops deletion when the totals can't be saved", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
+    settings.PARTICIPATION_RECORDS = "on";
     const [person] = await addPeople(1, ["asthma"]);
     await book(await addEvent("2031-03-01"), [person]);
-    await captureParticipation({ now: date("2031-03-02") });
     // Makes saving the year fail part way through.
     await db.yearTotal.create({
       data: { year: 2031, service: "day_retreat", healthAsked: true, conditionsJson: {} },
     });
-    await expect(runDeletionRules({ now: date("2031-12-01") })).resolves.toBeTruthy();
-    await expect(runDeletionRules({ now: date("2034-06-01") })).rejects.toThrow("totals");
-    expect(await db.participationPerson.count()).toBe(1);
+    await expect(runDeletionRules({ now: date("2032-01-09") })).rejects.toThrow("totals");
+    expect(await db.healthProfile.count()).toBe(1);
     expect(await db.allTimeTotal.count()).toBe(0);
   });
 });

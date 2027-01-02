@@ -106,7 +106,13 @@ const addHealth = (userId: string, lastUpdatedAt = START) =>
       additionalNotes: "Private note",
       lastUpdatedAt,
       selections: { create: { conditionKey: "asthma" } },
-      revisions: { create: { updatedByUserId: userId, snapshotJson: { note: "Private note" } } },
+      revisions: {
+        create: {
+          updatedByUserId: userId,
+          createdAt: lastUpdatedAt,
+          snapshotJson: { additionalNotes: "Private note" },
+        },
+      },
     },
   });
 
@@ -434,7 +440,7 @@ describe("private records", () => {
   it("go 3 years after the last activity ended, and don't come back", async () => {
     const user = await track(addUser({ lastActiveAt: after(60) }));
     await addBooking(await addEvent(), [user]);
-    await captureParticipation({ now: START });
+    await captureParticipation({ now: after(0, 8) });
     await run(after(36, -1));
     expect((await findRecords(user.email)).length).toBeGreaterThan(0);
     await run(after(36));
@@ -443,24 +449,24 @@ describe("private records", () => {
     expect(await findRecords(user.email)).toHaveLength(0);
   });
 
-  it("are all kept until 3 years after a newer activity", async () => {
-    const email = newEmail();
-    await addBooking(await addEvent(), [{ email }]);
-    await addBooking(await addEvent({ startsAt: after(24, -2), endsAt: after(24) }), [{ email }]);
-    await captureParticipation({ now: after(24, 1) });
-    await run(after(59));
-    expect((await findRecords(email)).filter(({ type }) => type === "activity")).toHaveLength(2);
-    await run(after(60));
-    expect(await findRecords(email)).toHaveLength(0);
-  });
+  it("each have their own 3 years, whatever someone does later", async () => {
+    const user = await track(addUser({ lastActiveAt: after(70) }));
+    await addHealth(user.id, before(1));
+    await addBooking(await addEvent(), [user]);
+    await addBooking(await addEvent({ startsAt: after(24, -2), endsAt: after(24) }), [user]);
+    await captureParticipation({ now: after(24, 8) });
+    const all = await findRecords(user.email);
+    expect(all.filter(({ type }) => type === "activity")).toHaveLength(2);
+    expect(all.filter(({ type }) => type === "health_declaration")).toHaveLength(2);
 
-  it("wait while two records might be the same person", async () => {
-    const email = newEmail();
-    await addBooking(await addEvent(), [{ email }]);
-    await captureParticipation({ now: START });
-    await db.participationPerson.updateMany({ where: { email }, data: { needsReview: true } });
-    await run(after(40));
-    expect((await findRecords(email)).length).toBeGreaterThan(0);
+    await run(after(36));
+    const left = await findRecords(user.email);
+    expect(left.filter(({ type }) => type === "activity")).toMatchObject([{ endsAt: after(24) }]);
+    expect(left.filter(({ type }) => type === "health_declaration")).toHaveLength(1);
+
+    await run(after(60));
+    expect(await findRecords(user.email)).toHaveLength(0);
+    expect(await db.participationPerson.count({ where: { email: user.email } })).toBe(0);
   });
 });
 
@@ -469,7 +475,7 @@ describe("deleting on request", () => {
     const user = await track(addUser({ pendingEmail: newEmail(), stripeCustomerId: randomUUID() }));
     const friend = newEmail();
     const booking = await addBooking(await addPastEvent(), [user, { email: friend }]);
-    await addHealth(user.id);
+    await addHealth(user.id, new Date("2026-01-01"));
     await db.account.create({
       data: { userId: user.id, type: "oidc", provider: "google", providerAccountId: randomUUID() },
     });
@@ -773,7 +779,7 @@ describe("running it", () => {
         updatedAt: START,
       },
     });
-    await captureParticipation({ now: START });
+    await captureParticipation({ now: after(0, 8) });
     const hold = await db.legalHold.create({
       data: { email: user.email, reason: "Claim", reviewOn: after(100), createdByUserId: user.id },
     });
@@ -831,7 +837,7 @@ describe("running it", () => {
 describe("withdrawing consent", () => {
   it("deletes health information, keeps the private record and tells Shruti", async () => {
     const user = await track(addUser({ hasConsentedToHealthData: true }));
-    await addHealth(user.id);
+    await addHealth(user.id, new Date("2026-01-01"));
     const booking = await addBooking(await addPastEvent(), [user]);
     await withdrawHealthConsent(user.id);
     expect(await countHealth(user.id)).toBe(0);
@@ -919,7 +925,7 @@ describe("what Shruti sees", () => {
   it("includes the private record in someone's download, and nobody else's", async () => {
     const user = await track(addUser());
     await addBooking(await addPastEvent(), [user, { email: newEmail() }]);
-    await captureParticipation();
+    await captureParticipation({ now: new Date(Date.now() + 8 * DAY) });
     const { participation } = await buildUserExportData(user.id);
     expect(participation.map(({ email }) => email)).toEqual([user.email]);
     expect(participation[0].records.length).toBeGreaterThan(0);

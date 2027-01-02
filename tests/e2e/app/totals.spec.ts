@@ -1,6 +1,11 @@
 import { randomUUID } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
+import {
+  CURRENT_HEALTH_DATA_CONSENT_VERSION,
+  CURRENT_HEALTH_WAIVER_VERSION,
+  CURRENT_TERMS_VERSION,
+} from "@/data/legal-documents";
 import { db } from "../helpers/db";
 import { signInAdminFixture } from "../helpers/admin-login";
 
@@ -119,3 +124,44 @@ for (const [device, width] of [
     expect(wide).toBeLessThanOrEqual(0);
     await page.screenshot({ path: test.info().outputPath("page.png"), fullPage: true });
   });
+
+test("someone chooses to be counted, and changes their mind", async ({ page }) => {
+  const email = `${PREFIX}${randomUUID()}@example.test`;
+  const user = await db.user.create({
+    data: {
+      email,
+      emailVerified: new Date(),
+      firstName: "Robin",
+      lastName: "Vale",
+      dob: new Date("1985-05-05"),
+      hasAgreedToTerms: true,
+      termsAgreedAt: new Date(),
+      acceptedTermsVersion: CURRENT_TERMS_VERSION,
+      hasAgreedToHealth: true,
+      healthAgreedAt: new Date(),
+      acceptedHealthWaiverVersion: CURRENT_HEALTH_WAIVER_VERSION,
+      hasConsentedToHealthData: true,
+      healthDataConsentedAt: new Date(),
+      acceptedHealthDataConsentVersion: CURRENT_HEALTH_DATA_CONSENT_VERSION,
+      healthProfile: { create: { declarationStatus: "none_declared" } },
+    },
+  });
+  const answers = async () =>
+    (
+      await db.consentChoice.findMany({ where: { userId: user.id }, orderBy: { createdAt: "asc" } })
+    ).map(({ agreed }) => agreed);
+  await signInAdminFixture(page, email, "/dashboard/health");
+  const box = page.getByRole("checkbox", { name: /anonymous statistics/ });
+  await expect(box).not.toBeChecked();
+  await box.click();
+  await expect(page.getByText("Saved. Thank you.")).toBeVisible();
+  await box.click();
+  await expect(page.getByText("We won't count your health information")).toBeVisible();
+  expect(await answers()).toEqual([true, false]);
+  const { violations } = await new AxeBuilder({ page })
+    .include('section[aria-labelledby="statistics-choice"]')
+    .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+    .analyze();
+  expect(violations.map(({ id }) => id)).toEqual([]);
+  await page.screenshot({ path: test.info().outputPath("choice.png"), fullPage: true });
+});

@@ -95,15 +95,33 @@ export async function openPrivateRecord(
     );
     const records = await tx.participationRecord.findMany({
       where: { personId: { in: [person.id, ...person.joined.map(({ id }) => id)] } },
-      select: { id: true, type: true, occurredAt: true, endsAt: true, dataJson: true },
+      select: {
+        id: true,
+        type: true,
+        occurredAt: true,
+        endsAt: true,
+        dataJson: true,
+        activityId: true,
+      },
       orderBy: [{ occurredAt: "desc" }, { id: "asc" }],
     });
+    // Each activity, newest first, followed by everything that was copied for it.
+    const grouped = records
+      .filter(({ activityId }) => !activityId)
+      .flatMap((activity) => [
+        activity,
+        ...records.filter(({ activityId }) => activityId === activity.id),
+      ]);
     return {
       ...toSummary(person),
       phone: person.phone,
       dob: person.dob,
       joined: person.joined.map(toSummary),
-      records: records.map(({ dataJson, ...record }) => ({ ...record, data: dataJson })),
+      records: grouped.map(({ dataJson, activityId, ...record }) => ({
+        ...record,
+        partOf: activityId,
+        data: dataJson,
+      })),
     };
   });
 }

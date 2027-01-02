@@ -38,12 +38,15 @@ function Recent({ recent }: Pick<Totals, "recent">) {
       </CardHeader>
       <CardContent className="space-y-6">
         <p className="text-muted-foreground text-sm">
-          Untick anyone who had a place but didn&apos;t come. This only affects the totals.
+          Untick anyone who had a place but didn&apos;t come. They won&apos;t be counted, and no
+          private record is kept for them.
         </p>
         {recent.map((event) => (
           <section key={event.id} className="space-y-2">
             <h3 className="text-lg">{event.title}</h3>
-            <p className="text-muted-foreground text-sm">Counted on {day(event.countedOn)}.</p>
+            <p className="text-muted-foreground text-sm">
+              Please check this before {day(event.checkBy)}.
+            </p>
             <AttendanceChecklist title={event.title} guests={event.guests} />
           </section>
         ))}
@@ -154,7 +157,8 @@ export function AdminTotals({ totals }: { totals: Totals }) {
                 5 didn&apos;t. That way it can&apos;t point to anyone.
               </li>
               <li>
-                Only people who agreed are in the health numbers, so the real number may be higher.
+                Only people who ticked the optional box are in the health numbers, so the real
+                number may be higher.
               </li>
               <li>
                 Someone who comes back after their records were deleted may be counted as new again.

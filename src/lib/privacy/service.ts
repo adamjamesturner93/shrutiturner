@@ -6,7 +6,7 @@ import { forgetAccount } from "@/lib/privacy/account-status";
 import { addMonths, getActivity } from "@/lib/privacy/activity";
 import { anonymisedEmail, areDeletionRulesOn, eraseAccount } from "@/lib/privacy/erase";
 import { findAccountHold } from "@/lib/privacy/holds";
-import { RETENTION } from "@/lib/privacy/periods";
+import { CLEARANCE_RECORD_KEPT, RETENTION } from "@/lib/privacy/periods";
 import { createZipArchive } from "@/lib/privacy/zip";
 import { recordUserLifecycleEvent } from "@/lib/user-lifecycle";
 
@@ -43,6 +43,7 @@ export async function buildUserExportData(userId: string) {
     participation,
     liveAttendance,
     liveChatMessages,
+    optionalChoices,
   ] = await Promise.all([
     db.user.findUnique({
       where: { id: userId },
@@ -138,6 +139,11 @@ export async function buildUserExportData(userId: string) {
       orderBy: { createdAt: "desc" },
       select: { text: true, type: true, createdAt: true, retreatDateId: true },
     }),
+    db.consentChoice.findMany({
+      where: { userId },
+      orderBy: { createdAt: "desc" },
+      select: { purpose: true, scope: true, agreed: true, statement: true, createdAt: true },
+    }),
   ]);
 
   return {
@@ -160,6 +166,7 @@ export async function buildUserExportData(userId: string) {
     participation,
     liveAttendance,
     liveChatMessages,
+    optionalChoices,
   };
 }
 
@@ -237,6 +244,7 @@ function getPrivacyExportSections(exportData: PrivacyExportData): Array<{
       { key: "exercise-record", data: exportData.participation },
       { key: "live-event-attendance", data: exportData.liveAttendance },
       { key: "live-event-chat", data: exportData.liveChatMessages },
+      { key: "optional-choices", data: exportData.optionalChoices },
     ]
       .filter(({ data }) => data?.length)
       .map((section) => ({ ...section, fileName: `${section.key}.json` })),
@@ -417,7 +425,7 @@ export async function downloadPrivacyExportRequest(requestId: string) {
 /** For the person themselves, before they delete their account. */
 export function describeWhatIsKept() {
   return areDeletionRulesOn()
-    ? `If you've taken part in exercise with Shruti, we keep a limited record, including your health declarations, until ${RETENTION.participationYears} years after your last activity ended, in case of a claim. We also keep payment records for as long as tax law requires.`
+    ? `${CLEARANCE_RECORD_KEPT} We also keep payment records for as long as tax law requires.`
     : `We keep your health declarations and the terms you accepted for up to ${RETENTION.deletedAccountMonths} months, and payment records for as long as the law requires.`;
 }
 
@@ -478,7 +486,7 @@ export async function previewPrivacyDeletion(userId: string) {
     preserves: [
       ...(areDeletionRulesOn()
         ? [
-            `If they took part in exercise, the private record for ${RETENTION.participationYears} years after their last activity ended`,
+            `If they took part in exercise, the private record for ${RETENTION.participationYears} years after each activity ended`,
             `Payment records for ${RETENTION.paymentYears} years`,
           ]
         : [
