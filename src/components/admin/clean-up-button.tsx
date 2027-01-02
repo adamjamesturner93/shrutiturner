@@ -14,8 +14,8 @@ export function CleanUpButton({
   description,
   done,
 }: {
-  action: "finish-task" | "restart-warnings";
-  id: string;
+  action: "finish-task" | "restart-warnings" | "email-policy";
+  id?: string;
   label: string;
   /** Says which person or task this is for, as every row has the same button. */
   description: string;

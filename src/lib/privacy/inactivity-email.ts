@@ -3,7 +3,7 @@ import "server-only";
 import EventNoticeEmail from "@/emails/event-notice";
 import { buildAbsoluteUrl } from "@/lib/app-url";
 import { sendPostmarkReactEmail } from "@/lib/postmark/client";
-import { RETENTION } from "@/lib/privacy/periods";
+import { PAYMENT_RECORDS_KEPT } from "@/lib/privacy/periods";
 
 export const INACTIVITY_TEMPLATE = "account-inactivity";
 
@@ -34,7 +34,7 @@ export async function sendInactivityWarning(input: {
       input.recordKeptUntil
         ? `Because you've taken part in exercise with us, we'll keep a limited record until ${formatDay(input.recordKeptUntil)}, in case of an injury or health claim. It includes your contact details, health declarations, the terms you accepted and what you took part in.`
         : "We'll also delete the record of the terms you accepted.",
-      `We keep payment records for ${RETENTION.paymentYears} years. If you get our newsletter, you'll still receive it unless you unsubscribe.`,
+      `${PAYMENT_RECORDS_KEPT} If you get our newsletter, you'll still receive it unless you unsubscribe.`,
     ],
     button: { label: "Log in to keep your account", url: buildAbsoluteUrl("/login") },
   };

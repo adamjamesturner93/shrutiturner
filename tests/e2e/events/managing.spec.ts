@@ -179,7 +179,7 @@ async function completeHealthProfile(page: Page) {
   await main(page).getByRole("button", { name: "Review or update health questionnaire" }).click();
   await main(page).getByLabel("Nothing relevant to share right now.").check();
   await main(page)
-    .getByLabel(/^I agree to Shruti Turner using the health information/)
+    .getByLabel(/^I explicitly consent to Shruti Turner using the health information/)
     .check();
   await main(page).getByRole("button", { name: "Save Health Profile" }).click();
   await expect(

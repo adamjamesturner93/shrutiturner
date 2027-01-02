@@ -72,6 +72,7 @@ export function withAnalyticsPolicy(
     version: document.version.endsWith(`+analytics-${publicationDate}`)
       ? document.version
       : `${document.version}+analytics-${publicationDate}`,
-    effectiveDate: publicationDate,
+    // Whichever changed last, so that a newer policy keeps its own date.
+    effectiveDate: [publicationDate, document.effectiveDate || ""].sort().at(-1),
   };
 }

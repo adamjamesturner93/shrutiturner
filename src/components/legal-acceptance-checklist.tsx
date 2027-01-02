@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { HEALTH_DATA_CONSENT } from "@/data/legal-documents";
 import type { AcceptanceRequirementState } from "@/lib/legal/acceptance-service";
 
 const ACCEPTANCE_DETAILS: Record<string, { label: string; href: string | null; copy: string }> = {
@@ -19,7 +20,7 @@ const ACCEPTANCE_DETAILS: Record<string, { label: string; href: string | null; c
   health_data: {
     label: "Health Data Consent",
     href: "/privacy",
-    copy: "I explicitly consent to the health information I provide being processed to deliver this service safely.",
+    copy: HEALTH_DATA_CONSENT.description,
   },
   coaching_agreement: {
     label: "Coaching Agreement",

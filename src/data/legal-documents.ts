@@ -1,3 +1,4 @@
+import { RETENTION } from "@/lib/privacy/periods";
 import { stirlingPolicy } from "@/lib/retreats/stirling";
 
 export type LegalDocumentSlug =
@@ -23,19 +24,22 @@ export type LegalDocumentSeed = {
 const EFFECTIVE_DATE = "2026-08-13";
 const VERSION = "2026-08-13";
 const TERMS_AND_REFUND_VERSION = "2026-09-22";
-const HEALTH_DATA_CONSENT_VERSION = "2026-03-12";
+/**
+ * The day the Privacy Policy and health data consent take effect. Set it to the day they're
+ * published, and not in the two weeks before an event, because everyone is asked to accept again.
+ */
+const PRIVACY_VERSION = "2027-02-15";
 
 /**
  * The first health data consent that mentions anonymous totals. Nobody's health information is
- * counted until they accept that version or a later one. Null until it's published.
+ * counted until they accept that version or a later one.
  */
-export const TOTALS_CONSENT_VERSION: string | null = null;
+export const TOTALS_CONSENT_VERSION: string | null = PRIVACY_VERSION;
 
 export const HEALTH_DATA_CONSENT = {
-  version: HEALTH_DATA_CONSENT_VERSION,
+  version: PRIVACY_VERSION,
   title: "Health Data Consent",
-  description:
-    "I explicitly consent to Shruti Turner processing the health information I provide so my services can be delivered safely and appropriately.",
+  description: `I explicitly consent to Shruti Turner using the health information I provide so my services can be delivered safely and appropriately. I can withdraw this at any time. If I take part in exercise, a limited record is kept for ${RETENTION.participationYears} years after my last activity ends, in case of a legal claim. My information is also used to produce anonymous totals, which can't identify me.`,
 } as const;
 
 export const LEGAL_DOCUMENTS: LegalDocumentSeed[] = [
@@ -166,8 +170,8 @@ Questions about these terms can be sent to shruti@shrutiturner.co.uk.`,
     id: "legal-privacy",
     slug: "privacy",
     title: "Privacy Policy",
-    version: VERSION,
-    effectiveDate: EFFECTIVE_DATE,
+    version: PRIVACY_VERSION,
+    effectiveDate: PRIVACY_VERSION,
     seoTitle: "Privacy Policy | Shruti Turner",
     seoDescription: "How Shruti Turner collects, uses, stores and protects personal information.",
     body: `1. Who we are
@@ -179,11 +183,15 @@ For privacy questions, email shruti@shrutiturner.co.uk.
 2. Information we collect
 
 Depending on how you use the website and services, we may collect:
-- name, email address, phone number and contact preferences
+- name, email address, phone number, date of birth and contact preferences
+- gender and ethnicity, if you choose to give them
 - account and authentication information
 - enquiry, consultation and coaching information
 - health, accessibility and movement information you choose to provide
-- workshop, retreat or event booking details
+- workshop, retreat or event booking details, including emergency contacts and dietary requirements
+- which events and services you took part in, and the terms and consents you accepted
+- recordings of workshops that we've told you will be recorded, including your voice if you speak
+- questions and messages you send during online events
 - payment status and transaction references supplied by payment providers
 - newsletter consent and email engagement information
 - messages, feedback and support correspondence
@@ -193,7 +201,7 @@ Depending on how you use the website and services, we may collect:
 
 Health information is special-category personal data. Where it is needed to deliver a service safely, we process it with your explicit consent and only for the purposes explained when it is collected.
 
-You may withdraw consent, but doing so may mean we cannot safely continue the relevant service. Legal obligations and records already required to establish or defend legal claims may still apply.
+You can withdraw your consent at any time, in your account or by emailing us. We'll stop using your health information, and we may have to pause or end a service that depends on it. If you've taken part in exercise with us, we keep a limited record in case of a legal claim, as explained in "How long we keep information".
 
 4. How we use information
 
@@ -206,27 +214,71 @@ We use personal information to:
 - keep the website secure, prevent misuse and meet legal obligations
 - understand and improve our services
 
+We also use your information, including health information, to produce anonymous totals, such as how many people with a health condition we've supported. We may keep these and use them in our marketing. They can't be used to identify you.
+
 5. Lawful bases
 
 We rely on contract where processing is needed to provide a service, consent for marketing and special-category health information, legitimate interests for proportionate administration and security, and legal obligation where records must be retained or disclosed.
 
+We keep records of exercise you took part in, including health information, because we may need them to establish, exercise or defend a legal claim. This doesn't depend on your consent.
+
 6. Service providers
 
-We use carefully selected providers for website hosting, authentication, email, payments, coaching delivery, analytics, content and security. Providers process only the information needed for their function and are subject to contractual or equivalent safeguards.
+We use these main companies to run our website and services. Each one processes only the information needed for its job.
+- Vercel hosts our website and stores event files and recordings
+- Neon, part of Databricks, stores our database in London
+- Stripe takes payments and keeps payment records
+- Postmark sends our emails
+- Daily runs our live online sessions
+- Everfit delivers coaching programmes
+- Contentful stores the content shown on our website
+- Google provides sign-in, if you choose it, and website analytics, if you allow it
+- Cloudflare protects our forms from spam
 
-Some providers may process data outside the United Kingdom. Where this occurs, we use recognised safeguards such as adequacy regulations or approved contractual clauses.
+Some of these companies are based in the United States or may process information outside the United Kingdom. Where this happens, we use recognised safeguards such as adequacy regulations or approved contractual clauses.
 
 7. Sharing information
 
 We do not sell personal data. Information may be shared with service providers, professional advisers, event partners where necessary and disclosed to authorities where required by law or to protect safety and legal rights.
 
-8. Retention
+8. How long we keep information
 
-We keep information only as long as reasonably needed for the purpose collected, contractual and insurance records, tax and accounting requirements, safety, disputes and legal claims. Retention periods vary by record type.
+### If you haven't taken part in exercise with us
+
+We delete your health information after ${RETENTION.healthMonths} months without activity, and your account after ${RETENTION.accountMonths} months.
+
+### If you have taken part in exercise with us
+
+This includes exercise online or in person. We delete your account after ${RETENTION.accountMonths} months without activity. We keep a limited record until ${RETENTION.participationYears} years after your last activity ended, in case of an injury or health claim. It includes your name and contact details, date of birth, health declarations, the terms you accepted, what you booked and did, and anything you told us about pain or how you were. We keep it separate and use it only for a claim, a complaint or a request from you.
+
+### What counts as activity
+
+You're active if you log in, or have coaching, a programme or a booking that is current, upcoming or unused. We'll email you ${RETENTION.firstWarningDays} days and ${RETENTION.finalWarningDays} days before we delete an inactive account. Logging in keeps it.
+
+### If you ask us to delete your account
+
+We do it straight away. We keep only the limited record above, if you took part in exercise, and payment records.
+
+### What else we keep
+
+- payment records on our website for ${RETENTION.paymentYears} years after your last activity ended, or after the payment if that is later. Stripe, our payment provider, holds the full record, which we keep for as long as tax law requires
+- emergency contacts and dietary requirements for ${RETENTION.eventPracticalMonths} months after the event
+- workshop recordings for up to 12 months
+- questions you ask in a workshop until its recording is deleted, or for ${RETENTION.workshopQuestionMonths} months if it wasn't recorded
+- live event chat for ${RETENTION.liveChatDays} days
+- coaching enquiries that don't go ahead for ${RETENTION.declinedEnquiryMonths} months
+- contact messages for ${RETENTION.contactMonths} months after the last message
+- records of the emails we send you for ${RETENTION.emailRecordMonths} months
+- your email address on our newsletter list until you unsubscribe. We then keep just enough to avoid emailing you again
+- anything needed for a legal claim or dispute until it ends
+
+Deleted information leaves our backups within ${RETENTION.backupDays} days. We use backups only to restore the website.
 
 9. Your rights
 
 Depending on the circumstances, you may have rights to access, correct, erase, restrict or object to processing, receive portable data, and withdraw consent. You may also complain to the UK Information Commissioner's Office.
+
+You can ask us to delete your information. We may have to keep some of it, such as records needed for a legal claim, and we'll tell you if so. If you delete your account, we also take you off our newsletter.
 
 10. Security
 

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { useState } from "react";
 import {
   Activity,
@@ -17,6 +18,7 @@ import {
   type HealthProfile,
   type HealthCategory,
 } from "../data/health-profile-data";
+import { HEALTH_DATA_CONSENT } from "../data/legal-documents";
 
 const CATEGORY_ICONS: Record<string, typeof Activity> = {
   body: Activity,
@@ -44,7 +46,7 @@ export function HealthProfileEditor({
   onSkip,
   requireConsentAcknowledgement = true,
   initialConsentAccepted = false,
-  privacyMessage = "This information is only visible to Shruti and is used to tailor sessions for your body. You can update or remove anything at any time. Individual details are never sold or shared for marketing; anonymised grouped patterns may be used for research, education or public posts.",
+  privacyMessage = "This information is only visible to Shruti and is used to tailor sessions for your body. You can update or remove anything at any time. Individual details are never sold or shared for marketing; we may share anonymous totals, which can't identify you.",
 }: HealthProfileEditorProps) {
   const safeProfile = normalizeHealthProfile(profile);
   const [conditions, setConditions] = useState<Record<string, boolean>>(() => ({
@@ -165,9 +167,11 @@ export function HealthProfileEditor({
             className="accent-brand-accent mt-0.5 h-4 w-4"
           />
           <span className="text-muted-foreground leading-relaxed">
-            I agree to Shruti Turner using the health information I provide to assess suitability,
-            tailor training, deliver sessions safely and understand anonymised grouped patterns for
-            research, education or public posts.
+            {HEALTH_DATA_CONSENT.description} The{" "}
+            <Link className="underline" href="/privacy" target="_blank">
+              Privacy Policy
+            </Link>{" "}
+            explains more.
           </span>
         </label>
       ) : null}
