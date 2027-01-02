@@ -42,6 +42,15 @@ const registry: RegisteredJob[] = [
     run: () => processEventEmails(),
   },
   {
+    jobName: "participation_records",
+    triggerTypes: [ScheduledJobTriggerType.cron, ScheduledJobTriggerType.manual],
+    previewSafe: true,
+    run: async () =>
+      (await import("@/lib/privacy/participation")).captureParticipation({
+        reportOnly: env.PARTICIPATION_RECORDS !== "on",
+      }),
+  },
+  {
     jobName: "scheduled_job_runtime_cleanup",
     triggerTypes: [ScheduledJobTriggerType.cron, ScheduledJobTriggerType.manual],
     previewSafe: true,
@@ -78,6 +87,7 @@ export const DAILY_JOBS = [
   "workshop_recordings",
   "transactional_email_retry",
   "billing_metrics_refresh",
+  "participation_records",
   "scheduled_job_runtime_cleanup",
 ];
 

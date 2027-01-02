@@ -20,4 +20,15 @@ describe("WelcomeEmail", () => {
     expect(html).not.toContain("/classes");
     expect(html).not.toContain("/about");
   });
+
+  it("greets subscribers with or without a first name", async () => {
+    const text = async (firstName?: string) =>
+      (await render(WelcomeEmail({ firstName }))).replace(/<!-- -->/g, "");
+    const named = await text("Rhea");
+    expect(named).toContain("Welcome, Rhea — your welcome gift is ready");
+    expect(named).toContain("Hi Rhea,");
+    const unnamed = await text();
+    expect(unnamed).toContain("Welcome — your welcome gift is ready");
+    expect(unnamed).toContain("Hi there,");
+  });
 });

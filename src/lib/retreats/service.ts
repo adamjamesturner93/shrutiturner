@@ -1,3 +1,4 @@
+import type { RetreatSetupCheck } from "@/lib/api/types";
 import { retreatRoomExpiresAt } from "@/lib/retreats/live-window";
 import { checkoutReference } from "@/lib/analytics/purchase";
 import { getWorkshopPayment } from "./workshop-payment";
@@ -5135,6 +5136,7 @@ export async function createAdminRetreatDate(
 
 export type RetreatPublishValidation = {
   valid: boolean;
+  checks: RetreatSetupCheck[];
   errors: string[];
 };
 
@@ -5153,28 +5155,34 @@ async function validateRetreatDateForPublishing(
         },
       },
       depositRules: { where: { active: true } },
+      venueProfile: { select: { name: true } },
     },
   });
   if (!retreatDate) throw new Error("NOT_FOUND");
 
-  const errors: string[] = [];
+  // Keyed by wording, so two causes of the same problem are listed once.
+  const found = new Map<string, RetreatSetupCheck["fix"]>();
+  const need = (fix: RetreatSetupCheck["fix"], message: string) => found.set(message, fix);
   const now = new Date();
   if (retreatDate.startsAt <= now || retreatDate.endsAt <= retreatDate.startsAt) {
-    errors.push("Dates must describe a future experience.");
+    need("details", "Choose a start date in the future, with the end after the start.");
   }
   if (retreatDate.bookingOpensAt && retreatDate.bookingOpensAt >= retreatDate.startsAt) {
-    errors.push("Booking must open before the experience starts.");
+    need("details", "Set bookings to open before the event starts.");
   }
   if (retreatDate.bookingClosesAt && retreatDate.bookingClosesAt > retreatDate.startsAt) {
-    errors.push("Booking must close no later than the experience start.");
+    need("details", "Set bookings to close by the time the event starts.");
   }
-  if (retreatDate.capacity < 1) errors.push("Capacity must be at least one place.");
+  if (retreatDate.capacity < 1) need("details", "Add at least one place.");
   const capabilities = getRetreatEventCapabilities(retreatDate.eventKind);
   if (!retreatDate.accommodationConfiguredAt) {
-    errors.push(
+    need(
+      "prices",
       capabilities.requiresAccommodation
-        ? "Save accommodation choices and prices before opening bookings."
-        : "Save ticket prices before opening bookings."
+        ? "Save your room choices and prices."
+        : retreatDate.pricePence > 0
+          ? "Check and save your ticket prices."
+          : "Check and save your ticket prices. They're set to £0, which means free tickets."
     );
   }
 
@@ -5183,29 +5191,24 @@ async function validateRetreatDateForPublishing(
     : null;
   const templates = retreatDate.experienceId ? [] : await getRetreatTemplates();
   if (!appTemplate && !templates.some((template) => template.slug === retreatDate.retreatSlug)) {
-    errors.push("Publish the event page before opening bookings.");
+    need("page", "Publish the event page.");
   }
-  if (retreatDate.inventoryPools.length === 0) {
-    errors.push("At least one active inventory pool is required.");
-  }
-  if (retreatDate.roomOptions.length === 0) {
-    errors.push(
-      capabilities.admission === "ticket"
-        ? "At least one active ticket is required."
-        : "At least one active accommodation option is required."
-    );
+  const addRooms = `Add rooms to ${retreatDate.venueProfile?.name || "the venue"}.`;
+  if (retreatDate.inventoryPools.length === 0 || retreatDate.roomOptions.length === 0) {
+    if (capabilities.admission === "ticket") need("prices", "Add a ticket with places to sell.");
+    else if (!retreatDate.roomOptions.some((option) => option.roomUnits.length))
+      need("venue", addRooms);
+    else need("prices", "Choose at least one kind of room to sell.");
   }
   if (retreatDate.depositRules.length !== 1) {
-    errors.push("Exactly one active payment rule is required.");
+    need("payment", "Choose how people pay, then save the payment rules.");
   }
 
   for (const option of retreatDate.roomOptions) {
-    if (option.capacity < 1) errors.push(`${option.label} must have available inventory.`);
-    if (option.ratePlans.length === 0) {
-      errors.push(`${option.label} needs at least one active price.`);
-    }
+    if (option.capacity < 1) need("prices", `Add places to sell for ${option.label}.`);
+    if (option.ratePlans.length === 0) need("prices", `Add a price for ${option.label}.`);
     for (const rate of option.ratePlans) {
-      if (rate.totalPricePence < 0) errors.push(`${option.label} has an invalid price.`);
+      if (rate.totalPricePence < 0) need("prices", `Check the price for ${option.label}.`);
       if (
         (rate.earlyBirdPricePence === null) !== (rate.earlyBirdEndsAt === null) ||
         (rate.earlyBirdPricePence !== null &&
@@ -5213,7 +5216,7 @@ async function validateRetreatDateForPublishing(
             rate.earlyBirdPricePence < 0 ||
             rate.earlyBirdEndsAt! >= retreatDate.startsAt))
       ) {
-        errors.push(`${option.label} has an invalid early-bird offer.`);
+        need("prices", `Check the early-bird price and end date for ${option.label}.`);
       }
     }
 
@@ -5227,20 +5230,27 @@ async function validateRetreatDateForPublishing(
         )
         .reduce((sum, unit) => sum + unit.capacityUnits, 0);
       const requiredCapacity = option.capacity * Math.max(option.inventoryUnitsPerBooking, 1);
-      if (physicalCapacity < requiredCapacity) {
-        errors.push(
-          `${option.label} can consume ${requiredCapacity} base units but only ${physicalCapacity} physical room spaces are configured.`
+      if (physicalCapacity === 0) need("venue", addRooms);
+      else if (physicalCapacity < requiredCapacity) {
+        need(
+          "venue",
+          `${option.label}: you're selling space for ${requiredCapacity} guests, but its rooms hold ${physicalCapacity}. Update the venue's rooms.`
         );
       }
     }
   }
 
   const rule = retreatDate.depositRules[0];
-  if (capabilities.paymentPolicy === "full_payment" && rule?.depositType !== "full_payment") {
-    errors.push("This event format must use full payment.");
+  if (
+    capabilities.paymentPolicy === "full_payment" &&
+    rule &&
+    rule.depositType !== "full_payment"
+  ) {
+    need("payment", "Tickets are paid for in full. Save the payment rules to confirm.");
   }
 
-  return { valid: errors.length === 0, errors };
+  const checks = [...found].map(([message, fix]) => ({ message, fix }));
+  return { valid: checks.length === 0, checks, errors: checks.map((check) => check.message) };
 }
 
 export async function updateAdminRetreatTicketPrices(
@@ -5772,6 +5782,12 @@ export async function getAdminRetreatDetail(retreatDateId: string) {
         ? `/admin/retreats/experiences/${bookingRows.experienceId}`
         : contentfulLink(contentTemplate?.id),
       venue: contentfulLink(contentVenue?.id),
+      // The same rule the public pages use: a draft, cancelled or unopened date has no page.
+      publicPage:
+        !["draft", "cancelled"].includes(bookingRows.status) &&
+        (!bookingRows.bookingOpensAt || bookingRows.bookingOpensAt <= new Date())
+          ? `/retreats/${bookingRows.retreatSlug}${bookingRows.externalDateId ? `?date=${encodeURIComponent(bookingRows.externalDateId)}` : ""}`
+          : null,
     },
     publishReadiness,
     retreatSlug: bookingRows.retreatSlug,
@@ -5874,28 +5890,30 @@ export async function getAdminRetreatDetail(retreatDateId: string) {
       }))
     ),
     addons,
-    roomUnits: bookingRows.roomOptions.flatMap((roomOption) =>
-      roomOption.roomUnits.map((unit) => ({
-        id: unit.id,
-        roomOptionId: roomOption.id,
-        inventoryPoolId: unit.inventoryPoolId,
-        roomOptionLabel: roomOption.label,
-        label: unit.label,
-        capacityUnits: unit.capacityUnits,
-        occupiedUnits: unit.bookings.reduce(
-          (sum, booking) =>
-            sum +
-            Math.max(
-              booking.items.reduce((itemSum, item) => itemSum + item.quantity, 0) ||
-                booking.roomOption?.inventoryUnitsPerBooking ||
-                1,
-              1
-            ),
-          0
-        ),
-        status: unit.status,
-      }))
-    ),
+    roomUnits: bookingRows.roomOptions
+      .flatMap((roomOption) =>
+        roomOption.roomUnits.map((unit) => ({
+          id: unit.id,
+          roomOptionId: roomOption.id,
+          inventoryPoolId: unit.inventoryPoolId,
+          roomOptionLabel: roomOption.label,
+          label: unit.label,
+          capacityUnits: unit.capacityUnits,
+          occupiedUnits: unit.bookings.reduce(
+            (sum, booking) =>
+              sum +
+              Math.max(
+                booking.items.reduce((itemSum, item) => itemSum + item.quantity, 0) ||
+                  booking.roomOption?.inventoryUnitsPerBooking ||
+                  1,
+                1
+              ),
+            0
+          ),
+          status: unit.status,
+        }))
+      )
+      .sort((a, b) => a.label.localeCompare(b.label, "en", { numeric: true })),
     gifts: bookingRows.giftPurchases.map((gift) => ({
       minimumRefundPence: stirlingGiftRefund(gift, bookingRows, new Date())?.refundableAmountPence,
       id: gift.id,

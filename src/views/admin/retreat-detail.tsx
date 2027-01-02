@@ -319,7 +319,7 @@ export function AdminRetreatDetail({
         setRetreat(payload);
         setActionMessage(
           action === "online-room"
-            ? "Online room created."
+            ? "Live video room prepared."
             : action === "addon"
               ? "Optional extras updated."
               : action === "room"
@@ -413,6 +413,9 @@ export function AdminRetreatDetail({
         capacity: Number(draft?.capacity),
       };
     });
+    // Only residential retreats can take a deposit.
+    const depositType =
+      retreat.eventKind === "residential_retreat" ? paymentDraft.depositType : "full_payment";
     const depositNumber = Number(paymentDraft.depositValue);
     const balanceDays = Number(paymentDraft.balanceDueDaysBeforeStart);
     if (
@@ -432,12 +435,10 @@ export function AdminRetreatDetail({
       return;
     }
     if (
-      (paymentDraft.depositType === "percentage" &&
+      (depositType === "percentage" &&
         (!Number.isFinite(depositNumber) || depositNumber <= 0 || depositNumber > 100)) ||
-      (paymentDraft.depositType === "fixed_amount" &&
-        (!Number.isFinite(depositNumber) || depositNumber < 0)) ||
-      (paymentDraft.depositType !== "full_payment" &&
-        (!Number.isInteger(balanceDays) || balanceDays < 0))
+      (depositType === "fixed_amount" && (!Number.isFinite(depositNumber) || depositNumber < 0)) ||
+      (depositType !== "full_payment" && (!Number.isInteger(balanceDays) || balanceDays < 0))
     ) {
       setError("Enter a valid deposit and balance deadline.");
       return;
@@ -451,13 +452,12 @@ export function AdminRetreatDetail({
           inventoryPools,
           roomOptions,
           payment: {
-            depositType: paymentDraft.depositType,
+            depositType,
             depositPercentageBasisPoints:
-              paymentDraft.depositType === "percentage" ? Math.round(depositNumber * 100) : null,
+              depositType === "percentage" ? Math.round(depositNumber * 100) : null,
             fixedDepositAmountPence:
-              paymentDraft.depositType === "fixed_amount" ? Math.round(depositNumber * 100) : null,
-            balanceDueDaysBeforeStart:
-              paymentDraft.depositType === "full_payment" ? null : balanceDays,
+              depositType === "fixed_amount" ? Math.round(depositNumber * 100) : null,
+            balanceDueDaysBeforeStart: depositType === "full_payment" ? null : balanceDays,
           },
         }),
       })
@@ -594,8 +594,8 @@ export function AdminRetreatDetail({
       );
       setActionMessage(
         enabled
-          ? "Community mode will show everyone in the workshop."
-          : "Community mode is off; attendees will use presenter view."
+          ? "Attendees will see everyone in the workshop."
+          : "Attendees will see only the host."
       );
     } catch (updateError) {
       setError(
@@ -739,7 +739,7 @@ export function AdminRetreatDetail({
           <div className="flex flex-wrap gap-2">
             {retreat.contentLinks.experience && (
               <Button asChild variant="outline">
-                <Link href={retreat.contentLinks.experience}>Edit event page & photos</Link>
+                <Link href={retreat.contentLinks.experience}>Edit event page &amp; photos</Link>
               </Button>
             )}
             <Badge variant="outline">{retreat.status.replaceAll("_", " ")}</Badge>
@@ -812,29 +812,15 @@ export function AdminRetreatDetail({
 
         {retreat.educational ? <DuplicateWorkshop retreat={retreat} /> : null}
         <div className="flex flex-wrap gap-4 text-sm">
-          <Link
-            className="underline"
-            href={`/retreats/${retreat.retreatSlug}${retreat.publicDateId ? `?date=${encodeURIComponent(retreat.publicDateId)}` : ""}`}
-            target="_blank"
-            rel="noreferrer"
-          >
-            View public page
-          </Link>
-          {retreat.contentLinks?.experience ? (
-            retreat.contentLinks.experience.startsWith("/") ? (
-              <Link className="underline" href={retreat.contentLinks.experience}>
-                Edit public event page
-              </Link>
-            ) : (
-              <a
-                className="underline"
-                href={retreat.contentLinks.experience}
-                target="_blank"
-                rel="noreferrer"
-              >
-                Edit legacy event page in Contentful
-              </a>
-            )
+          {retreat.contentLinks?.publicPage ? (
+            <Link
+              className="underline"
+              href={retreat.contentLinks.publicPage}
+              target="_blank"
+              rel="noreferrer"
+            >
+              View public page
+            </Link>
           ) : null}
           {retreat.contentLinks?.venue ? (
             <a
@@ -905,14 +891,27 @@ export function AdminRetreatDetail({
                 <p className="mt-4 font-medium">
                   {retreat.publishReadiness.valid
                     ? "All checks passed — ready to open bookings."
-                    : `${retreat.publishReadiness.errors.length} checks need attention`}
+                    : retreat.publishReadiness.checks.length === 1
+                      ? "1 thing to finish before bookings can open"
+                      : `${retreat.publishReadiness.checks.length} things to finish before bookings can open`}
                 </p>
                 <ul className="mt-3 list-disc space-y-2 pl-5">
-                  {retreat.publishReadiness.errors.map((error) => (
-                    <li key={error}>
-                      <a href="#setup-controls" className="underline">
-                        {error}
-                      </a>
+                  {retreat.publishReadiness.checks.map((check) => (
+                    <li key={check.message}>
+                      <Link
+                        className="underline"
+                        href={
+                          {
+                            page: retreat.contentLinks?.experience || "/admin/retreats/experiences",
+                            details: `/admin/retreats/${retreat.id}?view=manage`,
+                            prices: `/admin/retreats/${retreat.id}?view=setup&step=rooms`,
+                            payment: `/admin/retreats/${retreat.id}?view=setup&step=payment`,
+                            venue: "/admin/retreats/venues",
+                          }[check.fix]
+                        }
+                      >
+                        {check.message}
+                      </Link>
                     </li>
                   ))}
                 </ul>
@@ -1085,39 +1084,51 @@ export function AdminRetreatDetail({
             <Card>
               <CardHeader>
                 <CardTitle className="text-lg">
-                  {usesTickets ? "Ticket inventory" : "Room choices and prices"}
+                  {usesTickets ? "Places to sell" : "Room choices and prices"}
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-6">
                 {usesTickets ? (
-                  retreat.inventoryPools.map((pool) => (
-                    <div
-                      key={pool.id}
-                      className="grid gap-3 rounded-lg border p-4 sm:grid-cols-[1fr_10rem] sm:items-end"
-                    >
-                      <div>
-                        <p className="font-medium">{pool.name}</p>
-                        <p className="text-muted-foreground text-sm">Places available to sell.</p>
+                  <>
+                    {retreat.inventoryPools.map((pool) => (
+                      <div
+                        key={pool.id}
+                        className="grid gap-3 rounded-lg border p-4 sm:grid-cols-[1fr_10rem] sm:items-end"
+                      >
+                        <div>
+                          <p className="font-medium">{pool.name}</p>
+                          <p className="text-muted-foreground text-sm">Places available to sell.</p>
+                        </div>
+                        <div className="space-y-2">
+                          <Label htmlFor={`pool-quantity-${pool.id}`}>Places</Label>
+                          <Input
+                            id={`pool-quantity-${pool.id}`}
+                            type="number"
+                            min="1"
+                            step="1"
+                            disabled={retreat.pricingLocked}
+                            value={inventoryDrafts[pool.id]?.totalQuantity || ""}
+                            onChange={(event) =>
+                              setInventoryDrafts((current) => ({
+                                ...current,
+                                [pool.id]: { totalQuantity: event.target.value },
+                              }))
+                            }
+                          />
+                        </div>
                       </div>
-                      <div className="space-y-2">
-                        <Label htmlFor={`pool-quantity-${pool.id}`}>Places</Label>
-                        <Input
-                          id={`pool-quantity-${pool.id}`}
-                          type="number"
-                          min="1"
-                          step="1"
-                          disabled={retreat.pricingLocked}
-                          value={inventoryDrafts[pool.id]?.totalQuantity || ""}
-                          onChange={(event) =>
-                            setInventoryDrafts((current) => ({
-                              ...current,
-                              [pool.id]: { totalQuantity: event.target.value },
-                            }))
-                          }
-                        />
-                      </div>
-                    </div>
-                  ))
+                    ))}
+                    {retreat.status === "draft" ? (
+                      <Button
+                        type="button"
+                        disabled={actionLoading !== ""}
+                        onClick={() => void saveConfiguration()}
+                      >
+                        <Save className="mr-2 h-4 w-4" />
+                        {actionLoading === "configuration" ? "Saving..." : "Save places"}
+                      </Button>
+                    ) : null}
+                  </>
                 ) : (
                   <>
                     <p className="text-muted-foreground text-sm">
@@ -1265,7 +1276,7 @@ export function AdminRetreatDetail({
                 <CardTitle className="text-lg">Payment structure</CardTitle>
               </CardHeader>
               <CardContent className="space-y-5">
-                {retreat.status === "draft" ? (
+                {retreat.status === "draft" && requiresAccommodation ? (
                   <div className="grid gap-4 sm:grid-cols-3">
                     <div className="space-y-2">
                       <Label htmlFor="deposit-type">Payment rule</Label>
@@ -1331,7 +1342,7 @@ export function AdminRetreatDetail({
                 <div className="grid gap-4 sm:grid-cols-3">
                   <div>
                     <p className="text-muted-foreground text-xs tracking-wide uppercase">
-                      Retreat price
+                      {usesTickets ? "Ticket price" : "Retreat price"}
                     </p>
                     <p className="mt-1">{formatCurrency(retreat.pricePence)}</p>
                   </div>
@@ -1345,29 +1356,33 @@ export function AdminRetreatDetail({
                         : `Deposit ${formatCurrency(retreat.depositAmountPence)}`}
                     </p>
                   </div>
-                  <div>
-                    <p className="text-muted-foreground text-xs tracking-wide uppercase">
-                      Single room supplement
-                    </p>
-                    <p className="mt-1">{formatCurrency(retreat.singleRoomSupplementPence)}</p>
-                  </div>
-                  <div className="sm:col-span-3">
-                    <p className="text-muted-foreground text-xs tracking-wide uppercase">
-                      Balance due date
-                    </p>
-                    <p className="mt-1">
-                      {retreat.paymentPolicy === "full_payment"
-                        ? "No balance; full payment is taken at checkout"
-                        : retreat.balanceDueAt
-                          ? new Intl.DateTimeFormat("en-GB", {
-                              day: "numeric",
-                              month: "long",
-                              year: "numeric",
-                              timeZone: "Europe/London",
-                            }).format(new Date(retreat.balanceDueAt))
-                          : "Before arrival"}
-                    </p>
-                  </div>
+                  {requiresAccommodation ? (
+                    <>
+                      <div>
+                        <p className="text-muted-foreground text-xs tracking-wide uppercase">
+                          Single room supplement
+                        </p>
+                        <p className="mt-1">{formatCurrency(retreat.singleRoomSupplementPence)}</p>
+                      </div>
+                      <div className="sm:col-span-3">
+                        <p className="text-muted-foreground text-xs tracking-wide uppercase">
+                          Balance due date
+                        </p>
+                        <p className="mt-1">
+                          {retreat.paymentPolicy === "full_payment"
+                            ? "No balance; full payment is taken at checkout"
+                            : retreat.balanceDueAt
+                              ? new Intl.DateTimeFormat("en-GB", {
+                                  day: "numeric",
+                                  month: "long",
+                                  year: "numeric",
+                                  timeZone: "Europe/London",
+                                }).format(new Date(retreat.balanceDueAt))
+                              : "Before arrival"}
+                        </p>
+                      </div>
+                    </>
+                  ) : null}
                 </div>
                 {retreat.status === "draft" ? (
                   <Button
@@ -1376,11 +1391,7 @@ export function AdminRetreatDetail({
                     onClick={() => void saveConfiguration()}
                   >
                     <Save className="mr-2 h-4 w-4" />
-                    {actionLoading === "configuration"
-                      ? "Saving..."
-                      : usesTickets
-                        ? "Save places and payment rules"
-                        : "Save payment rules"}
+                    {actionLoading === "configuration" ? "Saving..." : "Save payment rules"}
                   </Button>
                 ) : null}
               </CardContent>
@@ -1394,8 +1405,8 @@ export function AdminRetreatDetail({
               </CardHeader>
               <CardContent className="space-y-5">
                 <p className="text-muted-foreground text-sm">
-                  Extras are priced and stocked for this retreat date. They can only be changed
-                  while the date is a draft, before bookings open.
+                  Extras are priced and stocked for this date. They can only be changed while the
+                  date is a draft, before bookings open.
                 </p>
 
                 {retreat.addons.length > 0 ? (
@@ -1566,9 +1577,13 @@ export function AdminRetreatDetail({
                     <div className="flex items-start gap-3">
                       <Video className="text-brand-accent mt-1 h-5 w-5" />
                       <div className="min-w-0 flex-1">
-                        <p className="font-medium">Online room</p>
+                        <p className="font-medium">Live video room</p>
                         <p className="text-muted-foreground mt-1">
-                          Status: {retreat.roomSetupStatus.replaceAll("_", " ")}
+                          {retreat.liveRoomPrepared
+                            ? "Ready"
+                            : retreat.roomSetupError
+                              ? "Couldn't be prepared"
+                              : "Not prepared yet"}
                         </p>
                         {retreat.roomSetupError ? (
                           <p className="mt-2 text-red-700">{retreat.roomSetupError}</p>
@@ -1577,13 +1592,13 @@ export function AdminRetreatDetail({
                     </div>
                     <div className="bg-secondary/20 mt-4 flex items-start justify-between gap-4 rounded-lg border p-3">
                       <div>
-                        <Label htmlFor="retreat-community-mode">Community mode</Label>
+                        <Label htmlFor="retreat-community-mode">Show everyone on screen</Label>
                         <p
                           id="retreat-community-mode-description"
                           className="text-muted-foreground mt-1 text-xs"
                         >
-                          When off, attendees use presenter view instead of seeing the full workshop
-                          gallery. The host can still change this during the session.
+                          When off, attendees see only the host. The host can still change this
+                          during the session.
                         </p>
                       </div>
                       <Switch

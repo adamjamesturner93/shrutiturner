@@ -24,6 +24,7 @@ import {
   Compass,
   MessageCircle,
   Menu,
+  LockKeyhole,
   LogOut,
   ArrowLeft,
   TrendingUp,
@@ -41,6 +42,7 @@ const NAV_ITEMS = [
   { path: "/admin/newsletter", label: "Newsletter", icon: Mail },
   { path: "/admin/business", label: "Business", icon: TrendingUp },
   { path: "/admin/audit", label: "Audit", icon: Shield },
+  { path: "/admin/private-records", label: "Private records", icon: LockKeyhole },
 ];
 
 export function AdminLayout({

@@ -882,3 +882,8 @@
     font-style: italic;
   }
 }
+
+/* Outside the layers so it wins over the badge's own dark text, which can't be read on this header. */
+.app-page-header [data-slot="badge"][data-variant="outline"] {
+  color: rgba(250, 250, 248, 0.96);
+}

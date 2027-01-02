@@ -175,7 +175,7 @@ export function AdminRetreatVenues({ initialData }: { initialData: AdminRetreatV
                     </span>
                     <span className="text-muted-foreground mt-1 block text-sm">
                       {venue.roomGroups.length} saved room{" "}
-                      {venue.roomGroups.length === 1 ? "group" : "groups"} · {roomCount} physical{" "}
+                      {venue.roomGroups.length === 1 ? "group" : "groups"} · {roomCount}{" "}
                       {roomCount === 1 ? "room" : "rooms"} · up to {guestCapacity} guests
                     </span>
                   </span>
@@ -193,8 +193,9 @@ export function AdminRetreatVenues({ initialData }: { initialData: AdminRetreatV
                 </summary>
                 <CardContent className="space-y-4 border-t p-4">
                   <p className="text-muted-foreground text-sm">
-                    These are reusable physical rooms, not extra stock. Saving changes does not
-                    replace rooms or prices already configured for an event.
+                    New retreats here start with these rooms. Retreats you&apos;ve already set up
+                    don&apos;t change until you update them under &quot;Update existing
+                    retreats&quot; below.
                   </p>
                   <div className="grid items-start gap-4 xl:grid-cols-2">
                     {groups.map((group, groupIndex) => (

@@ -188,10 +188,9 @@ test("The Nature of Connection shows its pair saving once and keeps gifts", asyn
   await expect(content).toContainText(
     "No, I won’t be recording the workshop. I’d like everyone to feel comfortable joining in, whether you fancy sharing your thoughts or you’d prefer to listen."
   );
-  await expect(content.getByRole("link", { name: "Give the morning as a gift" })).toHaveAttribute(
-    "href",
-    /gift=1/
-  );
+  await expect(
+    content.getByRole("link", { name: "Give one ticket as a gift · £35" })
+  ).toHaveAttribute("href", /gift=1/);
 });
 
 const pages = [

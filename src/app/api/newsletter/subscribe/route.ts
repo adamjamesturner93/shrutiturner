@@ -74,10 +74,6 @@ export async function POST(req: Request) {
   const source = normalizeSource(body.source);
   const turnstileToken = typeof body.turnstileToken === "string" ? body.turnstileToken.trim() : "";
 
-  if (!firstName && source !== "popup") {
-    return NextResponse.json({ message: "Please enter your first name." }, { status: 400 });
-  }
-
   if (!EMAIL_REGEX.test(email)) {
     return NextResponse.json({ message: "Please enter a valid email address." }, { status: 400 });
   }

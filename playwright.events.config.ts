@@ -41,7 +41,13 @@ export default defineConfig({
     ? "sandbox.spec.ts"
     : late
       ? "late.spec.ts"
-      : ["journeys.spec.ts", "managing.spec.ts", "pages.spec.ts"],
+      : [
+          "journeys.spec.ts",
+          "managing.spec.ts",
+          "pages.spec.ts",
+          "publishing.spec.ts",
+          "review.spec.ts",
+        ],
   testDir: "./tests/e2e/events",
   globalSetup: "./tests/e2e/events/seed.ts",
   workers: 2,

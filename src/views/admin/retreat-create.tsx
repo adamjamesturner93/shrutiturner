@@ -684,7 +684,9 @@ export function AdminRetreatCreate({
                       onChange={(event) => setPrice(event.target.value)}
                     />
                     <p className="text-muted-foreground mt-1 text-xs">
-                      You will review all room or ticket prices before opening bookings.
+                      {Number(price) > 0
+                        ? "You can change prices until bookings open."
+                        : "£0 means free. You'll confirm this before bookings open."}
                     </p>
                   </div>
                 </div>

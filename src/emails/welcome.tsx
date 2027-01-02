@@ -21,7 +21,7 @@ interface WelcomeEmailProps {
 }
 
 export default function WelcomeEmail({
-  firstName = "there",
+  firstName,
   leadMagnetTitle = FREE_GUIDE_TITLE,
   leadMagnetDescription = FREE_GUIDE_SUPPORTING_LINE,
   downloadUrl = CANONICAL_LEAD_MAGNET.assetUrl,
@@ -41,7 +41,7 @@ export default function WelcomeEmail({
 
   return (
     <EmailLayout
-      preview={`Welcome, ${firstName} — your welcome gift is ready`}
+      preview={`Welcome${firstName ? `, ${firstName}` : ""} — your welcome gift is ready`}
       unsubscribeUrl={unsubscribeUrl}
       privacyUrl={privacyUrl}
       category="marketing"
@@ -58,7 +58,7 @@ export default function WelcomeEmail({
         {"Welcome — I'm glad you're here."}
       </Heading>
 
-      <Text style={bodyTextStyle}>Hi {firstName},</Text>
+      <Text style={bodyTextStyle}>Hi {firstName || "there"},</Text>
 
       {welcomeParagraphs && welcomeParagraphs.length > 0 ? (
         welcomeParagraphs.map((paragraph, index) => (

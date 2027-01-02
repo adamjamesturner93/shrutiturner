@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { PrivacyRequestStatus, PrivacyRequestType, Prisma } from "@prisma/client";
 import { createAdminActionLog } from "@/lib/admin/action-log-service";
 import { db } from "@/lib/db";
+import { findAccountHold } from "@/lib/privacy/holds";
 import { createZipArchive } from "@/lib/privacy/zip";
 import { recordUserLifecycleEvent } from "@/lib/user-lifecycle";
 
@@ -398,7 +399,7 @@ export async function downloadPrivacyExportRequest(requestId: string) {
 }
 
 export async function previewPrivacyDeletion(userId: string) {
-  const [openDisputes, sessions, healthProfile, retreatBookings, user] = await Promise.all([
+  const [openDisputes, sessions, healthProfile, retreatBookings, hold] = await Promise.all([
     db.billingDisputeCase.count({
       where: {
         userId,
@@ -415,18 +416,16 @@ export async function previewPrivacyDeletion(userId: string) {
         OR: [{ purchaserUserId: userId }, { attendeeUserId: userId }],
       },
     }),
-    db.user.findUnique({
-      where: { id: userId },
-      select: { legalHoldUntil: true },
-    }),
+    findAccountHold(userId),
   ]);
 
-  const activeLegalHold =
-    user?.legalHoldUntil && user.legalHoldUntil.getTime() > Date.now() ? "Active legal hold" : null;
+  const activeLegalHold = hold ? "Active legal hold" : null;
 
   return {
     userId,
     blocked: openDisputes > 0 || Boolean(activeLegalHold),
+    /** False when they mustn't be told about a hold. */
+    tellPerson: hold?.tellPerson ?? true,
     blockReason: activeLegalHold || (openDisputes > 0 ? "Active dispute hold" : null),
     summary: {
       authSessions: sessions,
@@ -458,13 +457,16 @@ export async function previewPrivacyDeletion(userId: string) {
 
 export async function executePrivacyDeletion(actorUserId: string, userId: string) {
   const preview = await previewPrivacyDeletion(userId);
+  // This is included if they download their information.
+  const blockReason =
+    preview.blocked && !preview.tellPerson ? "Needs Shruti's help" : preview.blockReason;
   const request = await db.privacyRequest.create({
     data: {
       userId,
       actorUserId,
       type: PrivacyRequestType.deletion,
       status: preview.blocked ? PrivacyRequestStatus.blocked : PrivacyRequestStatus.pending,
-      blockReason: preview.blockReason,
+      blockReason,
       summaryJson: preview.summary as Prisma.InputJsonValue,
     },
   });
@@ -478,7 +480,7 @@ export async function executePrivacyDeletion(actorUserId: string, userId: string
       reason: preview.blockReason,
       metadataJson: { userId },
     });
-    throw new Error("PRIVACY_DELETION_BLOCKED");
+    throw new Error("PRIVACY_DELETION_BLOCKED", { cause: blockReason });
   }
 
   const replacementEmail = anonymizedEmail(userId);

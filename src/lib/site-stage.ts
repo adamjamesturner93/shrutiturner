@@ -44,9 +44,3 @@ export function isHoldingBypassPathname(pathname: string) {
     )
   );
 }
-
-export function shouldRedirectPublicPathInHolding(pathname: string) {
-  return (
-    isHoldingStage() && !isHoldingAllowedPathname(pathname) && !isHoldingBypassPathname(pathname)
-  );
-}

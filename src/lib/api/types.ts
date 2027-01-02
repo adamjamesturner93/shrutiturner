@@ -442,10 +442,16 @@ export type AdminRetreatAttendeeDto = {
   }>;
 };
 
+/** Something to finish before bookings can open, and the part of the site that fixes it. */
+export type RetreatSetupCheck = {
+  message: string;
+  fix: "page" | "details" | "prices" | "payment" | "venue";
+};
+
 export type AdminRetreatDetailDto = {
   publicDateId?: string;
-  contentLinks?: { experience: string | null; venue: string | null };
-  publishReadiness?: { valid: boolean; errors: string[] } | null;
+  contentLinks?: { experience: string | null; venue: string | null; publicPage: string | null };
+  publishReadiness?: { valid: boolean; checks: RetreatSetupCheck[]; errors: string[] } | null;
   id: string;
   retreatSlug: string;
   title: string;

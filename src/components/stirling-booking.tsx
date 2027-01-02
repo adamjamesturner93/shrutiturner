@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowRight, Gift } from "lucide-react";
 import { RetreatRoomChoices } from "@/components/retreat-room-choices";
@@ -56,6 +56,9 @@ export function StirlingBooking({
   onBedPreferenceChange: (bed: BedPreference) => void;
   onRoomChange: (room: RetreatRoomOptionContent | null) => void;
 }) {
+  // Held against its date, so changing date starts the choice again.
+  const [bedsNeededFor, setBedsNeededFor] = useState("");
+  const needsBeds = !room && bedsNeededFor === date.id;
   const from = getRetreatStartingPrice(date, normalPrice * 100);
   const terms = date.paymentCopy;
   const summary: [string, string][] =
@@ -103,7 +106,10 @@ export function StirlingBooking({
         onGuestCountChange={onGuestCountChange}
         bedPreference={bedPreference}
         onBedPreferenceChange={onBedPreferenceChange}
-        onSelect={onRoomChange}
+        onSelect={(nextRoom, nextNeedsBeds) => {
+          setBedsNeededFor(nextNeedsBeds ? date.id : "");
+          onRoomChange(nextRoom);
+        }}
       />
       <div aria-live="polite" className="bg-brand-warm/30 rounded-2xl border p-4">
         {summary.length ? (
@@ -116,7 +122,11 @@ export function StirlingBooking({
             ))}
           </dl>
         ) : (
-          <p className="text-sm">Choose your room to see your total and what's due today.</p>
+          <p className="text-sm">
+            {needsBeds
+              ? "Choose a king bed or twin beds to see your total."
+              : "Choose your room to see your total and what's due today."}
+          </p>
         )}
       </div>
       <div className="space-y-3">
@@ -137,7 +147,7 @@ export function StirlingBooking({
           </>
         ) : (
           <Button type="button" className="w-full" size="lg" disabled>
-            Choose an available room
+            {needsBeds ? "Choose your beds" : "Choose an available room"}
           </Button>
         )}
       </div>

@@ -84,7 +84,7 @@ export async function sendLeadMagnetDeliveryEmail(input: {
       : "Your welcome gift is ready",
     react: (
       <WelcomeEmail
-        firstName={input.firstName || "there"}
+        firstName={input.firstName || undefined}
         leadMagnetTitle={signupContent.leadMagnetTitle || "Your welcome gift"}
         leadMagnetDescription={"Thanks for joining my newsletter. Here’s your welcome gift."}
         downloadUrl={downloadUrl}

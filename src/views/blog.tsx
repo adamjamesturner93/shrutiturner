@@ -4,7 +4,7 @@ import { Layout } from "../components/layout";
 import type { BlogPostContent } from "@/lib/content/types";
 import { useI18n } from "../lib/use-i18n";
 import Link from "next/link";
-import { Suspense, useEffect, useState, useMemo } from "react";
+import { Suspense, useEffect, useRef, useState, useMemo } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ChevronDown, Search } from "lucide-react";
 import { Button } from "../components/ui/button";
@@ -25,12 +25,15 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { cn } from "@/components/ui/utils";
 import { getAuthorLabel, getPostAuthors } from "@/lib/blog/view-model";
 import {
+  collectTags,
   filterAndSortPosts,
   getStartingArticles,
   paginatePosts,
   resolveBlogPillar,
+  resolvePage,
   resolveSelectedPillar,
   resolveSelectedTag,
+  resolveSort,
   type BlogPillar,
 } from "@/lib/blog/listing";
 
@@ -60,22 +63,19 @@ function BlogListing({
   searchParams,
 }: BlogPageProps & { searchParams: Pick<URLSearchParams, "get" | "toString"> }) {
   const blogData = useMemo(() => posts ?? [], [posts]);
-  const [sortBy, setSortBy] = useState<string>("newest");
+  // The page, order and filters live in the address, so Back, reload and shared links restore them.
+  const sortBy = resolveSort(searchParams.get("sort"));
   const [searchInput, setSearchInput] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [currentPage, setCurrentPage] = useState(1);
+  const currentPage = resolvePage(searchParams.get("page"));
+  const resultsHeading = useRef<HTMLHeadingElement>(null);
+  const showResults = useRef(false);
   const [moreFiltersOpen, setMoreFiltersOpen] = useState(false);
   const router = useRouter();
   const pathname = usePathname();
 
   // Get all unique tags
-  const allTags = useMemo(() => {
-    const tags = new Set<string>();
-    blogData.forEach((post) => {
-      post.tags.forEach((tag) => tags.add(tag));
-    });
-    return Array.from(tags).sort();
-  }, [blogData]);
+  const allTags = useMemo(() => collectTags(blogData), [blogData]);
 
   const selectedPillar = useMemo(
     () => resolveSelectedPillar(searchParams.get("pillar")),
@@ -91,38 +91,55 @@ function BlogListing({
     if (selectedTag !== "all") setMoreFiltersOpen(true);
   }, [selectedTag]);
 
-  const replaceFilters = (next: { pillar?: BlogPillar; tag?: string }) => {
+  const addressWith = (changes: Record<string, string | undefined>) => {
     const params = new URLSearchParams(searchParams.toString());
-    params.delete("pillar");
-    params.delete("tag");
-    if (next.pillar) params.set("pillar", next.pillar);
-    if (next.tag) params.set("tag", next.tag);
+    for (const [name, value] of Object.entries(changes)) {
+      if (value) params.set(name, value);
+      else params.delete(name);
+    }
     const query = params.toString();
-    setCurrentPage(1);
-    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+    return query ? `${pathname}?${query}` : pathname;
   };
+
+  const replaceFilters = (next: { pillar?: BlogPillar; tag?: string }) =>
+    router.replace(addressWith({ pillar: next.pillar, tag: next.tag, page: undefined }), {
+      scroll: false,
+    });
+
+  const goToPage = (page: number) => {
+    showResults.current = true;
+    router.push(addressWith({ page: page > 1 ? String(page) : undefined }), { scroll: false });
+  };
+
+  // Only after Next or Previous, never on arrival.
+  useEffect(() => {
+    if (!showResults.current) return;
+    showResults.current = false;
+    resultsHeading.current?.scrollIntoView({ block: "start", behavior: "instant" });
+    resultsHeading.current?.focus({ preventScroll: true });
+  }, [currentPage]);
 
   const handleSetTag = (tag: string) => {
     replaceFilters(tag === "all" ? {} : { tag });
   };
 
   useEffect(() => {
+    if (searchInput === debouncedSearch) return;
     const timeout = window.setTimeout(() => {
       setDebouncedSearch(searchInput);
-      setCurrentPage(1);
+      if (searchParams.get("page")) {
+        const params = new URLSearchParams(searchParams.toString());
+        params.delete("page");
+        const query = params.toString();
+        router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+      }
     }, 250);
     return () => window.clearTimeout(timeout);
-  }, [searchInput]);
+  }, [searchInput, debouncedSearch, searchParams, pathname, router]);
 
   // Filter and sort posts
   const filteredAndSortedPosts = useMemo(() => {
-    return filterAndSortPosts(
-      blogData,
-      selectedTag,
-      sortBy as "newest" | "oldest" | "a-z",
-      debouncedSearch,
-      selectedPillar
-    );
+    return filterAndSortPosts(blogData, selectedTag, sortBy, debouncedSearch, selectedPillar);
   }, [selectedTag, selectedPillar, sortBy, blogData, debouncedSearch]);
 
   const startingPosts =
@@ -297,10 +314,15 @@ function BlogListing({
                     <span className="text-muted-foreground text-sm">Sort by:</span>
                     <Select
                       value={sortBy}
-                      onValueChange={(value) => {
-                        setSortBy(value);
-                        setCurrentPage(1);
-                      }}
+                      onValueChange={(value) =>
+                        router.replace(
+                          addressWith({
+                            sort: value === "newest" ? undefined : value,
+                            page: undefined,
+                          }),
+                          { scroll: false }
+                        )
+                      }
                     >
                       <SelectTrigger
                         id="blog-sort"
@@ -370,8 +392,12 @@ function BlogListing({
                     <span>{getAuthorLabel(featuredPost)}</span>
                     <span aria-hidden="true">·</span>
                     <span>{formatDate(featuredPost.date)}</span>
-                    <span aria-hidden="true">·</span>
-                    <span>{featuredPost.readTime}</span>
+                    {featuredPost.readTime ? (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span>{featuredPost.readTime}</span>
+                      </>
+                    ) : null}
                   </div>
                   <Button asChild className="w-fit">
                     <Link href={`/blog/${featuredPost.id}`}>Read featured article</Link>
@@ -419,9 +445,15 @@ function BlogListing({
                   <p className="text-brand-accent text-xs tracking-[0.2em] uppercase">
                     Recent articles
                   </p>
-                  <h2 className="mt-2 text-2xl md:text-3xl">More from the blog</h2>
+                  <h2
+                    ref={resultsHeading}
+                    tabIndex={-1}
+                    className="mt-2 scroll-mt-32 text-2xl outline-none md:text-3xl"
+                  >
+                    More from the blog
+                  </h2>
                 </div>
-                <p className="text-muted-foreground text-sm">
+                <p role="status" className="text-muted-foreground text-sm">
                   Page {paginatedPosts.currentPage} of {paginatedPosts.totalPages}
                 </p>
               </div>
@@ -436,16 +468,14 @@ function BlogListing({
                   <Button
                     variant="outline"
                     disabled={paginatedPosts.currentPage === 1}
-                    onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
+                    onClick={() => goToPage(paginatedPosts.currentPage - 1)}
                   >
                     Previous
                   </Button>
                   <Button
                     variant="outline"
                     disabled={paginatedPosts.currentPage === paginatedPosts.totalPages}
-                    onClick={() =>
-                      setCurrentPage((page) => Math.min(paginatedPosts.totalPages, page + 1))
-                    }
+                    onClick={() => goToPage(paginatedPosts.currentPage + 1)}
                   >
                     Next
                   </Button>

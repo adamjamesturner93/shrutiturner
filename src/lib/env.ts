@@ -59,6 +59,10 @@ const schema = z.object({
   INTERNAL_JOB_SECRET: optionalString,
   CRON_SECRET: optionalString,
   SITE_STAGE: z.enum(["holding", "live"]).optional(),
+  /** "on" saves participation records each day. Otherwise the daily job only counts them. */
+  PARTICIPATION_RECORDS: z.enum(["on", "off"]).default("off"),
+  /** The one login that can open private records and legal holds. */
+  PRIVATE_RECORDS_EMAIL: optionalString,
 });
 
 function isDeploymentEnvironment(value: z.infer<typeof schema>) {
@@ -98,6 +102,10 @@ export const env = ensureRequiredRuntimeEnv(schema.parse(process.env));
 
 export function getDatabaseUrl() {
   return env.DATABASE_URL || env.DIRECT_URL;
+}
+
+export function getPrivateRecordsEmail() {
+  return (env.PRIVATE_RECORDS_EMAIL || "shruti@shrutiturner.co.uk").trim().toLowerCase();
 }
 
 export function getAdminEmailAllowlist() {

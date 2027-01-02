@@ -412,7 +412,7 @@ export function CoachingPage({ testimonials = [] }: { testimonials?: Testimonial
                 {tier.bestFor}
               </p>
               <p className="mt-6 text-3xl">{tier.price}</p>
-              <p className="text-muted-foreground mt-5 text-sm">Everything above, with:</p>
+              <p className="text-muted-foreground mt-5 text-sm">Your support includes:</p>
               <ul className="mt-4 flex-1 space-y-3">
                 {tier.features.map((feature) => (
                   <li key={feature} className="flex items-start gap-3 text-sm">

@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { usePathname } from "next/navigation";
 import { Button } from "./ui/button";
 import { Menu, X } from "lucide-react";
-import { useState, useSyncExternalStore } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 
 const subscribeToHydration = () => () => {};
 import { useAuth } from "../context/auth-context";
@@ -21,6 +21,7 @@ export function Header() {
   );
   const [mobileMenuPath, setMobileMenuPath] = useState<string | null>(null);
   const mobileMenuOpen = mobileMenuPath === pathname;
+  const menuButton = useRef<HTMLButtonElement>(null);
 
   const isActive = (path: string) => {
     if (path === "/") {
@@ -38,8 +39,15 @@ export function Header() {
   ];
 
   return (
-    <header className="bg-background/95 supports-backdrop-filter:bg-background/60 sticky top-0 z-50 w-full border-b backdrop-blur">
-      <div className="container mx-auto flex max-w-7xl items-center justify-between px-4 py-2">
+    <header
+      className="bg-background/95 supports-backdrop-filter:bg-background/60 sticky top-0 z-50 w-full border-b backdrop-blur"
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || !mobileMenuOpen) return;
+        setMobileMenuPath(null);
+        menuButton.current?.focus();
+      }}
+    >
+      <div className="relative container mx-auto flex max-w-7xl items-center justify-between px-4 py-2">
         <Link href="/" className="flex items-center" aria-label="Shruti Turner - Home">
           <div className="h-14 sm:h-16">
             <IconHorizontal className="h-full w-auto" />
@@ -96,6 +104,7 @@ export function Header() {
 
         {/* Mobile Menu Button */}
         <button
+          ref={menuButton}
           className="flex h-11 w-11 items-center justify-center rounded-md lg:hidden"
           onClick={() => setMobileMenuPath(mobileMenuOpen ? null : pathname)}
           aria-expanded={mobileMenuOpen}

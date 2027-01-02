@@ -11,6 +11,7 @@ import { recordFailedLoginAttempt } from "@/lib/auth-security";
 import { db } from "@/lib/db";
 import { env, getAdminEmailAllowlist } from "@/lib/env";
 import { isOwnerAdminRole, isStaffAdminRole } from "@/lib/authz/roles";
+import { recordLastActive } from "@/lib/privacy/last-active";
 import { recordUserLifecycleEvent } from "@/lib/user-lifecycle";
 
 const ADMIN_EMAILS = getAdminEmailAllowlist();
@@ -247,6 +248,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       if (session.user) {
         session.user.id = String(token?.id || token?.sub || user?.id || "");
         session.user.role = (token?.role as UserRole | undefined) || "member";
+        if (session.user.id) await recordLastActive(session.user.id);
       }
       return session;
     },
