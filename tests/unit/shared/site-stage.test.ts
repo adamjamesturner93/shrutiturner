@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   getExistingPlatformUrl,
   isHoldingAllowedPathname,
-  shouldRedirectPublicPathInHolding,
+  isHoldingBypassPathname,
 } from "@/lib/site-stage";
 
 const originalStage = process.env.SITE_STAGE;
@@ -20,11 +20,11 @@ describe("site stage helpers", () => {
     expect(isHoldingAllowedPathname("/")).toBe(true);
     expect(isHoldingAllowedPathname("/privacy")).toBe(true);
     expect(isHoldingAllowedPathname("/unsubscribe")).toBe(true);
-    expect(shouldRedirectPublicPathInHolding("/blog")).toBe(true);
-    expect(shouldRedirectPublicPathInHolding("/classes")).toBe(true);
-    expect(shouldRedirectPublicPathInHolding("/login")).toBe(false);
-    expect(shouldRedirectPublicPathInHolding("/dashboard")).toBe(false);
-    expect(shouldRedirectPublicPathInHolding("/icon")).toBe(false);
+    expect(isHoldingBypassPathname("/blog")).toBe(false);
+    expect(isHoldingBypassPathname("/classes")).toBe(false);
+    expect(isHoldingBypassPathname("/login")).toBe(true);
+    expect(isHoldingBypassPathname("/dashboard")).toBe(true);
+    expect(isHoldingBypassPathname("/icon")).toBe(true);
   });
 
   it("falls back to the existing platform homepage when no env var is set", () => {
