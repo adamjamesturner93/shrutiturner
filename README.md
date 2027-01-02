@@ -39,7 +39,7 @@ Node version:
 - Local development DB is Postgres 16 in Docker (`docker-compose.yml`).
 - Local Docker Postgres is exposed on `127.0.0.1:5433` to avoid collisions with any host Postgres on `5432`.
 - Production should use Vercel Postgres (`DATABASE_URL` + optional `DIRECT_URL`).
-- Route protection is enforced in `middleware.ts` for `/dashboard/**`, `/account/**`, `/admin/**`.
+- Route protection starts in `src/proxy.ts` for `/dashboard/**`, `/account/**`, `/admin/**`. Each page and API route also checks access itself.
 - Admin access is role-based via `User.role = admin` (or `ADMIN_EMAILS` bootstrap).
 
 Useful commands:
