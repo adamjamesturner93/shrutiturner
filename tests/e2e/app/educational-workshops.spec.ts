@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { db } from "../helpers/db";
 import { signInAdminFixture } from "../helpers/admin-login";
+import { CURRENT_TERMS_VERSION } from "../../../src/data/legal-documents";
 import { parseRetreatExperienceContent } from "../../../src/lib/retreats/experience-schema";
 
 const expectAccessible = async (page: Page, selector: string) =>
@@ -16,7 +17,7 @@ const expectAccessible = async (page: Page, selector: string) =>
   ).toEqual([]);
 
 test("an educational workshop is set up, described to buyers and repeated", async ({ page }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(360_000);
   const key = randomUUID();
   const email = `e2e-educational-${key}@example.com`;
   const askerEmail = `e2e-educational-asker-${key}@example.com`;
@@ -27,7 +28,7 @@ test("an educational workshop is set up, described to buyers and repeated", asyn
     shortDescription: "A live talk.",
     fullDescription: "A live talk about sleep and stress.",
     scheduleMarkdown: "- Talk\n- Questions",
-    eventPage: {},
+    included: ["A copy of the slides"],
   });
   const admin = await db.user.create({ data: { email, role: "admin", emailVerified: new Date() } });
   const experience = await db.retreatExperience.create({
@@ -93,7 +94,8 @@ test("an educational workshop is set up, described to buyers and repeated", asyn
     await panel.getByRole("switch", { name: "Live captions" }).press("Space");
     await panel.getByLabel("People on each page").fill("");
     await panel.getByRole("button", { name: "Save settings" }).click();
-    await expect(panel.getByText("Settings saved.")).toBeVisible();
+    // The first save also waits for the development server to build the route.
+    await expect(panel.getByText("Settings saved.")).toBeVisible({ timeout: 60_000 });
     expect(await db.retreatDate.findUniqueOrThrow({ where: { id: workshop.id } })).toMatchObject({
       capacity: 80,
       replayAccessDurationDays: 21,
@@ -107,12 +109,21 @@ test("an educational workshop is set up, described to buyers and repeated", asyn
       await expect(
         page.getByText("You can watch the replay for 21 days after it is published.").first()
       ).toBeVisible();
+      await expect(page.getByRole("heading", { name: "What you'll get" })).toBeVisible();
+      await expect(page.getByText("offer movement that can adapt")).toHaveCount(0);
+      if (process.env.LIVE_TEACHING_PICTURES)
+        await page.screenshot({
+          path: `${process.env.LIVE_TEACHING_PICTURES}/13-public-${width}.png`,
+          fullPage: true,
+        });
       await page.goto(
         `/retreats/${slug}/checkout?date=${workshop.externalDateId}&room=live-workshop-ticket`
       );
       const summary = page.getByRole("region", { name: title });
-      await expect(summary.getByText("This workshop will be recorded.")).toBeVisible();
+      await expect(summary.getByText("your voice will be in the replay")).toBeVisible();
       await expect(summary.getByText("Live captions won't be available.")).toBeVisible();
+      await expect(page.getByText("There's no exercise").first()).toBeVisible();
+      await expect(page.getByText(/date of birth|health profile/)).toHaveCount(0);
       await expectAccessible(page, 'section[aria-labelledby="workshop-booking-summary"]');
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
@@ -129,9 +140,11 @@ test("an educational workshop is set up, described to buyers and repeated", asyn
     for (const width of [390, 1280]) {
       await page.setViewportSize({ width, height: 900 });
       await page.goto(`/admin/retreats/${workshop.id}?section=delivery`);
-      await expect(page.getByText("Does caffeine matter?")).toBeVisible();
+      await expect(page.getByText("Does caffeine matter?")).toBeVisible({ timeout: 60_000 });
       await expectAccessible(page, 'section[aria-labelledby="helpers-heading"]');
       await expectAccessible(page, 'section[aria-labelledby="questions-heading"]');
+      await expectAccessible(page, 'section[aria-labelledby="files-heading"]');
+      await expectAccessible(page, 'section[aria-labelledby="replay-heading"]');
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
       ).toBeLessThanOrEqual(0);
@@ -171,7 +184,7 @@ test("an educational workshop is set up, described to buyers and repeated", asyn
     // An existing workshop has none of this.
     await page.goto(`/admin/retreats/${ordinary.id}?section=delivery`);
     await expect(page.getByText("Live video room", { exact: true })).toBeVisible();
-    await expect(page.getByRole("region", { name: "Helpers" })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: /^(Helpers|Files|Replay)$/ })).toHaveCount(0);
     await expect(page.getByRole("region", { name: "Questions", exact: true })).toHaveCount(0);
     expect(
       (
@@ -231,5 +244,227 @@ test("an educational workshop is set up, described to buyers and repeated", asyn
     await db.adminActionLog.deleteMany({ where: { actorUserId: admin.id } });
     await db.user.delete({ where: { id: admin.id } });
     await db.user.deleteMany({ where: { email: askerEmail } });
+  }
+});
+
+test("someone who booked finds their replay and files, and an ordinary workshop has neither", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  const key = randomUUID();
+  const email = `e2e-replay-${key}@example.com`;
+  const user = await db.user.create({
+    data: {
+      email,
+      firstName: "Asha",
+      lastName: "Khan",
+      emailVerified: new Date(),
+      // Hasn't accepted the exercise waiver, which a talk must never ask for.
+      acceptedTermsVersion: CURRENT_TERMS_VERSION,
+      hasAgreedToTerms: true,
+    },
+  });
+  const day = 86_400_000;
+  const createPast = async (educationalFeatures: boolean) => {
+    const event = await db.retreatDate.create({
+      data: {
+        externalDateId: `e2e-replay-${educationalFeatures}-${key}`,
+        retreatSlug: `e2e-replay-${key}`,
+        retreatTitleSnapshot: educationalFeatures ? `Sleep talk ${key}` : `Ordinary class ${key}`,
+        retreatLocationSnapshot: "Online",
+        retreatType: "online",
+        eventKind: "online_workshop",
+        educationalFeatures,
+        requiresOfferingClearance: !educationalFeatures,
+        isRecorded: true,
+        replayAccessDurationDays: 30,
+        startsAt: new Date(Date.now() - 2 * day),
+        endsAt: new Date(Date.now() - 2 * day + 3_600_000),
+        capacity: 10,
+        status: "completed",
+        liveRoomState: "ended",
+        pricePence: 1000,
+        depositAmountPence: 1000,
+        replayAssets: { create: { resourceType: "retreat_date", status: "ready" } },
+      },
+      include: { replayAssets: true },
+    });
+    const booking = await db.retreatBooking.create({
+      data: {
+        retreatDateId: event.id,
+        purchaserUserId: user.id,
+        attendeeUserId: user.id,
+        purchaserFirstName: "Asha",
+        purchaserLastName: "Khan",
+        purchaserEmail: email,
+        attendeeFirstName: "Asha",
+        attendeeLastName: "Khan",
+        attendeeEmail: email,
+        phone: "",
+        emergencyContactName: "",
+        emergencyContactPhone: "",
+        totalPricePence: 1000,
+        depositAmountPence: 1000,
+        balanceAmountPence: 0,
+        paymentStatus: "paid_in_full",
+        bookingStatus: "paid_in_full",
+        onlineAccessEntitlements: {
+          create: {
+            retreatDateId: event.id,
+            userId: user.id,
+            attendeeEmail: email,
+            accessType: "live_and_replay",
+            liveAccessEnabled: true,
+          },
+        },
+      },
+    });
+    return { event, booking };
+  };
+  const workshop = await createPast(true);
+  const ordinary = await createPast(false);
+  await db.retreatDate.update({
+    where: { id: workshop.event.id },
+    data: {
+      replayPublishedAt: new Date(),
+      publishedReplayAssetId: workshop.event.replayAssets[0].id,
+    },
+  });
+  const media = await db.mediaFile.create({
+    data: {
+      pathname: `workshops/${workshop.event.id}/${key}/slides.pdf`,
+      fileName: "slides.pdf",
+      contentType: "application/pdf",
+      sizeBytes: 2_400_000,
+      uploadedAt: new Date(),
+      resources: {
+        create: { retreatDateId: workshop.event.id, title: "Slides", release: "after_event" },
+      },
+    },
+  });
+  try {
+    await signInAdminFixture(page, email, "/dashboard/events");
+    const replays = page.getByRole("region", { name: "Replays to watch" });
+    await expect(replays.getByRole("heading", { level: 3 })).toHaveCount(1, { timeout: 60_000 });
+    for (const width of [390, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expectAccessible(page, 'section[aria-labelledby="replays-title"]');
+      if (process.env.LIVE_TEACHING_PICTURES)
+        await page.screenshot({
+          path: `${process.env.LIVE_TEACHING_PICTURES}/11-my-events-${width}.png`,
+          fullPage: true,
+        });
+    }
+    await replays.getByRole("link", { name: /Watch replay/ }).click();
+    await expect(page.getByRole("button", { name: "Watch replay" })).toBeVisible({
+      timeout: 60_000,
+    });
+    await expect(page.getByRole("link", { name: /Slides/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Legal Agreements Required" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /Join workshop/ })).toHaveCount(0);
+    for (const width of [390, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expectAccessible(page, 'section[aria-labelledby="workshop-replay"]');
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+      ).toBeLessThanOrEqual(0);
+      if (process.env.LIVE_TEACHING_PICTURES)
+        await page.screenshot({
+          path: `${process.env.LIVE_TEACHING_PICTURES}/12-booking-${width}.png`,
+          fullPage: true,
+        });
+    }
+
+    await page.goto(`/dashboard/retreats/${workshop.booking.id}/live`);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByRole("heading", { name: "Legal Agreements Required" })).toHaveCount(0);
+
+    await page.goto(`/dashboard/retreats/${ordinary.booking.id}`);
+    await expect(page.getByRole("heading", { name: "Legal Agreements Required" })).toBeVisible();
+    await expect(page.getByRole("link", { name: /Join workshop/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Files" })).toHaveCount(0);
+    const status = async (path: string) => (await page.request.get(path)).status();
+    expect(await status(`/api/me/workshops/${ordinary.booking.id}`)).toBe(404);
+    expect(await status(`/api/admin/retreats/${workshop.event.id}/workshop-replay`)).toBe(403);
+    expect(await status(`/api/admin/retreats/${workshop.event.id}/files`)).toBe(403);
+    await page.context().clearCookies();
+    expect(await status(`/api/me/workshops/${workshop.booking.id}/replay`)).toBe(401);
+  } finally {
+    const events = { in: [workshop.event.id, ordinary.event.id] };
+    await db.retreatBooking.deleteMany({ where: { retreatDateId: events } });
+    await db.retreatDate.deleteMany({ where: { id: events } });
+    await db.mediaFile.delete({ where: { id: media.id } });
+    await db.authChallenge.deleteMany({ where: { email } });
+    await db.user.delete({ where: { id: user.id } });
+  }
+});
+
+test("a talk's recording, captions and exercise are chosen while creating it", async ({ page }) => {
+  test.setTimeout(240_000);
+  const key = randomUUID();
+  const email = `e2e-create-talk-${key}@example.com`;
+  const title = `Better sleep ${key}`;
+  const formatId = "format_educational_workshop";
+  const admin = await db.user.create({ data: { email, role: "admin", emailVerified: new Date() } });
+  const { active } = await db.retreatFormatPreset.findUniqueOrThrow({ where: { id: formatId } });
+  await db.retreatFormatPreset.update({ where: { id: formatId }, data: { active: true } });
+  try {
+    await signInAdminFixture(page, email, "/admin/retreats/new");
+    const next = page.getByRole("button", { name: "Continue" });
+    await page.getByLabel("Saved format", { exact: true }).selectOption(formatId);
+    await next.click();
+    await page.getByLabel("Event title").fill(title);
+    await page.getByLabel("About you, for this topic").fill("I've taught sleep for ten years.");
+    await next.click();
+    await page.getByLabel("Start / arrival").fill("2099-05-10T18:00");
+    await page.getByLabel("Starting price (£)").fill("25");
+    await page.getByRole("switch", { name: "Live captions" }).press("Space");
+    await page.getByLabel("Replay access (days)").fill("400");
+    await next.click();
+    await expect(page.getByRole("alert").first()).toContainText("between 1 and 365 days");
+    await page.getByLabel("Replay access (days)").fill("60");
+    for (const width of [390, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expectAccessible(page, "main");
+      if (process.env.LIVE_TEACHING_PICTURES)
+        await page.screenshot({
+          path: `${process.env.LIVE_TEACHING_PICTURES}/14-create-${width}.png`,
+          fullPage: true,
+        });
+    }
+    await next.click();
+    await expect(page.getByText("None. Nobody is asked about their health.")).toBeVisible();
+    await expect(page.getByText("watch the replay for 60 days")).toBeVisible();
+    await expect(page.getByText("Live captions won't be available.")).toBeVisible();
+    await expectAccessible(page, "main");
+    if (process.env.LIVE_TEACHING_PICTURES)
+      await page.screenshot({
+        path: `${process.env.LIVE_TEACHING_PICTURES}/15-create-review.png`,
+        fullPage: true,
+      });
+    await page.getByRole("button", { name: "Create draft and continue" }).click();
+    await page.waitForURL(/section=setup/, { timeout: 60_000 });
+    const created = await db.retreatDate.findFirstOrThrow({
+      where: { retreatTitleSnapshot: title },
+      include: { experience: true },
+    });
+    expect(created).toMatchObject({
+      requiresOfferingClearance: false,
+      captionsEnabled: false,
+      isRecorded: true,
+      replayAccessDurationDays: 60,
+      pricePence: 2500,
+    });
+    expect(created.experience?.draftContentJson).toMatchObject({
+      eventPage: { hostDescription: "I've taught sleep for ten years." },
+    });
+  } finally {
+    await db.retreatFormatPreset.update({ where: { id: formatId }, data: { active } });
+    await db.adminEventCreation.deleteMany({ where: { actorUserId: admin.id } });
+    await db.retreatDate.deleteMany({ where: { retreatTitleSnapshot: title } });
+    await db.retreatExperience.deleteMany({ where: { title } });
+    await db.authChallenge.deleteMany({ where: { email } });
+    await db.adminActionLog.deleteMany({ where: { actorUserId: admin.id } });
+    await db.user.delete({ where: { id: admin.id } });
   }
 });

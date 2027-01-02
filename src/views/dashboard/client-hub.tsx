@@ -74,6 +74,7 @@ export function ClientHub({
   const group = eventId ? data?.events.find((e) => e.id === eventId) : null;
   const upcoming = data?.events.filter((e) => !e.past) || [];
   const pastEvents = data?.events.filter((e) => e.past) || [];
+  const replays = pastEvents.filter((e) => e.replayUntil);
   const empty = !upcoming.length && !(dashboard && data?.coaching);
   if (dashboard && !data && !error) {
     return (
@@ -216,6 +217,28 @@ export function ClientHub({
                       <EventCard key={e.id} event={e} />
                     ))}
                   </div>
+                </section>
+              )}
+              {!dashboard && replays.length > 0 && (
+                <section aria-labelledby="replays-title" className="space-y-5">
+                  <h2 id="replays-title" className="text-2xl">
+                    Replays to watch
+                  </h2>
+                  <ul className="grid gap-5 md:grid-cols-2">
+                    {replays.map((e) => (
+                      <li key={e.id} className={`${cardSurface} space-y-4 p-6`}>
+                        <h3 className="text-xl leading-tight">{e.title}</h3>
+                        <p className="text-muted-foreground text-sm">
+                          Watch until {dateLabel(e.replayUntil!, e.timezone)}
+                        </p>
+                        <ActionLink
+                          href={e.bookingCount === 1 ? `${e.href}#workshop-replay` : e.href}
+                        >
+                          Watch replay<span className="sr-only">: {e.title}</span>
+                        </ActionLink>
+                      </li>
+                    ))}
+                  </ul>
                 </section>
               )}
               {empty && (

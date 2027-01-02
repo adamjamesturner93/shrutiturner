@@ -4,6 +4,9 @@ vi.mock("@/lib/db", () => ({ db: {} }));
 vi.mock("@/lib/daily/service", () => ({ verifyDailyWebhookSignature: () => true }));
 vi.mock("@/lib/replay/service", () => ({ syncReplayAssetFromDailyWebhook: sync }));
 vi.mock("@/lib/retreats/live-service", () => ({ recordRetreatAttendanceEvent: vi.fn() }));
+vi.mock("@/lib/retreats/workshop-recording", () => ({
+  handleWorkshopRecordingEvent: vi.fn(async () => false),
+}));
 import { POST } from "@/app/api/webhooks/daily/route";
 it("reads the official nested Daily ready-to-download payload", async () => {
   const response = await POST(

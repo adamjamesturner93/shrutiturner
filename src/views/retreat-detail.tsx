@@ -289,6 +289,10 @@ export function RetreatDetailPage({
   const bullets = (items: string[]) => (stirling ? evenBullets(items) : items);
   const eventPage = retreat.eventPage;
   const hasIncluded = retreat.included.length > 0;
+  const educational = selectedDate?.educational;
+  const isTalk = educational?.includesExercise === false;
+  const includedHeading =
+    eventPage?.includedHeading || (educational ? "What you'll get" : "What's included");
   const showsNotIncluded = retreat.notIncluded.length > 0 && !isOnlineExperience;
   const workshop = selectedDate && isLiveOnlineExperience && Boolean(eventPage);
   const single = selectedRoomRatePlans.find((rate) => rate.guestCount === 1);
@@ -724,7 +728,7 @@ export function RetreatDetailPage({
           </a>
           {hasIncluded || showsNotIncluded ? (
             <a className="py-2 underline-offset-4 hover:underline" href="#included">
-              What’s included
+              {educational ? "What you’ll get" : "What’s included"}
             </a>
           ) : null}
           <a className="py-2 underline-offset-4 hover:underline" href="#rhythm">
@@ -802,9 +806,7 @@ export function RetreatDetailPage({
                           ? "Your workshop"
                           : "Your time away"}
                     </p>
-                    <h2 className="text-3xl md:text-4xl">
-                      {eventPage?.includedHeading || "What's included"}
-                    </h2>
+                    <h2 className="text-3xl md:text-4xl">{includedHeading}</h2>
                     <ul className="mt-7 grid gap-x-7 gap-y-5 md:grid-cols-2">
                       {bullets(retreat.included).map((item) => (
                         <li key={item} className="flex items-start gap-3">
@@ -860,11 +862,13 @@ export function RetreatDetailPage({
                       <h2 id="host-heading" className="mt-1 text-2xl">
                         Shruti Turner
                       </h2>
-                      <p className="text-muted-foreground mt-3 max-w-prose text-sm leading-relaxed">
-                        Shruti brings together rehabilitation knowledge, strength coaching and yoga
-                        teaching to offer movement that can adapt to different bodies, experience
-                        and energy levels.
-                      </p>
+                      {isTalk ? null : (
+                        <p className="text-muted-foreground mt-3 max-w-prose text-sm leading-relaxed">
+                          Shruti brings together rehabilitation knowledge, strength coaching and
+                          yoga teaching to offer movement that can adapt to different bodies,
+                          experience and energy levels.
+                        </p>
+                      )}
                     </>
                   )}
                   <Link
@@ -1020,12 +1024,22 @@ export function RetreatDetailPage({
               </div>
             ) : null}
 
+            {educational && !workshop ? (
+              <section className="marketing-panel space-y-4 rounded-[1.85rem] p-7">
+                <h2 className="text-3xl">Recording and captions</h2>
+                <EducationalBookingNotes details={educational} />
+              </section>
+            ) : null}
             {workshop && (
               <section className="marketing-panel space-y-5 rounded-[1.85rem] p-7">
                 <h2 className="text-3xl">A few things you might be wondering.</h2>
                 {retreat.experienceLevel && (
                   <div>
-                    <h3 className="text-xl">Do I need any previous yoga experience?</h3>
+                    <h3 className="text-xl">
+                      {isTalk
+                        ? "Do I need any experience?"
+                        : "Do I need any previous yoga experience?"}
+                    </h3>
                     <p>{retreat.experienceLevel}</p>
                   </div>
                 )}

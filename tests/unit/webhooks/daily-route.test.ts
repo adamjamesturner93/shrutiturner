@@ -4,9 +4,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const findRetreatDate = vi.hoisted(() => vi.fn());
 const recordAttendance = vi.hoisted(() => vi.fn());
 const syncReplay = vi.hoisted(() => vi.fn());
+const handleWorkshop = vi.hoisted(() => vi.fn().mockResolvedValue(false));
 vi.mock("@/lib/db", () => ({ db: { retreatDate: { findFirst: findRetreatDate } } }));
 vi.mock("@/lib/retreats/live-service", () => ({ recordRetreatAttendanceEvent: recordAttendance }));
 vi.mock("@/lib/replay/service", () => ({ syncReplayAssetFromDailyWebhook: syncReplay }));
+vi.mock("@/lib/retreats/workshop-recording", () => ({
+  handleWorkshopRecordingEvent: handleWorkshop,
+}));
 
 import { POST } from "@/app/api/webhooks/daily/route";
 
@@ -119,6 +123,20 @@ describe("POST /api/webhooks/daily", () => {
         completedAt: "2024-02-26T18:32:19.000Z",
       })
     );
+  });
+
+  it("leaves an educational workshop's recordings to their own handler", async () => {
+    syncReplay.mockClear();
+    handleWorkshop.mockResolvedValueOnce(true);
+    const response = await send({
+      type: "recording.error",
+      payload: { room_name: "class-retreat-2", error_msg: "disk full" },
+    });
+    await expect(response.json()).resolves.toEqual({ ok: true });
+    expect(handleWorkshop).toHaveBeenLastCalledWith(
+      expect.objectContaining({ roomName: "class-retreat-2", failed: true, error: "disk full" })
+    );
+    expect(syncReplay).not.toHaveBeenCalled();
   });
 
   it("ignores rooms that are not ours", async () => {

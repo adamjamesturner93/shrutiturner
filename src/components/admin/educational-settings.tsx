@@ -34,7 +34,7 @@ const SWITCHES: Array<{ key: SwitchKey; label: string; help: string }> = [
   {
     key: "isRecorded",
     label: "Record this workshop",
-    help: "The booking page tells people whether it will be recorded.",
+    help: "Records you, your slides and everyone’s voice, but not attendees’ cameras or names. The booking page tells people.",
   },
   {
     key: "recordingAutoStart",

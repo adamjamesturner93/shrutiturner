@@ -91,8 +91,11 @@ import {
   getCapacityLimit,
   getRoomSize,
   needsExerciseChecks,
+  RECORDING_RETENTION_DAYS,
   STANDARD_CAPACITY_LIMIT,
   type EducationalDefaults,
+  educationalDefaultsSchema,
+  type NewWorkshopSettings,
 } from "@/lib/retreats/educational-settings";
 import { getVerifiedRoomSize } from "@/lib/admin/platform-settings-service";
 import {
@@ -1215,6 +1218,7 @@ async function mapOperationalDate(
     isRecorded: date.isRecorded,
     educational: date.educationalFeatures
       ? {
+          includesExercise: needsExerciseChecks(date),
           replayAccessDays: date.isRecorded ? date.replayAccessDurationDays : null,
           captions: date.captionsEnabled,
         }
@@ -3301,6 +3305,7 @@ export async function getMyRetreatBookings(userId: string) {
       eventKind: booking.retreatDate.eventKind,
       timezone: booking.retreatDate.timezone,
       eventPageAvailable: hasPublicEventPage(booking.retreatDate),
+      needsExerciseChecks: needsExerciseChecks(booking.retreatDate),
       location: booking.retreatDate.retreatLocationSnapshot,
       startsAt: booking.retreatDate.startsAt.toISOString(),
       endsAt: booking.retreatDate.endsAt.toISOString(),
@@ -3382,6 +3387,7 @@ export async function getMyRetreatBookingDetail(userId: string, bookingId: strin
     eventKind: booking.retreatDate.eventKind,
     timezone: booking.retreatDate.timezone,
     eventPageAvailable: hasPublicEventPage(booking.retreatDate),
+    needsExerciseChecks: needsExerciseChecks(booking.retreatDate),
     location: booking.retreatDate.retreatLocationSnapshot,
     startsAt: booking.retreatDate.startsAt.toISOString(),
     endsAt: booking.retreatDate.endsAt.toISOString(),
@@ -4533,6 +4539,8 @@ export type CreateAdminRetreatDateInput = {
   paymentPolicy: "deposit" | "full_payment";
   earlyBirdPricePence?: number | null;
   earlyBirdEndsAt?: Date | null;
+  /** Used instead of the format's own settings. Only for a new educational workshop. */
+  workshopSettings?: NewWorkshopSettings;
 };
 
 function buildRetreatDateExternalId(input: CreateAdminRetreatDateInput) {
@@ -4709,11 +4717,18 @@ export async function createAdminRetreatDate(
   ) {
     throw new Error("RETREAT_TYPE_MISMATCH");
   }
+  const formatSettings = format?.operationalDefaults.educational;
+  if (input.workshopSettings && (sourceDate || !formatSettings || !capabilities.usesLiveRoom))
+    throw new Error("NOT_EDUCATIONAL_WORKSHOP");
   const educational = getNewEventEducationalSettings(
     capabilities.usesLiveRoom,
     sourceDate,
-    format?.operationalDefaults.educational
+    input.workshopSettings
+      ? educationalDefaultsSchema.parse(input.workshopSettings)
+      : formatSettings
   );
+  // Chosen for this workshop, or otherwise whatever its format says.
+  const chosen = input.workshopSettings ?? format?.operationalDefaults;
   const capacityLimit = getCapacityLimit(
     educational,
     educational.educationalFeatures ? await getVerifiedRoomSize(client) : STANDARD_CAPACITY_LIMIT
@@ -4781,14 +4796,13 @@ export async function createAdminRetreatDate(
         pricePence: standardPricePence,
         depositAmountPence,
         balanceDueAt,
-        isRecorded:
-          isOnline && (sourceDate?.isRecorded ?? format?.operationalDefaults.isRecorded ?? true),
+        isRecorded: isOnline && (sourceDate?.isRecorded ?? chosen?.isRecorded ?? true),
         replayAccessDurationDays: isOnline
           ? (sourceDate?.replayAccessDurationDays ??
-            format?.operationalDefaults.replayAccessDurationDays ??
-            7)
+            chosen?.replayAccessDurationDays ??
+            (educational.educationalFeatures ? RECORDING_RETENTION_DAYS : 7))
           : null,
-        chatEnabled: sourceDate?.chatEnabled ?? format?.operationalDefaults.chatEnabled ?? true,
+        chatEnabled: sourceDate?.chatEnabled ?? chosen?.chatEnabled ?? true,
         participantMicDefaultMuted: sourceDate?.participantMicDefaultMuted ?? isOnline,
         participantCameraDefaultOff: sourceDate?.participantCameraDefaultOff ?? isOnline,
         payInFullDiscountEnabled: false,
@@ -4803,6 +4817,10 @@ export async function createAdminRetreatDate(
         },
       },
     });
+    if (sourceDate?.educationalFeatures) {
+      const { copyWorkshopFiles } = await import("@/lib/retreats/workshop-files");
+      await copyWorkshopFiles(tx, sourceDate, retreatDate);
+    }
 
     if (venueProfile && capabilities.requiresAccommodation && !sourceDate) {
       for (const [groupIndex, group] of venueProfile.roomGroups.entries()) {
@@ -5559,6 +5577,7 @@ export async function setUpRetreatOnlineRoom(retreatDateId: string) {
       {
         maxParticipants: getRoomSize(retreatDate),
         expiresAt: retreatRoomExpiresAt(retreatDate.endsAt),
+        recording: retreatDate.educationalFeatures && retreatDate.isRecorded,
       }
     );
     const updated = await db.retreatDate.update({
@@ -5574,7 +5593,8 @@ export async function setUpRetreatOnlineRoom(retreatDateId: string) {
             : retreatDate.liveRoomState,
       },
     });
-    if (updated.isRecorded) {
+    // Educational workshops save each recording as it starts. See workshop-recording.ts.
+    if (updated.isRecorded && !updated.educationalFeatures) {
       const existingReplay = await db.replayAsset.findFirst({
         where: { retreatDateId: updated.id, resourceType: "retreat_date" },
         orderBy: { createdAt: "asc" },

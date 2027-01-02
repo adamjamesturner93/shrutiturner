@@ -3,6 +3,8 @@ import { z } from "zod";
 /** What Daily allows by default, and the ticket limit for every other kind of event. */
 export const STANDARD_CAPACITY_LIMIT = 200;
 export const MAX_ROOM_SIZE = 1000;
+/** Recordings are kept this long, so no replay can last longer. */
+export const RECORDING_RETENTION_DAYS = 365;
 
 export const educationalDefaultsSchema = z.object({
   includesExercise: z.boolean().default(false),
@@ -17,12 +19,16 @@ export const educationalDefaultsSchema = z.object({
 export const educationalSettingsSchema = educationalDefaultsSchema.required().extend({
   capacity: z.number().int().min(1).max(MAX_ROOM_SIZE),
   isRecorded: z.boolean(),
-  replayAccessDurationDays: z.number().int().min(1).max(365),
+  replayAccessDurationDays: z.number().int().min(1).max(RECORDING_RETENTION_DAYS),
   chatEnabled: z.boolean(),
 });
 
 export type EducationalDefaults = Required<z.infer<typeof educationalDefaultsSchema>>;
 export type EducationalSettings = Required<z.infer<typeof educationalSettingsSchema>>;
+
+/** What Shruti chooses while creating a workshop. Places are set beside the price. */
+export const newWorkshopSettingsSchema = educationalSettingsSchema.omit({ capacity: true });
+export type NewWorkshopSettings = Omit<EducationalSettings, "capacity">;
 
 type EducationalEvent = {
   educationalFeatures: boolean;
@@ -80,7 +86,13 @@ export function getRoomSize(event: {
   return event.capacity + (event.educationalFeatures ? event.reservedPlaces : 4);
 }
 
+/** Shown before booking and again before joining. It must match what is actually recorded. */
+export const VOICE_RECORDING_NOTICE =
+  "This workshop will be recorded, including discussion. If you speak, your voice will be in the replay, which other people who booked can watch. Your camera and name won't be shown.";
+
 export type EducationalPublicDetails = {
+  /** False for a talk, where nobody is asked about their health. */
+  includesExercise: boolean;
   replayAccessDays: number | null;
   captions: boolean;
 };
@@ -89,9 +101,12 @@ export type EducationalPublicDetails = {
 export function getEducationalBookingNotes(details: EducationalPublicDetails) {
   const { replayAccessDays: days } = details;
   return [
-    days
-      ? `This workshop will be recorded. You can watch the replay for ${days} ${days === 1 ? "day" : "days"} after it is published.`
-      : "This workshop won't be recorded, so there is no replay.",
+    ...(days
+      ? [
+          VOICE_RECORDING_NOTICE,
+          `You can watch the replay for ${days} ${days === 1 ? "day" : "days"} after it is published.`,
+        ]
+      : ["This workshop won't be recorded, so there is no replay."]),
     details.captions
       ? "Live captions will be available during the workshop."
       : "Live captions won't be available.",

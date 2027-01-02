@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { PreJoinLobby } from "@/components/video/pre-join-lobby";
 import { useLiveStatus } from "@/hooks/use-live-status";
 import { LocalMediaPreview } from "@/components/video/local-media-preview";
+import { WorkshopLibrary } from "@/components/workshop-library";
 import { AttendeeQuestionList } from "@/components/workshop-questions";
 import { useWorkshopQuestions } from "@/hooks/use-workshop-questions";
 import type { LiveTeaching } from "@/lib/retreats/educational-settings";
@@ -39,6 +40,8 @@ export type RetreatLiveLanding = {
   focusedPresenterUserId: string | null;
   chatEnabled: boolean;
   isRecorded: boolean;
+  /** Set only for educational workshops. */
+  recordingState?: "idle" | "recording" | "stopped" | "failed" | null;
   peoplePerPage?: number | null;
   teaching?: LiveTeaching | null;
   exerciseChecks?: boolean;
@@ -78,14 +81,17 @@ function durationLabel(start: string, end: string) {
 function StateCard({
   title,
   body,
+  exerciseChecks,
   children,
 }: {
   title: string;
   body: string;
+  /** False for a talk, which needs no exercise waiver. */
+  exerciseChecks?: boolean;
   children?: React.ReactNode;
 }) {
   return (
-    <DashboardLayout title="Online retreat">
+    <DashboardLayout title="Online retreat" handlesLegalAgreements={exerciseChecks === false}>
       <main className="mx-auto max-w-2xl py-12">
         <div className="marketing-panel rounded-[1.75rem] p-7 text-center md:p-10">
           <div className="bg-brand-accent/10 text-brand-accent mx-auto flex h-14 w-14 items-center justify-center rounded-full">
@@ -102,7 +108,15 @@ function StateCard({
   );
 }
 
-function RetreatReplay({ assetId, title }: { assetId: string; title: string }) {
+function RetreatReplay({
+  assetId,
+  title,
+  exerciseChecks,
+}: {
+  assetId: string;
+  title: string;
+  exerciseChecks?: boolean;
+}) {
   const [playbackUrl, setPlaybackUrl] = useState("");
   const [error, setError] = useState("");
   const load = async () => {
@@ -120,6 +134,7 @@ function RetreatReplay({ assetId, title }: { assetId: string; title: string }) {
   };
   return (
     <StateCard
+      exerciseChecks={exerciseChecks}
       title={`${title} replay`}
       body="Your replay is ready and available until the expiry shown in your retreat details."
     >
@@ -196,6 +211,7 @@ export function DashboardRetreatLive({
     const incomplete = initialData.exerciseClearance.status === "pending_confirmation";
     return (
       <StateCard
+        exerciseChecks={initialData.exerciseChecks}
         title={
           incomplete
             ? "Complete your health check before training."
@@ -214,6 +230,7 @@ export function DashboardRetreatLive({
   if (state === "registration_incomplete") {
     return (
       <StateCard
+        exerciseChecks={initialData.exerciseChecks}
         title="Finish your retreat registration"
         body={
           initialData.exerciseChecks === false
@@ -232,6 +249,7 @@ export function DashboardRetreatLive({
   if (state === "cancelled") {
     return (
       <StateCard
+        exerciseChecks={initialData.exerciseChecks}
         title="This workshop has been cancelled"
         body="The room and replay are no longer available. The purchaser will receive refund updates by email."
       >
@@ -242,16 +260,25 @@ export function DashboardRetreatLive({
     );
   }
   if (state === "replay_available" && initialData.replayAssetId) {
-    return <RetreatReplay assetId={initialData.replayAssetId} title={initialData.title} />;
+    return (
+      <RetreatReplay
+        exerciseChecks={initialData.exerciseChecks}
+        assetId={initialData.replayAssetId}
+        title={initialData.title}
+      />
+    );
   }
   if (state === "ended") {
     return (
       <StateCard
+        exerciseChecks={initialData.exerciseChecks}
         title={`${initialData.title} has ended`}
         body={
-          initialData.isRecorded
-            ? "Live joining is now closed. If a replay is made available, you’ll be able to watch it here."
-            : "Live joining is now closed. You can still view your booking details in My Studio."
+          initialData.teaching
+            ? "Thank you for joining. Your replay and files are below, and in your booking."
+            : initialData.isRecorded
+              ? "Live joining is now closed. If a replay is made available, you’ll be able to watch it here."
+              : "Live joining is now closed. You can still view your booking details in My Studio."
         }
       >
         <Button asChild>
@@ -260,6 +287,11 @@ export function DashboardRetreatLive({
         <Button variant="outline" asChild>
           <Link href="/dashboard/events">Back to events</Link>
         </Button>
+        {initialData.teaching ? (
+          <div className="mt-4 w-full">
+            <WorkshopLibrary bookingId={initialData.bookingId} />
+          </div>
+        ) : null}
         {initialData.teaching?.questions ? (
           <EndedQuestions retreatDateId={initialData.retreatDateId} />
         ) : null}
@@ -269,6 +301,7 @@ export function DashboardRetreatLive({
   if (state === "scheduled") {
     return (
       <StateCard
+        exerciseChecks={initialData.exerciseChecks}
         title={initialData.title}
         body={`Your secure room opens closer to ${formatDateTime(initialData.startsAt, initialData.timezone)}.`}
       >
@@ -284,6 +317,7 @@ export function DashboardRetreatLive({
   if (entered && initialData.roomState !== "started") {
     return (
       <StateCard
+        exerciseChecks={initialData.exerciseChecks}
         title="Waiting for the workshop to start"
         body="You’re in the right place. Your host will welcome you shortly. This page will update automatically when the workshop begins."
       >
@@ -337,6 +371,7 @@ export function DashboardRetreatLive({
         initialCameraOn={initialCameraOn}
         initialCommunityMode={initialData.displayMode === "gallery"}
         isRecorded={initialData.isRecorded}
+        initialRecording={initialData.recordingState === "recording"}
         chatEnabled={initialData.chatEnabled}
         peoplePerPage={initialData.peoplePerPage}
         teaching={initialData.teaching}
@@ -360,6 +395,8 @@ export function DashboardRetreatLive({
       defaultMicMuted={initialData.defaultMicMuted}
       defaultCameraOff={initialData.defaultCameraOff}
       isRecorded={initialData.isRecorded}
+      recordsVoices={Boolean(initialData.teaching)}
+      takesQuestions={initialData.teaching?.questions}
       chatEnabled={initialData.chatEnabled}
       joinsMuted={Boolean(initialData.teaching)}
       includesExercise={!initialData.teaching || initialData.exerciseChecks !== false}

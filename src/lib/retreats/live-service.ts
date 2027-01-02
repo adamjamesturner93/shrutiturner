@@ -30,6 +30,7 @@ import {
   needsExerciseChecks,
   type LiveTeaching,
 } from "@/lib/retreats/educational-settings";
+import { stopWorkshopRecording } from "@/lib/retreats/workshop-recording";
 import { getWorkshopSetupState } from "@/lib/retreats/workshop-setup";
 
 const CHAT_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
@@ -124,7 +125,8 @@ export function normalizeChatText(value: string) {
     .slice(0, 1000);
 }
 
-async function getBookingAccess(bookingId: string, userId: string) {
+/** Someone's own paid booking for an online event, or a refusal. */
+export async function getBookingAccess(bookingId: string, userId: string) {
   const booking = await db.retreatBooking.findFirst({
     where: {
       id: bookingId,
@@ -262,6 +264,10 @@ export async function getRetreatLiveLandingState(bookingId: string, userId: stri
       ? "Published replay access expires on the date shown in your dashboard."
       : null,
     teaching: getLiveTeaching(booking.retreatDate),
+    /** Educational workshops only, where everyone can see whether recording is on. */
+    recordingState: booking.retreatDate.educationalFeatures
+      ? booking.retreatDate.liveRecordingState
+      : null,
     defaultMicMuted:
       booking.retreatDate.educationalFeatures || booking.retreatDate.participantMicDefaultMuted,
     defaultCameraOff: booking.retreatDate.participantCameraDefaultOff,
@@ -356,6 +362,7 @@ export async function getRetreatHostTokenContext(retreatDateId: string, userId: 
     focusedPresenterUserId: retreatDate.focusedPresenterUserId,
     chatEnabled: retreatDate.chatEnabled && !retreatDate.liveChatDisabledAt,
     canRecord: retreatDate.isRecorded,
+    educationalFeatures: retreatDate.educationalFeatures,
     canModerate: true,
     canPublishReplay: isStaffAdminRole(user.role),
     defaultMicMuted: retreatDate.educationalFeatures,
@@ -398,6 +405,8 @@ export async function getRetreatHostPageState(retreatDateId: string, userId: str
     chatEnabled: retreatDate.chatEnabled && !retreatDate.liveChatDisabledAt,
     isRecorded: retreatDate.isRecorded,
     recordingState: retreatDate.liveRecordingState,
+    startsRecordingItself:
+      retreatDate.educationalFeatures && retreatDate.isRecorded && retreatDate.recordingAutoStart,
     replayAsset,
   };
 }
@@ -445,6 +454,10 @@ export async function updateRetreatLiveLifecycle(input: {
     if (retreatDate.educationalFeatures && retreatDate.captionsEnabled && retreatDate.dailyRoomName)
       await stopRoomCaptions(retreatDate.dailyRoomName).catch((error) =>
         console.error("Could not stop live captions", error)
+      );
+    if (retreatDate.educationalFeatures && retreatDate.liveRecordingState === "recording")
+      await stopWorkshopRecording(retreatDate.id).catch((error) =>
+        console.error("Could not stop the recording", error)
       );
     return db.retreatDate.findUniqueOrThrow({ where: { id: retreatDate.id } });
   }
@@ -687,6 +700,7 @@ export async function deleteRetreatChatMessage(input: {
     data: { deletedAt: new Date() },
   });
   if (!result.count) throw new Error("NOT_FOUND");
+  await db.workshopReplayMessage.deleteMany({ where: { chatMessageId: input.messageId } });
   return { deleted: true };
 }
 

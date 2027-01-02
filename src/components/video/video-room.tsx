@@ -73,9 +73,14 @@ type VideoRoomProps = {
   onLeave: (reason: "left" | "ended" | "removed") => void;
   onStartSession?: () => Promise<void> | void;
   onEndSession?: () => Promise<void> | void;
-  onStartRecording?: () => Promise<void> | void;
+  onStartRecording?: (request?: RecordingRequest) => Promise<void> | void;
   onStopRecording?: () => Promise<void> | void;
+  /** Educational workshops only: starts recording once a host is in the started room. */
+  autoRecord?: boolean;
 };
+
+/** `automatic` marks the room's own attempts, which the server allows once per workshop. */
+export type RecordingRequest = { automatic: true; lastAttempt: boolean };
 
 type ParticipantTileModel = {
   id: string;
@@ -113,7 +118,7 @@ const OWNER_MESSAGES = new Set([
   "status-changed",
 ]);
 const MAX_ROOM_JOIN_RETRIES = 3;
-const CAPTION_RETRY_DELAYS_MS = [0, 2000, 4000, 6000];
+const DAILY_RETRY_DELAYS_MS = [0, 2000, 4000, 6000];
 const ROOM_JOIN_RETRY_DELAYS_MS = [1500, 3000, 5000];
 
 async function changeDevices(callObject: DailyCallObject, settings: SavedDeviceSettings) {
@@ -176,6 +181,7 @@ export function VideoRoom({
   onEndSession,
   onStartRecording,
   onStopRecording,
+  autoRecord = false,
 }: VideoRoomProps) {
   const { user } = useAuth();
   const [callObject, setCallObject] = useState<DailyCallObject | null>(null);
@@ -219,6 +225,8 @@ export function VideoRoom({
   const [isEnding, setIsEnding] = useState(false);
   const [isScreenSharing, setIsScreenSharing] = useState(false);
   const [isRecording, setIsRecording] = useState(initialRecording);
+  const [recordingNotice, setRecordingNotice] = useState<"" | "started" | "failed">("");
+  const stoppingRecordingRef = useRef(false);
   const [raisedHands, setRaisedHands] = useState<Array<{ userId: string; name: string }>>([]);
   const [reaction, setReaction] = useState("");
   const [disconnected, setDisconnected] = useState(false);
@@ -698,6 +706,19 @@ export function VideoRoom({
         nextCallObject.on("participant-left", syncParticipants);
         nextCallObject.on("app-message", handleRoomMessage);
         if (joinsMuted) {
+          nextCallObject.on("recording-started", () => {
+            stoppingRecordingRef.current = false;
+            setIsRecording(true);
+            setRecordingNotice("started");
+          });
+          nextCallObject.on("recording-stopped", () => {
+            setIsRecording(false);
+            setRecordingNotice(stoppingRecordingRef.current ? "" : "failed");
+          });
+          nextCallObject.on("recording-error", () => {
+            setIsRecording(false);
+            setRecordingNotice("failed");
+          });
           nextCallObject.on("transcription-started", () => setCaptionsFailed(false));
           nextCallObject.on("transcription-stopped", () => setCaptionsFailed(true));
           nextCallObject.on("transcription-error", () => setCaptionsFailed(true));
@@ -859,7 +880,7 @@ export function VideoRoom({
   const startCaptions = useCallback(
     async (isCurrent: () => boolean = () => true) => {
       // Daily refuses for the first few seconds after a room fills, so try again before giving up.
-      for (const delay of CAPTION_RETRY_DELAYS_MS) {
+      for (const delay of DAILY_RETRY_DELAYS_MS) {
         if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
         if (!isCurrent()) return;
         try {
@@ -885,6 +906,38 @@ export function VideoRoom({
       current = false;
     };
   }, [hostsCaptions, isReady, sessionStarted, startCaptions]);
+
+  // The saved state covers anyone who joined after recording began.
+  useEffect(() => {
+    if (joinsMuted) setIsRecording(initialRecording);
+  }, [initialRecording, joinsMuted]);
+  const startRecordingRef = useRef(onStartRecording);
+  // Read once per attempt, because the saved state changes while the attempts are running.
+  const autoRecordRef = useRef(autoRecord);
+  useEffect(() => {
+    startRecordingRef.current = onStartRecording;
+    autoRecordRef.current = autoRecord;
+  });
+  useEffect(() => {
+    if (!autoRecordRef.current || !sessionStarted || !isReady) return;
+    let current = true;
+    void (async () => {
+      for (const [attempt, delay] of DAILY_RETRY_DELAYS_MS.entries()) {
+        if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+        if (!current) return;
+        const lastAttempt = attempt === DAILY_RETRY_DELAYS_MS.length - 1;
+        try {
+          await startRecordingRef.current?.({ automatic: true, lastAttempt });
+          return;
+        } catch {
+          if (lastAttempt && current) setRecordingNotice("failed");
+        }
+      }
+    })();
+    return () => {
+      current = false;
+    };
+  }, [isReady, sessionStarted]);
 
   const attendeeIds = () => participants.filter((item) => !item.isLocal && !item.isInstructor);
   const muteAll = () => {
@@ -1117,6 +1170,7 @@ export function VideoRoom({
     setIsEnding(true);
     try {
       if (isRecording && onStopRecording) {
+        stoppingRecordingRef.current = true;
         await onStopRecording();
         setIsRecording(false);
       }
@@ -1521,6 +1575,18 @@ export function VideoRoom({
         </div>
 
         <div className="flex items-center gap-3">
+          {teaching && isRecorded && sessionStarted ? (
+            <p
+              role="status"
+              className={`flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs ${isRecording ? "bg-red-500/20 text-red-100" : "bg-white/5 text-white/80"}`}
+            >
+              <span
+                aria-hidden="true"
+                className={`h-2 w-2 rounded-full ${isRecording ? "bg-red-400" : "border border-current"}`}
+              />
+              {isRecording ? "Recording" : "Not recording"}
+            </p>
+          ) : null}
           <div className="flex items-center gap-1.5 rounded-full bg-white/5 px-2.5 py-1.5 text-xs text-white/60">
             <Users className="h-3.5 w-3.5" />
             <span>
@@ -1620,6 +1686,35 @@ export function VideoRoom({
                 onClick={() => void toggleLocalAudio()}
               >
                 Unmute now
+              </button>
+            </div>
+          ) : null}
+          {isInstructor && teaching && isReady && recordingNotice ? (
+            <div
+              role="status"
+              className="flex items-center justify-between gap-3 rounded-lg bg-amber-300/15 px-3 py-2 text-sm text-amber-100"
+            >
+              <span>
+                {recordingNotice === "started"
+                  ? "Recording has started. Tell everyone that if they speak, their voice will be in the replay."
+                  : "This workshop isn’t being recorded."}
+              </span>
+              <button
+                type="button"
+                className="shrink-0 rounded border border-current px-2 py-1"
+                onClick={async () => {
+                  const failed = recordingNotice === "failed";
+                  setRecordingNotice("");
+                  if (!failed) return;
+                  try {
+                    await onStartRecording?.();
+                    setIsRecording(true);
+                  } catch {
+                    setRecordingNotice("failed");
+                  }
+                }}
+              >
+                {recordingNotice === "started" ? "Done" : "Start recording again"}
               </button>
             </div>
           ) : null}
@@ -1894,9 +1989,11 @@ export function VideoRoom({
             type="button"
             onClick={async () => {
               try {
+                stoppingRecordingRef.current = isRecording;
                 if (isRecording) await onStopRecording();
                 else await onStartRecording();
-                setIsRecording((value) => !value);
+                setIsRecording(!isRecording);
+                setRecordingNotice("");
                 setStatusText(isRecording ? "Recording stopped" : "Recording started");
               } catch (recordingError) {
                 setStatusText(

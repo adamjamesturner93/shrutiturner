@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { DashboardRetreatDetail } from "@/views/dashboard/retreats-portal";
 import { auth } from "@/lib/auth";
 import { getMyRetreatBookingDetail } from "@/lib/retreats/service";
+import { getWorkshopLibrary } from "@/lib/retreats/workshop-replay";
 import DashboardRetreatDetailLoading from "./loading";
 
 export default function Page({ params }: { params: Promise<{ id: string }> }) {
@@ -24,5 +25,10 @@ async function DashboardRetreatContent({ params }: { params: Promise<{ id: strin
     throw error;
   });
   if (!initialData) notFound();
-  return <DashboardRetreatDetail initialData={initialData} />;
+  // Null for every booking that isn't an active place on an educational workshop.
+  const workshop =
+    initialData.retreatType === "online"
+      ? await getWorkshopLibrary(id, session.user.id).catch(() => null)
+      : null;
+  return <DashboardRetreatDetail initialData={initialData} workshop={workshop} />;
 }

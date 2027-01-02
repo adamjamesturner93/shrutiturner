@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { WorkshopFiles } from "@/components/admin/workshop-files";
+import { WorkshopReplay } from "@/components/admin/workshop-replay";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -193,10 +195,12 @@ function WorkshopQuestionsAdmin({ retreatId }: { retreatId: string }) {
   );
 }
 
-/** Helpers and questions for one educational workshop. */
+/** The replay, files, helpers and questions for one educational workshop. */
 export function WorkshopTeaching({ retreatId }: { retreatId: string }) {
   return (
     <div className="space-y-6">
+      <WorkshopReplay retreatId={retreatId} />
+      <WorkshopFiles retreatId={retreatId} />
       <WorkshopHelpers retreatId={retreatId} />
       <WorkshopQuestionsAdmin retreatId={retreatId} />
     </div>

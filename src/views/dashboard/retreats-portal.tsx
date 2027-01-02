@@ -25,6 +25,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import type { RetreatBookingDetailDto } from "@/lib/api/types";
+import { WorkshopLibrary } from "@/components/workshop-library";
+import type { WorkshopLibraryDto } from "@/lib/retreats/workshop-replay";
 import { formatEventDates, getEventNoun } from "@/lib/retreats/presentation";
 
 function formatDate(value: string | null) {
@@ -53,8 +55,11 @@ function paymentVariant(status: string): "default" | "secondary" | "outline" | "
 
 export function DashboardRetreatDetail({
   initialData,
+  workshop = null,
 }: {
   initialData?: RetreatBookingDetailDto | null;
+  /** Set only for educational workshops. */
+  workshop?: WorkshopLibraryDto | null;
 }) {
   const { id } = useParams<{ id: string }>();
   const searchParams = useSearchParams();
@@ -261,7 +266,11 @@ export function DashboardRetreatDetail({
   }
 
   return (
-    <DashboardLayout title="Your booking - Private Studio">
+    // A talk needs no exercise waiver. Terms are accepted on its own registration page.
+    <DashboardLayout
+      title="Your booking - Private Studio"
+      handlesLegalAgreements={!booking.needsExerciseChecks}
+    >
       <div className="space-y-6">
         <Link
           href="/dashboard/events"
@@ -323,16 +332,25 @@ export function DashboardRetreatDetail({
             <CardContent className="space-y-3 text-sm leading-relaxed">
               {booking.onlineAccess?.entitled ? (
                 <>
-                  <p className="text-muted-foreground">
-                    Your booking includes protected access to the live workshop. The room opens
-                    shortly before the scheduled start time.
-                  </p>
-                  <Button asChild disabled={!booking.onlineAccess.liveAccessEnabled}>
-                    <Link href={`/dashboard/retreats/${booking.id}/live`}>
-                      Join workshop
-                      <Video className="ml-2 h-4 w-4" />
-                    </Link>
-                  </Button>
+                  {workshop?.ended ? null : (
+                    <>
+                      <p className="text-muted-foreground">
+                        Your booking includes protected access to the live workshop. The room opens
+                        shortly before the scheduled start time.
+                      </p>
+                      <Button asChild disabled={!booking.onlineAccess.liveAccessEnabled}>
+                        <Link href={`/dashboard/retreats/${booking.id}/live`}>
+                          Join workshop
+                          <Video className="ml-2 h-4 w-4" />
+                        </Link>
+                      </Button>
+                    </>
+                  )}
+                  {workshop ? (
+                    <div className={workshop.ended ? "" : "border-t pt-6"}>
+                      <WorkshopLibrary bookingId={booking.id} initial={workshop} />
+                    </div>
+                  ) : null}
                   {booking.onlineAccess.replayAssetId ? (
                     <Button
                       type="button"
@@ -454,7 +472,10 @@ export function DashboardRetreatDetail({
                 <CardContent className="space-y-4">
                   <p className="text-muted-foreground text-sm leading-relaxed">
                     Add the person sharing this booking so Shruti can plan accommodation and food.
-                    They will provide their own health and legal agreements separately.
+                    They will{" "}
+                    {booking.needsExerciseChecks
+                      ? "provide their own health and legal agreements separately."
+                      : "accept the terms separately."}
                   </p>
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div className="space-y-2">
@@ -555,7 +576,9 @@ export function DashboardRetreatDetail({
                 !booking.mobilityNeeds &&
                 !booking.medicalConditions ? (
                   <p className="text-muted-foreground">
-                    No additional health or accessibility notes have been saved with this booking.
+                    {booking.needsExerciseChecks
+                      ? "No additional health or accessibility notes have been saved with this booking."
+                      : "No accessibility notes have been saved with this booking."}
                   </p>
                 ) : null}
               </CardContent>
@@ -570,8 +593,8 @@ export function DashboardRetreatDetail({
                   {booking.retreatType === "online"
                     ? "Keep an eye on your inbox for joining details and anything to have ready."
                     : `Keep an eye on your inbox for travel details, arrival guidance and any notes before the ${getEventNoun(booking)}.`}{" "}
-                  If your access or health needs change before the {getEventNoun(booking)}, please
-                  update Shruti as early as possible.
+                  If your {booking.needsExerciseChecks ? "access or health" : "access"} needs change
+                  before the {getEventNoun(booking)}, please update Shruti as early as possible.
                 </p>
                 <Button asChild variant="outline">
                   <Link href="/contact">

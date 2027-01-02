@@ -160,6 +160,29 @@ describe("educational workshops", () => {
     });
   });
 
+  it("uses what was chosen while creating it, and refuses that for other workshops", async () => {
+    const workshopSettings = {
+      ...educational,
+      includesExercise: true,
+      isRecorded: false,
+      captionsEnabled: false,
+      replayAccessDurationDays: 14,
+      chatEnabled: false,
+      reservedPlaces: 6,
+    };
+    expect(await createEvent(educationalFormat, { workshopSettings })).toMatchObject({
+      educationalFeatures: true,
+      requiresOfferingClearance: true,
+      isRecorded: false,
+      captionsEnabled: false,
+      replayAccessDurationDays: 14,
+      chatEnabled: false,
+      reservedPlaces: 6,
+    });
+    await expect(createEvent(ordinaryFormat, { workshopSettings })).rejects.toThrow(
+      "NOT_EDUCATIONAL_WORKSHOP"
+    );
+  });
   it("ships the format switched off, and no other format can gain its features", async () => {
     const shipped = await db.retreatFormatPreset.findUniqueOrThrow({
       where: { id: "format_educational_workshop" },

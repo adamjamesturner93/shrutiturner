@@ -1,3 +1,4 @@
+import { VOICE_RECORDING_NOTICE } from "@/lib/retreats/educational-settings";
 import { useState } from "react";
 import {
   AlertCircle,
@@ -28,6 +29,9 @@ interface PreJoinLobbyProps {
   defaultMicMuted?: boolean;
   defaultCameraOff?: boolean;
   isRecorded?: boolean;
+  /** Educational workshops record everyone's voice, and must say so. */
+  recordsVoices?: boolean;
+  takesQuestions?: boolean;
   chatEnabled?: boolean;
   /** Everyone starts muted, so there is no microphone choice to make here. */
   joinsMuted?: boolean;
@@ -48,6 +52,8 @@ export function PreJoinLobby({
   defaultMicMuted = false,
   defaultCameraOff = false,
   isRecorded = false,
+  recordsVoices = false,
+  takesQuestions = false,
   chatEnabled = true,
   joinsMuted = false,
   includesExercise = true,
@@ -168,12 +174,27 @@ export function PreJoinLobby({
 
                 {isRecorded ? (
                   <div className="rounded-md border border-amber-300/25 bg-amber-300/10 p-3 text-white/80">
-                    <p className="text-white">This session is recorded.</p>
-                    <p className="mt-1 text-white/60">
-                      The instructor is intentionally recorded. Participants are not intended to be
-                      recorded, but incidental capture can happen if you unmute, turn on camera, or
-                      use chat.
-                    </p>
+                    {recordsVoices ? (
+                      <>
+                        <p className="text-white">{VOICE_RECORDING_NOTICE}</p>
+                        <p className="mt-1">
+                          If you’d rather not be recorded, stay muted
+                          {takesQuestions ? " and send your question privately instead" : ""}.
+                          {chatEnabled
+                            ? " Public chat may be shown with the replay, without names."
+                            : ""}
+                        </p>
+                      </>
+                    ) : (
+                      <>
+                        <p className="text-white">This session is recorded.</p>
+                        <p className="mt-1 text-white/60">
+                          The instructor is intentionally recorded. Participants are not intended to
+                          be recorded, but incidental capture can happen if you unmute, turn on
+                          camera, or use chat.
+                        </p>
+                      </>
+                    )}
                     <p className="mt-2 text-white/60">
                       Chat: {chatEnabled ? "Enabled." : "Disabled."}
                     </p>

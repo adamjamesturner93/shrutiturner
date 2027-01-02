@@ -101,6 +101,8 @@ function getDefaultGuestCount(roomOption: RetreatRoomOptionContent | null | unde
 
 const bookingNextSteps =
   "Once you've booked, you'll receive a confirmation email with your next steps. Each guest will complete their own health and participation information securely before the event.";
+const talkNextSteps =
+  "Once you've booked, you'll receive a confirmation email with your next steps. There's no exercise, so nobody needs to share any health information.";
 function getGuestCountLabel(guestCount: number, mode: "self" | "gift") {
   if (mode === "self")
     return guestCount === 1 ? "Just me" : guestCount === 2 ? "Two people" : guestCount + " people";
@@ -412,6 +414,8 @@ export function RetreatCheckoutPage({
     (selectedDate?.roomOptions.length || 0) > 1 ||
     (requiresAccommodation && selectedRoomRatePlans.length > 1);
   const isSimpleCheckout = !requiresAccommodation;
+  const isTalk = selectedDate?.educational?.includesExercise === false;
+  const nextSteps = isTalk ? talkNextSteps : bookingNextSteps;
   const experienceLabel = selectedEventKind.includes("workshop") ? "workshop" : "retreat";
   const optionLabel = requiresAccommodation ? "room" : "ticket";
   const describeDate = (date: { startDate: string; endDate: string; timezone?: string }) =>
@@ -885,7 +889,7 @@ export function RetreatCheckoutPage({
                           {purchaseMode === "gift"
                             ? "The recipient completes their own registration details securely when they redeem the gift."
                             : paymentCopy
-                              ? bookingNextSteps
+                              ? nextSteps
                               : requiresPracticalRegistration
                                 ? "Each attendee completes their own health, access and emergency details securely in My Studio after payment."
                                 : "Your booking and access details stay together in your account."}
@@ -1063,8 +1067,9 @@ export function RetreatCheckoutPage({
                   ) : null}
                   {isOnlineExperience && purchaseMode === "self" ? (
                     <p className="text-muted-foreground border-t pt-3 text-sm">
-                      After payment, sign in or create your My Studio account and complete your date
-                      of birth, health profile and current workshop agreements before joining.
+                      {isTalk
+                        ? "After payment, sign in or create your My Studio account, where you'll join the workshop."
+                        : "After payment, sign in or create your My Studio account and complete your date of birth, health profile and current workshop agreements before joining."}
                     </p>
                   ) : null}
                 </section>
@@ -1849,7 +1854,7 @@ export function RetreatCheckoutPage({
                     ) : null}
                     <p className="text-muted-foreground mt-4 text-sm">
                       {isSimpleCheckout
-                        ? bookingNextSteps
+                        ? nextSteps
                         : "Each guest completes their own details in My Studio."}
                     </p>
                   </div>

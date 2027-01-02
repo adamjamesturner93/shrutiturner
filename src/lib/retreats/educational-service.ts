@@ -2,7 +2,7 @@ import "server-only";
 import { createAdminActionLog } from "@/lib/admin/action-log-service";
 import { getVerifiedRoomSize } from "@/lib/admin/platform-settings-service";
 import { db } from "@/lib/db";
-import { resizeSessionRoom } from "@/lib/daily/service";
+import { enableRoomRecording, resizeSessionRoom } from "@/lib/daily/service";
 import {
   educationalSettingsSchema,
   getCapacityLimit,
@@ -60,6 +60,8 @@ export async function updateEducationalSettings(input: {
       // Enlarge the room first, so a place can never be sold that the room would refuse.
       if (event.dailyRoomName && getRoomSize({ ...event, ...columns }) > getRoomSize(event))
         await resizeSessionRoom(event.dailyRoomName, getRoomSize({ ...event, ...columns }));
+      if (event.dailyRoomName && settings.isRecorded && !event.isRecorded)
+        await enableRoomRecording(event.dailyRoomName);
 
       await tx.retreatDate.update({
         where: { id: event.id },

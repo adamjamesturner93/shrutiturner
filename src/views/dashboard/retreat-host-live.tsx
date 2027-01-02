@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { DashboardLayout } from "@/components/dashboard-layout";
 import type { LiveTeaching } from "@/lib/retreats/educational-settings";
-import { VideoRoom } from "@/components/video/video-room";
+import { VideoRoom, type RecordingRequest } from "@/components/video/video-room";
 
 type HostState = {
   retreatDateId: string;
@@ -22,6 +22,7 @@ type HostState = {
   peoplePerPage?: number | null;
   teaching?: LiveTeaching | null;
   recordingState: "idle" | "recording" | "stopped" | "failed";
+  startsRecordingItself?: boolean;
 };
 
 export function DashboardRetreatHostLive({
@@ -41,11 +42,11 @@ export function DashboardRetreatHostLive({
   const setRoomState = (roomState: HostState["roomState"]) =>
     setData((current) => ({ ...current, roomState }));
   const router = useRouter();
-  const lifecycle = async (action: string) => {
+  const lifecycle = async (action: string, options?: RecordingRequest) => {
     const response = await fetch(`/api/retreats/host/${initialData.retreatDateId}/lifecycle`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action }),
+      body: JSON.stringify({ action, ...options }),
     });
     const payload = (await response.json().catch(() => null)) as { message?: string } | null;
     if (!response.ok) throw new Error(payload?.message || "Unable to update session.");
@@ -128,9 +129,14 @@ export function DashboardRetreatHostLive({
         }
         onStartRecording={
           initialData.isRecorded && roomState === "started"
-            ? async () => void (await lifecycle("start_recording"))
+            ? async (request) => {
+                await lifecycle("start_recording", request);
+                // Another host may have stopped it, so show what the server says.
+                if (request) await refresh();
+              }
             : undefined
         }
+        autoRecord={initialData.startsRecordingItself && initialData.recordingState === "idle"}
         onStopRecording={
           initialData.isRecorded && roomState === "started"
             ? async () => void (await lifecycle("stop_recording"))

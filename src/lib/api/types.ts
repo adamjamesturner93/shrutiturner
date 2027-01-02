@@ -202,6 +202,8 @@ export type RetreatBookingSummaryDto = {
   timezone: string;
   /** False once the public page is closed, so nothing links to a missing page. */
   eventPageAvailable: boolean;
+  /** False for a talk, which needs no exercise waiver or health information. */
+  needsExerciseChecks: boolean;
   location: string;
   startsAt: string;
   endsAt: string;
