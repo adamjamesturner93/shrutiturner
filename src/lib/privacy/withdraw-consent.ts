@@ -12,6 +12,7 @@ import {
   deleteHealthInformation,
 } from "@/lib/privacy/erase";
 import { findAccountHold } from "@/lib/privacy/holds";
+import { stopCounting } from "@/lib/privacy/choices";
 import { captureParticipation } from "@/lib/privacy/participation";
 
 /** Off until the newer rules are, because it deletes health information straight away. */
@@ -48,6 +49,7 @@ export async function withdrawHealthConsent(userId: string, now = new Date()) {
       where: { userId },
       data: { answersJson: {}, consultationNotes: null },
     });
+    await stopCounting(tx, userId);
     await tx.deletionLog.create({ data: { rule: "healthConsentWithdrawn", count: 1 } });
   });
 

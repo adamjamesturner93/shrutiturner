@@ -33,8 +33,8 @@ const addEvent = (data: Partial<Prisma.RetreatDateUncheckedCreateInput> = {}) =>
       retreatSlug: slug,
       retreatTitleSnapshot: "Test weekend",
       retreatLocationSnapshot: "Stirling",
-      startsAt: daysAgo(3),
-      endsAt: daysAgo(1),
+      startsAt: daysAgo(13),
+      endsAt: daysAgo(11),
       capacity: 10,
       pricePence: 10000,
       depositAmountPence: 10000,
@@ -112,7 +112,7 @@ afterEach(async () => {
 });
 
 describe("participation records", () => {
-  it("copies the activity, health, clearance and agreements, and nothing else", async () => {
+  it("copies only what applied to the activity, and who cleared them", async () => {
     const user = await addUser();
     const event = await addEvent();
     await addBooking(event.id, [{ userId: user.id, email: user.email }], {
@@ -120,51 +120,141 @@ describe("participation records", () => {
       mobilityNeeds: "Ground floor",
     });
     const profile = await db.healthProfile.create({ data: { userId: user.id } });
-    for (const note of ["first", "second"])
+    for (const [note, days] of [
+      ["old", 60],
+      ["reviewed", 30],
+      ["at the start", 20],
+      ["during", 12],
+      ["afterwards", 5],
+    ] as const)
       await db.healthProfileRevision.create({
-        data: { profileId: profile.id, updatedByUserId: user.id, snapshotJson: { note } },
+        data: {
+          profileId: profile.id,
+          updatedByUserId: user.id,
+          createdAt: daysAgo(days),
+          snapshotJson: { additionalNotes: note, updateContext: { sourceNote: "Secret source" } },
+        },
       });
+    const reviewer = await addUser({ firstName: "Robin", lastName: "Reviewer" });
     await db.offeringClearance.create({
       data: {
         userId: user.id,
         offeringKey: `event:${event.id}`,
         status: "cleared_with_considerations",
         considerations: "Use a chair",
+        reviewedAt: daysAgo(25),
+        reviewerId: reviewer.id,
       },
     });
-    for (const type of ["terms", "health_waiver", "marketing"] as const)
+    for (const [type, version, days] of [
+      ["terms", "1", 50],
+      ["terms", "2", 20],
+      ["terms", "3", 2],
+      ["health_waiver", "2", 20],
+      ["coaching_agreement", "2", 20],
+      ["marketing", "2", 20],
+    ] as const)
       await db.acceptanceEvent.create({
-        data: { userId: user.id, type, version: "3", acceptanceSurface: "checkout" },
+        data: {
+          userId: user.id,
+          type,
+          version,
+          acceptanceSurface: "checkout",
+          acceptedAt: daysAgo(days),
+        },
       });
 
     await captureParticipation();
 
     const [person, ...others] = await people(user.email);
     expect(others).toEqual([]);
-    expect(person).toMatchObject({
-      userId: user.id,
-      firstName: "Sam",
-      phone: "07000 000000",
-      needsReview: false,
-    });
+    expect(person).toMatchObject({ userId: user.id, firstName: "Sam", phone: "07000 000000" });
     expect(person.dob).toEqual(user.dob);
-    expect(ofType(person, "activity")).toEqual([
-      expect.objectContaining({
-        occurredAt: event.startsAt,
-        endsAt: event.endsAt,
-        dataJson: expect.objectContaining({ title: "Test weekend" }),
-      }),
-    ]);
-    expect(ofType(person, "health_declaration")).toHaveLength(2);
+    const [activity] = ofType(person, "activity");
+    expect(activity).toMatchObject({
+      occurredAt: event.startsAt,
+      endsAt: event.endsAt,
+      dataJson: { title: "Test weekend" },
+    });
+    expect(
+      ofType(person, "health_declaration").map(
+        ({ dataJson }) =>
+          (dataJson as { declaration: { additionalNotes: string } }).declaration.additionalNotes
+      )
+    ).toEqual(["reviewed", "at the start", "during"]);
     expect(ofType(person, "booking_health")[0].dataJson).toMatchObject({
       medicalConditions: "Asthma",
       mobilityNeeds: "Ground floor",
     });
     expect(ofType(person, "exercise_clearance")[0].dataJson).toMatchObject({
       considerations: "Use a chair",
+      reviewedBy: "Robin Reviewer",
     });
+    expect(
+      ofType(person, "acceptance").map(({ dataJson }) => {
+        const { agreement, version } = dataJson as Record<string, string>;
+        return `${agreement} ${version}`;
+      })
+    ).toEqual(expect.arrayContaining(["terms 2", "health_waiver 2"]));
     expect(ofType(person, "acceptance")).toHaveLength(2);
     expect(JSON.stringify(person)).not.toMatch(/Secret|marketing/);
+    expect(
+      person.records.every(({ id, activityId }) => id === activity.id || activityId === activity.id)
+    ).toBe(true);
+  });
+
+  it("waits a week, then leaves out anyone who didn't come", async () => {
+    const [came, missed] = [newEmail(), newEmail()];
+    const event = await addEvent({ startsAt: daysAgo(4), endsAt: daysAgo(3) });
+    await addBooking(event.id, [{ email: came }]);
+    const { attendees } = await addBooking(event.id, [{ email: missed }]);
+    await captureParticipation();
+    expect(await people(came)).toEqual([]);
+    await db.retreatAttendee.update({
+      where: { id: attendees[0].id },
+      data: { didNotAttendAt: new Date() },
+    });
+    await captureParticipation({ now: daysAgo(-5) });
+    expect(await people(came)).toHaveLength(1);
+    expect(await people(missed)).toEqual([]);
+  });
+
+  it("copies at once when the information is about to be deleted", async () => {
+    const user = await addUser();
+    const event = await addEvent({ startsAt: daysAgo(4), endsAt: daysAgo(3) });
+    const { attendees } = await addBooking(event.id, [{ userId: user.id, email: user.email }]);
+    await captureParticipation({ only: { userId: user.id, email: user.email } });
+    expect(ofType((await people(user.email))[0], "activity")).toHaveLength(1);
+    await db.retreatAttendee.update({
+      where: { id: attendees[0].id },
+      data: { didNotAttendAt: new Date() },
+    });
+    await captureParticipation({ now: daysAgo(-5) });
+    expect((await people(user.email)).flatMap(({ records }) => records)).toEqual([]);
+  });
+
+  it("uses the live room to tell who took part online", async () => {
+    const [joined, missed] = [await addUser(), await addUser()];
+    const event = await addEvent({
+      eventKind: "online_workshop",
+      startsAt: daysAgo(1),
+      endsAt: daysAgo(1),
+    });
+    const booking = await addBooking(event.id, [{ userId: joined.id, email: joined.email }]);
+    await addBooking(event.id, [{ userId: missed.id, email: missed.email }]);
+    await db.retreatLiveAttendance.create({
+      data: {
+        retreatDateId: event.id,
+        userId: joined.id,
+        bookingId: booking.id,
+        dailySessionId: randomUUID(),
+        joinedAt: daysAgo(1),
+        lastEventAt: daysAgo(1),
+      },
+    });
+    await captureParticipation();
+    expect(await people(joined.email)).toHaveLength(1);
+    expect(await people(missed.email)).toEqual([]);
   });
 
   it("changes nothing on a second run, and keeps the copy when the original changes", async () => {
@@ -228,7 +318,7 @@ describe("participation records", () => {
     [
       "a booking cancelled before the start",
       {},
-      { bookingStatus: "cancelled" as const, cancelledAt: daysAgo(5) },
+      { bookingStatus: "cancelled" as const, cancelledAt: daysAgo(15) },
     ],
   ])("leaves out %s", async (_label, event, booking) => {
     const email = newEmail();
@@ -242,7 +332,7 @@ describe("participation records", () => {
     [
       "a booking cancelled after the start",
       {},
-      { bookingStatus: "refunded" as const, cancelledAt: daysAgo(2) },
+      { bookingStatus: "refunded" as const, cancelledAt: daysAgo(12) },
     ],
   ])("includes %s", async (_label, event, booking) => {
     const email = newEmail();

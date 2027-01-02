@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { DashboardLayout } from "../../components/dashboard-layout";
 import { HealthProfilePageSkeleton } from "../../components/dashboard-skeleton";
+import { StatisticsChoice } from "@/components/statistics-choice";
 import { LoadingRegion } from "@/components/loading-region";
 import { HealthProfileEditor } from "../../components/health-profile-editor";
 import { Badge } from "../../components/ui/badge";
@@ -26,7 +27,14 @@ type LegalAcceptanceResponse = {
   }>;
 };
 
-export function HealthProfilePage({ initialProfile }: { initialProfile?: HealthProfile }) {
+export function HealthProfilePage({
+  initialProfile,
+  statistics,
+}: {
+  initialProfile?: HealthProfile;
+  /** Whether they've agreed to be counted. Missing while nobody is asked. */
+  statistics?: { agreed: boolean };
+}) {
   const { fmtDate } = useI18n();
   const { user, acceptHealthDataConsent, refreshAccountProfile } = useAuth();
   const [profile, setProfile] = useState<HealthProfile>(() =>
@@ -323,6 +331,9 @@ export function HealthProfilePage({ initialProfile }: { initialProfile?: HealthP
               )}
             </div>
           )}
+          {!editing && statistics && profile.declarationStatus !== "incomplete" ? (
+            <StatisticsChoice initial={statistics.agreed} />
+          ) : null}
           {!editing && error ? <p className="mt-4 text-sm text-red-600">{error}</p> : null}
         </div>
       </div>

@@ -18,3 +18,6 @@ export const RETENTION = {
   firstWarningDays: 30,
   finalWarningDays: 7,
 } as const;
+
+/** Said the same way wherever someone is told about the separate record. */
+export const CLEARANCE_RECORD_KEPT = `If you've taken part in exercise with us, we keep a separate record of the health answers you gave, the terms you accepted and our decision about you taking part, in case of a claim. We delete each record ${RETENTION.participationYears} years after that activity or coaching ended.`;

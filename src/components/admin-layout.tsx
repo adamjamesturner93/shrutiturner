@@ -32,6 +32,7 @@ import {
   CalendarDays,
   ExternalLink,
   Eraser,
+  HeartHandshake,
 } from "lucide-react";
 
 const NAV_ITEMS = [
@@ -42,6 +43,7 @@ const NAV_ITEMS = [
   { path: "/admin/blog-comments", label: "Blog engagement", icon: MessageCircle },
   { path: "/admin/newsletter", label: "Newsletter", icon: Mail },
   { path: "/admin/business", label: "Business", icon: TrendingUp },
+  { path: "/admin/totals", label: "People supported", icon: HeartHandshake },
   { path: "/admin/audit", label: "Audit", icon: Shield },
   { path: "/admin/private-records", label: "Private records", icon: LockKeyhole },
   { path: "/admin/data-clean-up", label: "Data clean-up", icon: Eraser },

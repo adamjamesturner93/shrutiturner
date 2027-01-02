@@ -38,6 +38,8 @@ type OpenedRecord = Person & {
     type: string;
     occurredAt: string;
     endsAt: string | null;
+    /** The activity this was copied for. */
+    partOf: string | null;
     data: unknown;
   }>;
 };
@@ -457,7 +459,10 @@ function Opened({
             {record.records.map((entry) => {
               const { title, when, rows } = describeRecord(entry);
               return (
-                <li key={entry.id} className="space-y-3 rounded-lg border p-4">
+                <li
+                  key={entry.id}
+                  className={`space-y-3 rounded-lg border p-4 ${entry.partOf ? "ml-4 sm:ml-8" : ""}`}
+                >
                   <div>
                     <h4 className="font-medium">{title}</h4>
                     <p className="text-muted-foreground text-sm">{when}</p>

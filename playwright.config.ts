@@ -77,6 +77,8 @@ export default defineConfig({
           env: {
             ...process.env,
             ...contentful,
+            // So that the page where Shruti says who came can be tested.
+            ANONYMOUS_TOTALS: "on",
             NEXT_PUBLIC_E2E_TEST_MODE: process.env.NEXT_PUBLIC_E2E_TEST_MODE || "1",
             NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL || BASE_URL,
           },

@@ -28,22 +28,23 @@ const run = (command, ...args) => execFileSync(command, args, { stdio: "inherit"
 const compose = (...args) => run("docker", "compose", "-f", "docker-compose.test.yml", ...args);
 
 /**
- * An empty copy for tests that act on everyone at once, such as deletion. They'd otherwise change
- * what other tests are using.
+ * Tests that act on everyone at once, such as deletion, each have an empty copy. They'd otherwise
+ * change what other tests are using.
  */
-export const separateDatabaseUrl = () => testDatabaseUrl().replace(/_test$/, "_separate_test");
+const SEPARATE = ["deletion", "totals"];
 
 async function copyForSeparateTests() {
-  const nameOf = (url) => `"${new URL(url).pathname.slice(1)}"`;
+  const source = new URL(testDatabaseUrl()).pathname.slice(1);
   const admin = new URL(testDatabaseUrl());
   admin.pathname = "/postgres";
   const client = new pg.Client({ connectionString: admin.href });
   await client.connect();
   try {
-    await client.query(`DROP DATABASE IF EXISTS ${nameOf(separateDatabaseUrl())} WITH (FORCE)`);
-    await client.query(
-      `CREATE DATABASE ${nameOf(separateDatabaseUrl())} TEMPLATE ${nameOf(testDatabaseUrl())}`
-    );
+    for (const name of SEPARATE) {
+      const copy = source.replace(/_test$/, `_${name}_test`);
+      await client.query(`DROP DATABASE IF EXISTS "${copy}" WITH (FORCE)`);
+      await client.query(`CREATE DATABASE "${copy}" TEMPLATE "${source}"`);
+    }
   } finally {
     await client.end();
   }

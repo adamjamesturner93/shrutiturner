@@ -10,6 +10,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { getApiErrorMessage, isApiSuccess } from "@/lib/api/client";
+import { CLEARANCE_RECORD_KEPT } from "@/lib/privacy/periods";
 
 type Choices = { current: string[]; canWithdrawHealth: boolean; kept: string };
 
@@ -143,7 +144,7 @@ export function WithdrawHealthButton({ onWithdrawn }: { onWithdrawn: () => Promi
       busyLabel="Deleting…"
       cancel="Keep it"
       explain={() => ({
-        text: "We'll delete your health information straight away and let Shruti know. We may have to pause coaching, or ask you not to join a session with exercise, because we can't check that it's safe for you. If you've already taken part in exercise with us, we keep a limited record until 3 years after your last activity ended, in case of a claim. This can't be undone, but you can tell us about your health again at any time.",
+        text: `We'll delete your health information straight away and let Shruti know. We may have to pause coaching, or ask you not to join a session with exercise, because we can't check that it's safe for you. ${CLEARANCE_RECORD_KEPT} This can't be undone, but you can tell us about your health again at any time.`,
       })}
       onConfirm={async () => {
         await send("/api/me/privacy/health", "DELETE");

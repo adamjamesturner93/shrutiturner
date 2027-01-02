@@ -18,6 +18,7 @@ import { findAccountHold, getHeldPeople } from "@/lib/privacy/holds";
 import { INACTIVITY_TEMPLATE, sendInactivityWarning } from "@/lib/privacy/inactivity-email";
 import { captureParticipation } from "@/lib/privacy/participation";
 import { RETENTION } from "@/lib/privacy/periods";
+import { saveAnonymousTotals } from "@/lib/privacy/totals";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Leaves time for the other daily jobs. Anything left is done the next day. */
@@ -239,58 +240,47 @@ async function findOldDeletedAccounts(now: Date): Promise<Action[]> {
   });
 }
 
+/** Each activity goes with its own copies, and then anyone who has no activities left. */
 async function findParticipation(now: Date): Promise<Action[]> {
-  const people = await db.participationPerson.findMany({
+  const ended = {
+    type: "activity" as const,
+    endsAt: { lte: addMonths(now, -12 * RETENTION.participationYears) },
+  };
+  const activities = await db.participationRecord.findMany({
+    where: ended,
     select: {
       id: true,
-      joinedToId: true,
-      userId: true,
-      email: true,
-      needsReview: true,
-      records: { where: { type: "activity" }, select: { endsAt: true } },
+      personId: true,
+      person: {
+        select: {
+          userId: true,
+          email: true,
+          joinedTo: { select: { userId: true, email: true } },
+          joined: { select: { userId: true, email: true } },
+        },
+      },
     },
   });
-  // Records that Shruti confirmed are one person are kept and deleted together.
-  const groups = new Map<string, typeof people>();
-  for (const person of people) {
-    const main = person.joinedToId || person.id;
-    groups.set(main, [...(groups.get(main) || []), person]);
-  }
-  const cutoff = addMonths(now, -12 * RETENTION.participationYears);
-  return [...groups.values()]
-    .filter((group) => {
-      const ends = group.flatMap(({ records }) => records.map(({ endsAt }) => endsAt));
-      // Someone who might be the same person could have taken part more recently.
-      return (
-        !group.some(({ needsReview }) => needsReview) &&
-        ends.length > 0 &&
-        ends.every((end) => end && end <= cutoff)
-      );
-    })
-    .map((group) => async () => {
-      if (await isAnyoneHeld(group, now)) return false;
-      const ids = group.map(({ id }) => id);
-      return db.$transaction(async (tx) => {
-        const newer = await tx.participationRecord.count({
-          where: {
-            personId: { in: ids },
-            type: "activity",
-            OR: [{ endsAt: null }, { endsAt: { gt: cutoff } }],
-          },
+  return activities.map(({ id, personId, person }) => async () => {
+    const { joinedTo, joined, ...themselves } = person;
+    if (await isAnyoneHeld([themselves, ...(joinedTo ? [joinedTo] : []), ...joined], now))
+      return false;
+    return db.$transaction(async (tx) => {
+      const { count } = await tx.participationRecord.deleteMany({ where: { id, ...ended } });
+      // Records that Shruti confirmed are one person stay linked until the last one goes.
+      const mainId = (
+        await tx.participationPerson.findUnique({
+          where: { id: personId },
+          select: { joinedToId: true },
+        })
+      )?.joinedToId;
+      for (const emptyId of [personId, mainId].flatMap((value) => value || []))
+        await tx.participationPerson.deleteMany({
+          where: { id: emptyId, records: { none: {} }, joined: { none: {} } },
         });
-        const unsure = await tx.participationPerson.count({
-          where: {
-            OR: [
-              { id: { in: ids }, needsReview: true },
-              { joinedToId: { in: ids }, id: { notIn: ids } },
-            ],
-          },
-        });
-        if (newer || unsure) return false;
-        await tx.participationPerson.deleteMany({ where: { id: { in: ids } } });
-        return true;
-      });
+      return count > 0;
     });
+  });
 }
 
 const bookingPeople = {
@@ -742,7 +732,7 @@ export const DELETION_RULES = [
 ] as const;
 export type DeletionRule = (typeof DELETION_RULES)[number];
 
-/** These would lose something for good if the copy for a claim hadn't been made first. */
+/** These would lose something for good if the copies and totals hadn't been saved first. */
 const NEEDS_COPIES: readonly DeletionRule[] = [
   "warnings",
   "accounts",
@@ -769,9 +759,11 @@ export async function runDeletionRules(
   if (!reportOnly) {
     try {
       await captureParticipation({ now });
+      // The totals are counted from information that the rules below delete.
+      await saveAnonymousTotals({ now });
     } catch (error) {
-      console.error("[privacy] deletion is limited, because copies couldn't be made", error);
-      failed.push("copies");
+      console.error("[privacy] deletion is limited, because something couldn't be saved", error);
+      failed.push("copies or totals");
       copied = false;
     }
   }

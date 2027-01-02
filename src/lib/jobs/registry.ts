@@ -44,6 +44,12 @@ const registry: RegisteredJob[] = [
       }),
   },
   {
+    jobName: "anonymous_totals",
+    triggerTypes: [ScheduledJobTriggerType.cron, ScheduledJobTriggerType.manual],
+    previewSafe: true,
+    run: async () => (await import("@/lib/privacy/totals")).saveAnonymousTotals(),
+  },
+  {
     jobName: "deletion_rules",
     triggerTypes: [ScheduledJobTriggerType.cron, ScheduledJobTriggerType.manual],
     // The report is safe anywhere. Deleting and emailing people are not.
@@ -87,6 +93,7 @@ export const DAILY_JOBS = [
   "transactional_email_retry",
   "billing_metrics_refresh",
   "participation_records",
+  "anonymous_totals",
   "deletion_rules",
   "scheduled_job_runtime_cleanup",
 ];
