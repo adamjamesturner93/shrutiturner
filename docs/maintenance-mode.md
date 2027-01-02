@@ -21,6 +21,17 @@ Payment and email providers treat that as "try again later".
 Open `/api/maintenance?key=YOUR_KEY`. That browser sees the normal site for 12 hours. Everyone else,
 including webhooks, is still refused, so a test payment won't be confirmed until it's turned off.
 
+## After restoring the database
+
+Accounts deleted since the backup come back with it, so delete them again before reopening. With the
+production `DATABASE_URL` and `DELETION_LIST_TOKEN` set in that terminal:
+
+1. Run `pnpm run privacy:repeat-deletions`. It shows the database and how many accounts it found.
+2. Run it again with `--confirm`.
+3. Run it a third time. It should find none.
+
+Also compare recent payments with Stripe.
+
 ## Turn it off
 
 1. Set `MAINTENANCE_MODE` to `off`, remove `MAINTENANCE_KEY`, and redeploy.

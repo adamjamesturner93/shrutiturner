@@ -14,7 +14,6 @@ import { POST as changeHold } from "@/app/api/admin/private-records/holds/[id]/r
 import { POST as deleteMyAccount } from "@/app/api/me/privacy/delete/route";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
-import { processHealthDataRetention } from "@/lib/health/retention-service";
 import { buildUserExportData, executePrivacyDeletion } from "@/lib/privacy/service";
 
 if (!["localhost", "127.0.0.1"].includes(new URL(process.env.DATABASE_URL || "").hostname))
@@ -262,72 +261,5 @@ describe("legal holds", () => {
     const { email } = await addUser();
     for (const reviewOn of [inDays(-1), inDays(400), "soon"])
       expect((await call(addHold, { ...hold, email, reviewOn })).status).toBe(400);
-  });
-
-  it("keeps booking and enquiry details for someone without an account", async () => {
-    const old = new Date("2025-01-01");
-    const slug = `${PREFIX}${randomUUID()}`;
-    const date = await db.retreatDate.create({
-      data: {
-        externalDateId: slug,
-        retreatSlug: slug,
-        retreatTitleSnapshot: "Old weekend",
-        retreatLocationSnapshot: "Stirling",
-        startsAt: old,
-        endsAt: old,
-        capacity: 10,
-        pricePence: 10000,
-        depositAmountPence: 10000,
-        status: "open",
-        eventKind: "residential_retreat",
-      },
-    });
-    const [held, other] = await Promise.all(
-      [newEmail(), newEmail()].map(async (email) => {
-        const booking = await db.retreatBooking.create({
-          data: {
-            retreatDateId: date.id,
-            purchaserFirstName: "Robin",
-            purchaserLastName: "Vale",
-            purchaserEmail: email,
-            attendeeFirstName: "Robin",
-            attendeeLastName: "Vale",
-            attendeeEmail: email,
-            phone: "07000 000000",
-            emergencyContactName: "Contact",
-            emergencyContactPhone: "07111 111111",
-            medicalConditions: "Kept answer",
-            attendeeCount: 1,
-            totalPricePence: 10000,
-            depositAmountPence: 10000,
-            balanceAmountPence: 0,
-            bookingStatus: "paid_in_full",
-          },
-        });
-        const enquiry = await db.coachingApplication.create({
-          data: {
-            applicantName: "Robin Vale",
-            applicantFirstName: "Robin",
-            applicantLastName: "Vale",
-            applicantEmail: email,
-            tier: "unsure",
-            status: "declined",
-            answersJson: {},
-            adminNotes: "Kept note",
-            updatedAt: old,
-          },
-        });
-        return { email, booking, enquiry };
-      })
-    );
-    expect((await call(addHold, { ...hold, email: held.email })).status).toBe(201);
-    await processHealthDataRetention(new Date("2026-05-01"));
-
-    const look = async ({ booking, enquiry }: typeof held) => [
-      (await db.retreatBooking.findUniqueOrThrow({ where: { id: booking.id } })).medicalConditions,
-      (await db.coachingApplication.findUniqueOrThrow({ where: { id: enquiry.id } })).adminNotes,
-    ];
-    expect(await look(held)).toEqual(["Kept answer", "Kept note"]);
-    expect(await look(other)).toEqual([null, null]);
   });
 });

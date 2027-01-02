@@ -61,6 +61,10 @@ const schema = z.object({
   SITE_STAGE: z.enum(["holding", "live"]).optional(),
   /** "on" saves participation records each day. Otherwise the daily job only counts them. */
   PARTICIPATION_RECORDS: z.enum(["on", "off"]).default("off"),
+  /** "on" deletes old information each day. Otherwise the daily job only counts it. */
+  DELETION_RULES: z.enum(["on", "off"]).default("off"),
+  /** Private storage for the list of deleted account IDs, which a database restore can't undo. */
+  DELETION_LIST_TOKEN: optionalString,
   /** The one login that can open private records and legal holds. */
   PRIVATE_RECORDS_EMAIL: optionalString,
 });

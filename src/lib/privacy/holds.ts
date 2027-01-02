@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { Prisma } from "@prisma/client";
 import { createAdminActionLog } from "@/lib/admin/action-log-service";
 import { badRequest, notFound } from "@/lib/api/errors";
 import { db } from "@/lib/db";
@@ -17,13 +18,17 @@ function parseReviewDate(value: string, now: Date) {
 }
 
 /** The hold that stops this account being deleted, if there is one. */
-export async function findAccountHold(userId: string, now = new Date()) {
-  const user = await db.user.findUnique({
+export async function findAccountHold(
+  userId: string,
+  now = new Date(),
+  client: Prisma.TransactionClient = db
+) {
+  const user = await client.user.findUnique({
     where: { id: userId },
     select: { email: true, legalHoldUntil: true },
   });
   if (!user) return null;
-  const holds = await db.legalHold.findMany({
+  const holds = await client.legalHold.findMany({
     where: { liftedAt: null, OR: [{ userId }, { email: normaliseEmail(user.email) }] },
     select: { tellPerson: true },
   });
