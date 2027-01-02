@@ -4,8 +4,8 @@ import type { Prisma } from "@prisma/client";
 
 // These rules act on everyone, so they have a database of their own. See scripts/test-db.mjs.
 vi.hoisted(() => {
-  const url = (process.env.DATABASE_URL || "").replace(/_test$/, "_separate_test");
-  if (!/^postgres(ql)?:\/\/[^/]*@(127\.0\.0\.1|localhost):\d+\/\w+_separate_test$/.test(url))
+  const url = (process.env.DATABASE_URL || "").replace(/_test$/, "_deletion_test");
+  if (!/^postgres(ql)?:\/\/[^/]*@(127\.0\.0\.1|localhost):\d+\/\w+_deletion_test$/.test(url))
     throw new Error("Deletion tests need the separate local test database.");
   process.env.DATABASE_URL = process.env.DIRECT_URL = url;
   // Emails are captured, never sent.

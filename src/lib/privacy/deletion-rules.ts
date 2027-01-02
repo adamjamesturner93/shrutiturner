@@ -18,6 +18,7 @@ import { findAccountHold, getHeldPeople } from "@/lib/privacy/holds";
 import { INACTIVITY_TEMPLATE, sendInactivityWarning } from "@/lib/privacy/inactivity-email";
 import { captureParticipation } from "@/lib/privacy/participation";
 import { RETENTION } from "@/lib/privacy/periods";
+import { saveAnonymousTotals } from "@/lib/privacy/totals";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Leaves time for the other daily jobs. Anything left is done the next day. */
@@ -742,7 +743,7 @@ export const DELETION_RULES = [
 ] as const;
 export type DeletionRule = (typeof DELETION_RULES)[number];
 
-/** These would lose something for good if the copy for a claim hadn't been made first. */
+/** These would lose something for good if the copies and totals hadn't been saved first. */
 const NEEDS_COPIES: readonly DeletionRule[] = [
   "warnings",
   "accounts",
@@ -769,9 +770,11 @@ export async function runDeletionRules(
   if (!reportOnly) {
     try {
       await captureParticipation({ now });
+      // The totals are counted from records that the rules below delete.
+      await saveAnonymousTotals({ now });
     } catch (error) {
-      console.error("[privacy] deletion is limited, because copies couldn't be made", error);
-      failed.push("copies");
+      console.error("[privacy] deletion is limited, because something couldn't be saved", error);
+      failed.push("copies or totals");
       copied = false;
     }
   }

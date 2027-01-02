@@ -25,6 +25,12 @@ const VERSION = "2026-08-13";
 const TERMS_AND_REFUND_VERSION = "2026-09-22";
 const HEALTH_DATA_CONSENT_VERSION = "2026-03-12";
 
+/**
+ * The first health data consent that mentions anonymous totals. Nobody's health information is
+ * counted until they accept that version or a later one. Null until it's published.
+ */
+export const TOTALS_CONSENT_VERSION: string | null = null;
+
 export const HEALTH_DATA_CONSENT = {
   version: HEALTH_DATA_CONSENT_VERSION,
   title: "Health Data Consent",

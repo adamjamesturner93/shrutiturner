@@ -48,6 +48,10 @@ export async function withdrawHealthConsent(userId: string, now = new Date()) {
       where: { userId },
       data: { answersJson: {}, consultationNotes: null },
     });
+    await tx.participationPerson.updateMany({
+      where: { userId },
+      data: { healthWithdrawnAt: now },
+    });
     await tx.deletionLog.create({ data: { rule: "healthConsentWithdrawn", count: 1 } });
   });
 

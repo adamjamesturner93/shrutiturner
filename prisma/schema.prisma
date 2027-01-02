@@ -1550,6 +1550,8 @@ model RetreatAttendee {
   dietaryRequirements   String?
   mobilityNeeds         String?
   practicalConfirmedAt  DateTime?
+  /// Set by Shruti when someone with a place didn't come. Used only for the anonymous totals.
+  didNotAttendAt        DateTime?
   invitationQueuedAt    DateTime?
   createdAt             DateTime              @default(now())
   updatedAt             DateTime              @updatedAt
@@ -2045,21 +2047,23 @@ enum ParticipationRecordType {
 
 /// Someone who has taken part in exercise. Deliberately not linked to User, so it outlasts an account.
 model ParticipationPerson {
-  id           String    @id @default(cuid())
-  userId       String?   @unique
-  email        String
-  nameKey      String
-  firstName    String?
-  lastName     String?
-  phone        String?
-  dob          DateTime?
+  id                String    @id @default(cuid())
+  userId            String?   @unique
+  email             String
+  nameKey           String
+  firstName         String?
+  lastName          String?
+  phone             String?
+  dob               DateTime?
   /// True when this might be the same person as another record. Never joined automatically.
-  needsReview  Boolean   @default(false)
-  reviewReason String?
+  needsReview       Boolean   @default(false)
+  reviewReason      String?
   /// Set when Shruti confirms this is the same person as another record. Both are kept as copied.
-  joinedToId   String?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  joinedToId        String?
+  /// When they withdrew health consent. Later health totals leave them out unless they agree again.
+  healthWithdrawnAt DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
   records  ParticipationRecord[]
   joinedTo ParticipationPerson?  @relation("SamePerson", fields: [joinedToId], references: [id], onDelete: SetNull)
@@ -2155,4 +2159,47 @@ model OutsideDeletionTask {
   doneByUserId String?
 
   @@index([doneAt])
+}
+
+/// How many people attended one event. Kept for good, so it must never identify anyone.
+model EventTotal {
+  /// Not a relation, so the total stays if the event is deleted.
+  retreatDateId String   @id
+  title         String
+  service       String
+  startsAt      DateTime
+  /// Null means fewer than 5.
+  attended      Int?
+  /// False when confirmed places were counted instead.
+  fromLiveRoom  Boolean
+  healthAsked   Boolean
+  /// Null when the number could point to someone.
+  withCondition Int?
+  createdAt     DateTime @default(now())
+
+  @@index([startsAt])
+}
+
+/// Different people in one year, by type of service. Holds only numbers that can be shown.
+model YearTotal {
+  year           Int
+  service        String
+  /// Null means fewer than 5.
+  people         Int?
+  healthAsked    Boolean
+  conditionsJson Json
+  createdAt      DateTime @default(now())
+
+  @@id([year, service])
+}
+
+/// The running count behind the all-time totals. Its exact numbers are never shown, and it is
+/// treated as personal data. One row, changed as a whole once a year.
+model AllTimeTotal {
+  id             String @id @default("default")
+  /// The last year counted, so that nobody is counted twice.
+  lastYear       Int
+  people         Int
+  healthPeople   Int
+  conditionsJson Json
 }
