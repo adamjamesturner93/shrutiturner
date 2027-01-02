@@ -241,7 +241,9 @@ Daily webhooks (attendance and recording status):
 - The infra-only cron endpoint is `POST /api/internal/jobs/[jobName]`.
 - `vercel.json` runs `GET /api/internal/jobs/daily` once a day, between 08:00 and 09:00 UTC, in production only. Vercel's Hobby plan does not allow more frequent runs. It runs the jobs in `DAILY_JOBS` and needs `CRON_SECRET`, which Vercel sends itself.
 - That run sends "tomorrow" reminders, prepares rooms, clears old workshop chat, retries refunds for cancelled events, and retries emails less than two days old.
-- Health-data retention and replay clean-up delete data permanently and are not scheduled.
+- `deletion_rules` applies the periods in `src/lib/privacy/periods.ts`. It only counts what is due until `DELETION_RULES=on`. `/admin/data-clean-up` shows the results.
+- `GET /api/internal/jobs/check` runs each evening and emails Shruti, and anyone in `JOB_ALERT_EMAILS`, if that clean-up failed or hasn't finished for 2 days.
+- Replay clean-up deletes data permanently and is not scheduled.
 - Protect other job requests with `INTERNAL_JOB_SECRET` and send it as `Authorization: Bearer <secret>`.
 - Jobs marked `previewSafe: false` are skipped automatically when `VERCEL_ENV=preview`.
 - Add new framework jobs by:

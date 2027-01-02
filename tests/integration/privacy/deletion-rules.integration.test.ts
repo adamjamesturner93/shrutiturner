@@ -60,12 +60,19 @@ vi.mock("@/lib/privacy/inactivity-email", async (original) => {
 });
 
 import { db } from "@/lib/db";
+import { checkDataCleanUp } from "@/lib/jobs/check-daily-jobs";
 import { isAccountDeleted } from "@/lib/privacy/account-status";
 import { addMonths } from "@/lib/privacy/activity";
+import {
+  finishOutsideTask,
+  getDeletionReport,
+  restartWarnings,
+} from "@/lib/privacy/deletion-report";
 import { runDeletionRules } from "@/lib/privacy/deletion-rules";
 import { captureParticipation } from "@/lib/privacy/participation";
 import { repeatDeletions } from "@/lib/privacy/repeat-deletions";
-import { executePrivacyDeletion } from "@/lib/privacy/service";
+import { buildUserExportData, executePrivacyDeletion } from "@/lib/privacy/service";
+import { withdrawHealthConsent } from "@/lib/privacy/withdraw-consent";
 
 const PREFIX = "deletion-test-";
 const DAY = 86_400_000;
@@ -818,5 +825,103 @@ describe("running it", () => {
     expect(await repeatDeletions({ confirm: true })).toMatchObject({ found: 1, deleted: 1 });
     expect(await findUser(user.id)).toMatchObject({ firstName: null });
     expect(await repeatDeletions()).toMatchObject({ listed: 1, found: 0 });
+  });
+});
+
+describe("withdrawing consent", () => {
+  it("deletes health information, keeps the private record and tells Shruti", async () => {
+    const user = await track(addUser({ hasConsentedToHealthData: true }));
+    await addHealth(user.id);
+    const booking = await addBooking(await addPastEvent(), [user]);
+    await withdrawHealthConsent(user.id);
+    expect(await countHealth(user.id)).toBe(0);
+    expect(await findUser(user.id)).toMatchObject({
+      deletedAt: null,
+      hasConsentedToHealthData: false,
+    });
+    expect(
+      (await db.retreatBooking.findUniqueOrThrow({ where: { id: booking.id } })).medicalConditions
+    ).toBeNull();
+    const types = (await findRecords(user.email)).map(({ type }) => type);
+    expect(types).toEqual(expect.arrayContaining(["health_declaration", "booking_health"]));
+    expect(
+      await db.emailDelivery.count({
+        where: { userId: user.id, tag: "health-consent-withdrawn", status: "sent" },
+      })
+    ).toBe(1);
+  });
+
+  it("isn't offered until the rules are on", async () => {
+    settings.DELETION_RULES = "off";
+    const user = await track(addUser());
+    await addHealth(user.id);
+    await expect(withdrawHealthConsent(user.id)).rejects.toThrow("Please email");
+    expect(await countHealth(user.id)).toBe(1);
+  });
+});
+
+describe("what Shruti sees", () => {
+  it("lists inactive accounts, tasks and warnings that failed", async () => {
+    const admin = await track(addUser({ role: "owner_admin" }));
+    const user = await track(addUser());
+    mail.fail = true;
+    await expect(run(after(13))).rejects.toThrow("warnings");
+    const task = await db.outsideDeletionTask.create({
+      data: { service: "Everfit", instruction: "Delete", name: "Sam", email: newEmail() },
+    });
+
+    const report = await getDeletionReport(after(13));
+    expect(report.inactive).toContainEqual(
+      expect.objectContaining({ id: user.id, accountDueOn: after(12) })
+    );
+    expect(report.problems).toMatchObject([{ userId: user.id, bounced: false }]);
+    expect(report.tasks).toMatchObject([{ id: task.id, service: "Everfit" }]);
+
+    await restartWarnings(admin.id, user.id);
+    await finishOutsideTask(admin.id, task.id);
+    expect(await getDeletionReport(after(13))).toMatchObject({ problems: [], tasks: [] });
+    expect(
+      await db.outsideDeletionTask.findUniqueOrThrow({ where: { id: task.id } })
+    ).toMatchObject({ name: null, email: null });
+    await db.outsideDeletionTask.delete({ where: { id: task.id } });
+  });
+
+  it("sends an alert when the clean-up fails or stops running", async () => {
+    const addRun = (status: "succeeded" | "failed", startedAt: Date) =>
+      db.scheduledJobRun.create({
+        data: { jobName: "deletion_rules", triggerType: "cron", status, startedAt },
+      });
+    const alerts = () => db.emailDelivery.count({ where: { tag: "data-clean-up-alert" } });
+    const other = await db.scheduledJobRun.create({
+      data: {
+        jobName: "event_emails",
+        triggerType: "cron",
+        status: "succeeded",
+        startedAt: after(0),
+      },
+    });
+    // On the day it's released, before its first run.
+    expect(await checkDataCleanUp(after(0))).toEqual({ problem: null });
+    expect(await checkDataCleanUp(after(0, 3))).toEqual({ problem: "late" });
+    await db.scheduledJobRun.delete({ where: { id: other.id } });
+    await db.emailDelivery.deleteMany({ where: { tag: "data-clean-up-alert" } });
+    await addRun("succeeded", after(0));
+    expect(await checkDataCleanUp(after(0, 1))).toEqual({ problem: null });
+    expect(await alerts()).toBe(0);
+    await addRun("failed", after(0, 1));
+    expect(await checkDataCleanUp(after(0, 1))).toEqual({ problem: "failed" });
+    expect(await checkDataCleanUp(after(0, 3))).toEqual({ problem: "late" });
+    expect(await alerts()).toBe(2);
+    await db.scheduledJobRun.deleteMany({});
+    await db.emailDelivery.deleteMany({ where: { tag: "data-clean-up-alert" } });
+  });
+
+  it("includes the private record in someone's download, and nobody else's", async () => {
+    const user = await track(addUser());
+    await addBooking(await addPastEvent(), [user, { email: newEmail() }]);
+    await captureParticipation();
+    const { participation } = await buildUserExportData(user.id);
+    expect(participation.map(({ email }) => email)).toEqual([user.email]);
+    expect(participation[0].records.length).toBeGreaterThan(0);
   });
 });

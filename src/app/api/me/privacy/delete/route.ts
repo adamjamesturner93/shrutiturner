@@ -1,5 +1,20 @@
-import { executePrivacyDeletion } from "@/lib/privacy/service";
+import { describeWhatIsKept, executePrivacyDeletion } from "@/lib/privacy/service";
+import { getActivity } from "@/lib/privacy/activity";
+import { canWithdrawHealthConsent } from "@/lib/privacy/withdraw-consent";
 import { apiOk, badRequest, handleApiRoute } from "@/lib/api/route";
+
+/** What to tell someone before they delete their account or health information. */
+export const GET = handleApiRoute(
+  async ({ sessionUser }) => {
+    const { current } = await getActivity(sessionUser!.id);
+    return apiOk({
+      current,
+      canWithdrawHealth: canWithdrawHealthConsent(),
+      kept: describeWhatIsKept(),
+    });
+  },
+  { auth: "user" }
+);
 
 export const POST = handleApiRoute(
   async ({ sessionUser }) => {

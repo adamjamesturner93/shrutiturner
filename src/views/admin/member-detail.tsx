@@ -74,6 +74,8 @@ export function AdminMemberDetail() {
     deletes?: string[];
     anonymises?: string[];
     preserves?: string[];
+    current: string[];
+    hasLiveSubscription: boolean;
   } | null>(null);
   const [editingHealth, setEditingHealth] = useState(false);
   const [healthSource, setHealthSource] = useState("");
@@ -315,6 +317,8 @@ export function AdminMemberDetail() {
       deletes?: string[];
       anonymises?: string[];
       preserves?: string[];
+      current?: string[];
+      hasLiveSubscription?: boolean;
     } | null;
     if (!response.ok || !payload) {
       toast.error("Failed to load deletion preview.");
@@ -326,6 +330,8 @@ export function AdminMemberDetail() {
       deletes: Array.isArray(payload.deletes) ? payload.deletes : [],
       anonymises: Array.isArray(payload.anonymises) ? payload.anonymises : [],
       preserves: Array.isArray(payload.preserves) ? payload.preserves : [],
+      current: payload.current || [],
+      hasLiveSubscription: Boolean(payload.hasLiveSubscription),
     });
   };
 
@@ -338,10 +344,10 @@ export function AdminMemberDetail() {
       });
       const payload = (await response.json().catch(() => null)) as { message?: string } | null;
       if (!response.ok) {
-        toast.error(payload?.message || "Failed to anonymise member.");
+        toast.error(payload?.message || "The account wasn't deleted. Please try again.");
         return;
       }
-      toast.success("Member anonymised.");
+      toast.success("Account deleted.");
       navigate("/admin/members");
     } finally {
       setPrivacyBusy(null);
@@ -870,8 +876,7 @@ export function AdminMemberDetail() {
               </CardHeader>
               <CardContent className="space-y-4">
                 <p className="text-muted-foreground text-sm">
-                  Export the member record or anonymise personal data while preserving finance,
-                  dispute, auditand evidence links through an anonymised user shell.
+                  Download everything the website holds about this person, or delete their account.
                 </p>
                 <div className="flex flex-wrap gap-3">
                   <Button
@@ -892,8 +897,27 @@ export function AdminMemberDetail() {
                     <p>
                       {deletePreview.blocked
                         ? `Deletion is blocked: ${deletePreview.blockReason || "active hold"}`
-                        : "Deletion can proceed. Personal data will be anonymised and active sessions revoked."}
+                        : "This account can be deleted. It happens straight away and can't be undone."}
                     </p>
+                    {!deletePreview.blocked && deletePreview.current.length ? (
+                      <div className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-950">
+                        <p className="font-medium">
+                          They still have something open. Finish or cancel it first, unless they
+                          insist:
+                        </p>
+                        <ul className="mt-1 list-disc pl-5">
+                          {deletePreview.current.map((item) => (
+                            <li key={item}>{item}</li>
+                          ))}
+                        </ul>
+                        {deletePreview.hasLiveSubscription ? (
+                          <p className="mt-2">
+                            Deleting the account doesn&apos;t stop their subscription. Cancel it in
+                            Stripe, or they&apos;ll carry on being charged.
+                          </p>
+                        ) : null}
+                      </div>
+                    ) : null}
                     {!deletePreview.blocked && deletePreview.deletes?.length ? (
                       <div className="mt-3 space-y-3">
                         <div>
@@ -905,7 +929,7 @@ export function AdminMemberDetail() {
                           </ul>
                         </div>
                         <div>
-                          <p className="font-medium">Anonymised but preserved</p>
+                          <p className="font-medium">Kept without their name</p>
                           <ul className="text-muted-foreground mt-1 list-disc pl-5">
                             {deletePreview.anonymises?.map((item) => (
                               <li key={item}>{item}</li>
@@ -913,7 +937,7 @@ export function AdminMemberDetail() {
                           </ul>
                         </div>
                         <div>
-                          <p className="font-medium">Retained for finance, audit, or disputes</p>
+                          <p className="font-medium">Kept</p>
                           <ul className="text-muted-foreground mt-1 list-disc pl-5">
                             {deletePreview.preserves?.map((item) => (
                               <li key={item}>{item}</li>
@@ -929,7 +953,7 @@ export function AdminMemberDetail() {
                         onClick={() => void handlePrivacyDelete()}
                         disabled={privacyBusy !== null}
                       >
-                        {privacyBusy === "delete" ? "Anonymising..." : "Anonymise member"}
+                        {privacyBusy === "delete" ? "Deleting…" : "Delete account"}
                       </Button>
                     ) : null}
                   </div>
