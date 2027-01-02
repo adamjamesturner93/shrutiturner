@@ -105,6 +105,13 @@ export async function createEventDraft(actorUserId: string, raw: unknown) {
           },
           tx
         );
+        // A ticket price typed here has been chosen on purpose. £0 is also the starting value, so it
+        // still has to be confirmed, as do a retreat's room prices.
+        if (capabilities.admission === "ticket" && input.pricePence)
+          await tx.retreatDate.update({
+            where: { id: result.id },
+            data: { accommodationConfiguredAt: new Date() },
+          });
         await tx.adminEventCreation.create({
           data: { key, actorUserId, requestHash, dateId: result.id },
         });

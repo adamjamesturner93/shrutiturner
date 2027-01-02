@@ -88,11 +88,13 @@ test("event image edits validate descriptions and discard without changing the s
   });
   try {
     await signInAdminFixture(page, email, `/admin/retreats/experiences/${experience.id}`);
-    await expect(page.getByText("All changes saved", { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("status").getByText("Not published yet", { exact: true })
+    ).toBeVisible();
     await page.getByLabel("Image description", { exact: true }).fill("");
     await expect(page.getByText("Add a description before saving this image.")).toBeVisible();
     await expect(page.getByText("Unsaved changes", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Save draft", exact: true }).last().click();
+    await page.getByRole("button", { name: "Save for later", exact: true }).click();
     await expect(
       page.getByText("Add alternative text for the event image before saving.")
     ).toBeVisible();
@@ -100,7 +102,9 @@ test("event image edits validate descriptions and discard without changing the s
     await expect(page.getByLabel("Image description", { exact: true })).toHaveValue(
       "Shruti outdoors"
     );
-    await expect(page.getByText("All changes saved", { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("status").getByText("Not published yet", { exact: true })
+    ).toBeVisible();
     await page.setViewportSize({ width: 390, height: 1000 });
     await page.route("**/api/admin/media/images?**", (route) =>
       route.fulfill({
@@ -142,8 +146,8 @@ test("event image edits validate descriptions and discard without changing the s
     await expect(page.getByLabel("Image description", { exact: true })).toHaveValue(
       "Shruti in the image library"
     );
-    await page.getByRole("button", { name: "Save draft", exact: true }).last().click();
-    await expect(page.getByText("All changes saved", { exact: true })).toBeVisible({
+    await page.getByRole("button", { name: "Save for later", exact: true }).click();
+    await expect(page.getByText("Saved for later. The public page hasn't changed.")).toBeVisible({
       timeout: 30_000,
     });
     expect(
@@ -169,8 +173,8 @@ test("event image edits validate descriptions and discard without changing the s
         response.request().method() === "PATCH",
       { timeout: 30_000 }
     );
-    await page.getByRole("button", { name: "Save draft", exact: true }).last().click();
-    await expect(page.getByText("All changes saved", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Save for later", exact: true }).click();
+    await expect(page.getByText("Saved for later. The public page hasn't changed.")).toBeVisible();
     const cropResponse = await cropSaved;
     expect((await cropResponse.json()).data.draftContent.image.crops).toMatchObject({
       listing: { zoom: 1.01, y: 0 },
@@ -187,7 +191,9 @@ test("event image edits validate descriptions and discard without changing the s
     const discard = page.getByRole("button", { name: "Discard changes", exact: true });
     await discard.focus();
     await discard.press("Enter");
-    await expect(page.getByText("All changes saved", { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("status").getByText("Not published yet", { exact: true })
+    ).toBeVisible();
 
     expect(
       (

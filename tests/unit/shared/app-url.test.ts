@@ -16,7 +16,7 @@ describe("app url helpers", () => {
     expect(shouldRedirectToCanonicalProductionHost("www.shrutiturner.co.uk")).toBe(true);
     expect(shouldRedirectToCanonicalProductionHost("www.shrutiturner.com")).toBe(true);
     expect(
-      shouldRedirectToCanonicalProductionHost("move-well-adamjamesturner93s-projects.vercel.app")
+      shouldRedirectToCanonicalProductionHost("shrutiturner-co-uk-shruti-turner.vercel.app")
     ).toBe(true);
   });
 });

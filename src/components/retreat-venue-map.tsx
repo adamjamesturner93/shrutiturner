@@ -1,7 +1,7 @@
 import type { RetreatVenueContent } from "@/lib/content/types";
 
-export function RetreatVenueMap({ venue }: { venue: RetreatVenueContent }) {
-  const address =
+export function getVenueAddress(venue: RetreatVenueContent) {
+  return (
     venue.address?.trim() ||
     [
       venue.addressLine1,
@@ -12,7 +12,12 @@ export function RetreatVenueMap({ venue }: { venue: RetreatVenueContent }) {
       venue.country,
     ]
       .filter(Boolean)
-      .join(", ");
+      .join(", ")
+  );
+}
+
+export function RetreatVenueMap({ venue }: { venue: RetreatVenueContent }) {
+  const address = getVenueAddress(venue);
   if (!address) return null;
   const query = encodeURIComponent(`${venue.name}, ${address}`);
   return (

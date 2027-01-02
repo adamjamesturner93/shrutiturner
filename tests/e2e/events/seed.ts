@@ -215,6 +215,7 @@ export default async function seed() {
   for (const [slug, name, places] of workshops) {
     const workshop = await experience(slug, name, "online_workshop", {
       durationLabel: "Three hours",
+      included: ["Three-hour live online workshop", "Accessible Yang yoga practice"],
       ...fixture("nature-of-connection-2027-copy"),
     });
     const date = await db.retreatDate.create({

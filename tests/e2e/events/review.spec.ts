@@ -315,6 +315,24 @@ test.describe("newsletter", () => {
     await expect(popup(page)).toBeVisible();
   });
 
+  test("the pop-up leaves later blog pages alone, and still appears on the first", async ({
+    page,
+  }) => {
+    await page.clock.install();
+    await open(page, "/blog?page=2", { popup: true });
+    await page.evaluate(() =>
+      window.scrollTo({ top: document.body.scrollHeight * 0.7, behavior: "instant" })
+    );
+    await page.clock.runFor(61_000);
+    await expect(popup(page)).toHaveCount(0);
+    expect(await dismissed(page)).toBe(false);
+    await page.getByRole("button", { name: "Previous", exact: true }).click();
+    await expect(page).toHaveURL(/\/blog$/);
+    await expect(popup(page)).toHaveCount(0);
+    await page.clock.runFor(61_000);
+    await expect(popup(page)).toBeVisible();
+  });
+
   test("a lost connection keeps what was typed and allows another try", async ({ page }) => {
     await open(page, "/about");
     let tries = 0;
