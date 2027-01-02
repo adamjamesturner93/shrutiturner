@@ -65,6 +65,8 @@ const schema = z.object({
   DELETION_RULES: z.enum(["on", "off"]).default("off"),
   /** Private storage for the list of deleted account IDs, which a database restore can't undo. */
   DELETION_LIST_TOKEN: optionalString,
+  /** Who else hears if the daily clean-up stops working. Separate addresses with commas. */
+  JOB_ALERT_EMAILS: optionalString,
   /** The one login that can open private records and legal holds. */
   PRIVATE_RECORDS_EMAIL: optionalString,
 });

@@ -38,10 +38,16 @@ async function isAnyoneHeld(people: Person[], now: Date) {
   return people.some((person) => held.includes(person));
 }
 
-type InactiveUser = { id: string; email: string; firstName: string | null; activeUntil: Date };
+export type InactiveUser = {
+  id: string;
+  email: string;
+  firstName: string | null;
+  lastName: string | null;
+  activeUntil: Date;
+};
 
 /** People who haven't been active for at least as long as the shortest rule. Never staff. */
-async function findInactiveUsers(now: Date): Promise<InactiveUser[]> {
+export async function findInactiveUsers(now: Date): Promise<InactiveUser[]> {
   const cutoff = addMonths(now, -RETENTION.healthMonths);
   const held = await getHeldPeople(now);
   const users = await db.user.findMany({
@@ -51,7 +57,7 @@ async function findInactiveUsers(now: Date): Promise<InactiveUser[]> {
       instructorProfileEntryId: null,
       retreatInstructorAssignments: { none: {} },
     },
-    select: { id: true, email: true, firstName: true, role: true },
+    select: { id: true, email: true, firstName: true, lastName: true, role: true },
     orderBy: { lastActiveAt: "asc" },
   });
   const inactive: InactiveUser[] = [];

@@ -33,9 +33,9 @@ import {
 } from "lucide-react";
 import { getTimezoneOptions } from "../lib/date-i18n";
 import type { AccountDto, OnboardingStateDto } from "@/lib/api/types";
+import { DeleteAccountButton, WithdrawHealthButton } from "@/components/account-privacy-controls";
 import { AppPageHeader } from "@/components/app-surface";
 import { getApiErrorMessage, isApiSuccess } from "@/lib/api/client";
-import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 
 const UNANSWERED_VALUE = "__unanswered__";
 const PREFER_NOT_TO_SAY_VALUE = "prefer_not_to_say";
@@ -118,7 +118,13 @@ function fromSelectValue(value: string) {
   return value === UNANSWERED_VALUE ? null : value;
 }
 
-export function AccountPage({ initialAccount }: { initialAccount: AccountDto }) {
+export function AccountPage({
+  initialAccount,
+  canWithdrawHealth = false,
+}: {
+  initialAccount: AccountDto;
+  canWithdrawHealth?: boolean;
+}) {
   const [savedAccount, setSavedAccount] = useState(initialAccount);
   const { logout, acceptTermsAndHealth, refreshAccountProfile } = useAuth();
 
@@ -163,8 +169,6 @@ export function AccountPage({ initialAccount }: { initialAccount: AccountDto }) 
   const [emailChangeRequested, setEmailChangeRequested] = useState(false);
   const [emailChangeBusy, setEmailChangeBusy] = useState<"request" | "confirm" | null>(null);
   const [emailChangeMessage, setEmailChangeMessage] = useState("");
-  const [deleteBusy, setDeleteBusy] = useState(false);
-  const [deleteConfirmation, setDeleteConfirmation] = useState(false);
 
   const [dobError, setDobError] = useState("");
   const [error, setError] = useState("");
@@ -275,30 +279,6 @@ export function AccountPage({ initialAccount }: { initialAccount: AccountDto }) 
       );
     } finally {
       setEmailChangeBusy(null);
-    }
-  };
-
-  const handleDeleteAccount = async () => {
-    setDeleteBusy(true);
-    setEmailChangeError("");
-    try {
-      const response = await fetch("/api/me/privacy/delete", { method: "POST" });
-      const payload = (await response.json().catch(() => null)) as
-        { success: true; data: { deleted: boolean } } | { error?: { message?: string } } | null;
-
-      if (!response.ok || !payload || !("success" in payload)) {
-        throw new Error(
-          payload && "error" in payload
-            ? payload.error?.message || "Unable to delete account."
-            : "Unable to delete account."
-        );
-      }
-
-      await logout();
-    } catch (error) {
-      setEmailChangeError(error instanceof Error ? error.message : "Unable to delete account.");
-    } finally {
-      setDeleteBusy(false);
     }
   };
 
@@ -683,48 +663,11 @@ export function AccountPage({ initialAccount }: { initialAccount: AccountDto }) 
                   <div>
                     <p className="text-sm font-medium text-red-800">Delete account</p>
                     <p className="mt-1 text-xs text-red-700">
-                      This anonymises personal data, revokes active sessions and keeps only records
-                      that must be retained for audit, disputes or finance.
+                      This can&apos;t be undone. We&apos;ll tell you what we keep before you
+                      confirm.
                     </p>
                   </div>
-                  <Button
-                    type="button"
-                    variant="destructive"
-                    disabled={deleteBusy}
-                    onClick={() => setDeleteConfirmation(true)}
-                  >
-                    {deleteBusy ? "Deleting..." : "Delete account"}
-                  </Button>
-                  <Dialog
-                    open={deleteConfirmation}
-                    onOpenChange={(open) => {
-                      if (!deleteBusy) setDeleteConfirmation(open);
-                    }}
-                  >
-                    <DialogContent>
-                      <DialogTitle>Delete your account?</DialogTitle>
-                      <DialogDescription>
-                        Your personal data will be anonymised and you will be signed out. Records
-                        required for finance, disputes and audit are retained. This cannot be
-                        undone.
-                      </DialogDescription>
-                      {emailChangeError && <p role="alert">{emailChangeError}</p>}
-                      <Button
-                        variant="outline"
-                        disabled={deleteBusy}
-                        onClick={() => setDeleteConfirmation(false)}
-                      >
-                        Keep account
-                      </Button>
-                      <Button
-                        variant="destructive"
-                        disabled={deleteBusy}
-                        onClick={() => void handleDeleteAccount()}
-                      >
-                        {deleteBusy ? "Deleting…" : "Permanently delete account"}
-                      </Button>
-                    </DialogContent>
-                  </Dialog>
+                  <DeleteAccountButton onDeleted={logout} />
                 </div>
               </div>
 
@@ -739,6 +682,16 @@ export function AccountPage({ initialAccount }: { initialAccount: AccountDto }) 
                 <Link href="/dashboard/health">
                   <Button variant="outline">View & Edit Health Profile</Button>
                 </Link>
+                {canWithdrawHealth && savedAccount.profile.hasConsentedToHealthData ? (
+                  <div className="space-y-3 border-t pt-4">
+                    <p className="text-sm font-medium">Your consent</p>
+                    <p className="text-muted-foreground text-sm">
+                      We use your health information only because you agreed to it. You can change
+                      your mind at any time.
+                    </p>
+                    <WithdrawHealthButton onWithdrawn={reloadAccount} />
+                  </div>
+                ) : null}
               </div>
 
               <section

@@ -39,6 +39,10 @@ export async function buildUserExportData(userId: string) {
     contactSubmissions,
     giftPurchases,
     workshopQuestions,
+    exerciseClearance,
+    participation,
+    liveAttendance,
+    liveChatMessages,
   ] = await Promise.all([
     db.user.findUnique({
       where: { id: userId },
@@ -104,6 +108,36 @@ export async function buildUserExportData(userId: string) {
       where: { askerUserId: userId },
       orderBy: { createdAt: "desc" },
     }),
+    db.offeringClearance.findMany({
+      where: { userId },
+      orderBy: { createdAt: "desc" },
+      omit: { reviewerId: true },
+    }),
+    // Their own record, and any that Shruti confirmed is also them. Never one that only might be.
+    db.participationPerson.findMany({
+      where: { OR: [{ userId }, { joinedTo: { userId } }, { joined: { some: { userId } } }] },
+      select: {
+        firstName: true,
+        lastName: true,
+        email: true,
+        phone: true,
+        dob: true,
+        records: {
+          select: { type: true, occurredAt: true, endsAt: true, dataJson: true },
+          orderBy: { occurredAt: "desc" },
+        },
+      },
+    }),
+    db.retreatLiveAttendance.findMany({
+      where: { userId },
+      orderBy: { joinedAt: "desc" },
+      select: { joinedAt: true, leftAt: true, durationSeconds: true, retreatDateId: true },
+    }),
+    db.retreatLiveChatMessage.findMany({
+      where: { senderUserId: userId, deletedAt: null },
+      orderBy: { createdAt: "desc" },
+      select: { text: true, type: true, createdAt: true, retreatDateId: true },
+    }),
   ]);
 
   return {
@@ -122,6 +156,10 @@ export async function buildUserExportData(userId: string) {
     contactSubmissions,
     giftPurchases,
     workshopQuestions,
+    exerciseClearance,
+    participation,
+    liveAttendance,
+    liveChatMessages,
   };
 }
 
@@ -192,16 +230,16 @@ function getPrivacyExportSections(exportData: PrivacyExportData): Array<{
       data: exportData.contactSubmissions,
     },
     { key: "gift-purchases", fileName: "gift-purchases.json", data: exportData.giftPurchases },
-    // Only for people who asked something. Older stored exports don't have it at all.
-    ...(exportData.workshopQuestions?.length
-      ? [
-          {
-            key: "workshop-questions",
-            fileName: "workshop-questions.json",
-            data: exportData.workshopQuestions,
-          },
-        ]
-      : []),
+    // Only for people who have any. Older stored exports don't have these at all.
+    ...[
+      { key: "workshop-questions", data: exportData.workshopQuestions },
+      { key: "exercise-clearance", data: exportData.exerciseClearance },
+      { key: "exercise-record", data: exportData.participation },
+      { key: "live-event-attendance", data: exportData.liveAttendance },
+      { key: "live-event-chat", data: exportData.liveChatMessages },
+    ]
+      .filter(({ data }) => data?.length)
+      .map((section) => ({ ...section, fileName: `${section.key}.json` })),
   ];
 }
 
@@ -374,6 +412,13 @@ export async function downloadPrivacyExportRequest(requestId: string) {
     contentType: "application/zip",
     archive,
   };
+}
+
+/** For the person themselves, before they delete their account. */
+export function describeWhatIsKept() {
+  return areDeletionRulesOn()
+    ? `If you've taken part in exercise with Shruti, we keep a limited record, including your health declarations, until ${RETENTION.participationYears} years after your last activity ended, in case of a claim. We also keep payment records for as long as tax law requires.`
+    : `We keep your health declarations and the terms you accepted for up to ${RETENTION.deletedAccountMonths} months, and payment records for as long as the law requires.`;
 }
 
 export async function previewPrivacyDeletion(userId: string) {

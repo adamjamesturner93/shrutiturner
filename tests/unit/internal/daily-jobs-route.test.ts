@@ -48,6 +48,10 @@ describe("daily jobs route", () => {
 
   it("is the address Vercel calls once a day", () => {
     const { crons } = JSON.parse(readFileSync("vercel.json", "utf8"));
-    expect(crons).toEqual([{ path: "/api/internal/jobs/daily", schedule: "0 8 * * *" }]);
+    expect(crons).toEqual([
+      { path: "/api/internal/jobs/daily", schedule: "0 8 * * *" },
+      // Separate, so that it still notices when the first one doesn't run.
+      { path: "/api/internal/jobs/check", schedule: "0 20 * * *" },
+    ]);
   });
 });

@@ -1,3 +1,4 @@
+import { canWithdrawHealthConsent } from "@/lib/privacy/withdraw-consent";
 import { Suspense } from "react";
 import { getAccount } from "@/lib/account/account-service";
 import { requireAuth } from "@/lib/auth";
@@ -18,5 +19,5 @@ async function DashboardAccountContent() {
 
   const account = await getAccount(userId);
 
-  return <AccountPage initialAccount={account} />;
+  return <AccountPage canWithdrawHealth={canWithdrawHealthConsent()} initialAccount={account} />;
 }
