@@ -13,8 +13,13 @@ export const RETENTION = {
   deletedAccountMonths: 6,
   /** Longer than any backup is kept. */
   deletionListDays: 90,
+  /** When deleted information has left every backup, including the copies Neon keeps. */
+  backupDays: 90,
   liveChatDays: 30,
   dataDownloadDays: 30,
   firstWarningDays: 30,
   finalWarningDays: 7,
 } as const;
+
+/** Said the same way wherever someone is told what we keep. */
+export const PAYMENT_RECORDS_KEPT = `We keep payment records on our website for ${RETENTION.paymentYears} years. Stripe, our payment provider, holds the full record for as long as tax law requires.`;

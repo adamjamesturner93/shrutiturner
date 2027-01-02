@@ -6,7 +6,7 @@ import { forgetAccount } from "@/lib/privacy/account-status";
 import { addMonths, getActivity } from "@/lib/privacy/activity";
 import { anonymisedEmail, areDeletionRulesOn, eraseAccount } from "@/lib/privacy/erase";
 import { findAccountHold } from "@/lib/privacy/holds";
-import { RETENTION } from "@/lib/privacy/periods";
+import { PAYMENT_RECORDS_KEPT, RETENTION } from "@/lib/privacy/periods";
 import { createZipArchive } from "@/lib/privacy/zip";
 import { recordUserLifecycleEvent } from "@/lib/user-lifecycle";
 
@@ -417,7 +417,7 @@ export async function downloadPrivacyExportRequest(requestId: string) {
 /** For the person themselves, before they delete their account. */
 export function describeWhatIsKept() {
   return areDeletionRulesOn()
-    ? `If you've taken part in exercise with Shruti, we keep a limited record, including your health declarations, until ${RETENTION.participationYears} years after your last activity ended, in case of a claim. We also keep payment records for as long as tax law requires.`
+    ? `If you've taken part in exercise with Shruti, we keep a limited record, including your health declarations, until ${RETENTION.participationYears} years after your last activity ended, in case of a claim. ${PAYMENT_RECORDS_KEPT}`
     : `We keep your health declarations and the terms you accepted for up to ${RETENTION.deletedAccountMonths} months, and payment records for as long as the law requires.`;
 }
 
@@ -479,7 +479,7 @@ export async function previewPrivacyDeletion(userId: string) {
       ...(areDeletionRulesOn()
         ? [
             `If they took part in exercise, the private record for ${RETENTION.participationYears} years after their last activity ended`,
-            `Payment records for ${RETENTION.paymentYears} years`,
+            `Payment records for ${RETENTION.paymentYears} years, and the full record at Stripe for as long as tax law requires`,
           ]
         : [
             "Health declarations and accepted terms for up to 6 months after deletion",

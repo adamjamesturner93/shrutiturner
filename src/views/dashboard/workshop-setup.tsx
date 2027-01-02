@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { HEALTH_DATA_CONSENT } from "@/data/legal-documents";
 import { useState, type ReactNode } from "react";
 import { CheckCircle2 } from "lucide-react";
 import { DashboardLayout } from "@/components/dashboard-layout";
@@ -247,8 +248,11 @@ export function WorkshopSetupPage({
                       onCheckedChange={(value) => setAcceptedHealthData(value === true)}
                     />
                     <span>
-                      I consent to the health information I provide being used to deliver the
-                      workshop safely.
+                      {HEALTH_DATA_CONSENT.description} The{" "}
+                      <Link className="underline" href="/privacy" target="_blank">
+                        Privacy Policy
+                      </Link>{" "}
+                      explains more.
                     </span>
                   </label>
                 ) : null}

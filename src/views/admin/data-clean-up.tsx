@@ -201,7 +201,35 @@ function Inactive({ report }: { report: Report }) {
   );
 }
 
-export function AdminDataCleanUp({ report }: { report: Report }) {
+function PolicyEmail({ left }: { left: number }) {
+  return (
+    <Card>
+      <CardHeader>
+        <h2 className="text-xl">Tell people about the new Privacy Policy</h2>
+      </CardHeader>
+      <CardContent className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-muted-foreground min-w-0 flex-1 basis-60 text-sm">
+          {left === 1 ? "1 person hasn't" : `${left} people haven't`} been emailed yet. Each person
+          gets one email. Up to 100 are sent at a time, so press it again if any are left.
+        </p>
+        <CleanUpButton
+          action="email-policy"
+          label="Send the email"
+          description="new Privacy Policy"
+          done="Sent. Anyone left is still shown here."
+        />
+      </CardContent>
+    </Card>
+  );
+}
+
+export function AdminDataCleanUp({
+  report,
+  policyEmailsLeft,
+}: {
+  report: Report;
+  policyEmailsLeft: number;
+}) {
   return (
     <AdminLayout title="Data clean-up">
       <div className="space-y-6">
@@ -211,6 +239,7 @@ export function AdminDataCleanUp({ report }: { report: Report }) {
           description="How long the website keeps people's information, and what's due to go."
         />
         <Status report={report} />
+        {policyEmailsLeft ? <PolicyEmail left={policyEmailsLeft} /> : null}
         <NeedsYou problems={report.problems} tasks={report.tasks} />
         <Rules rules={report.rules} on={report.on} />
         <Inactive report={report} />

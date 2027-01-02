@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { requireAdmin } from "@/lib/auth";
 import { isOwnerAdminRole } from "@/lib/authz/roles";
 import { getDeletionReport } from "@/lib/privacy/deletion-report";
+import { countPeopleToTell } from "@/lib/privacy/policy-email";
 import { AdminDataCleanUp } from "@/views/admin/data-clean-up";
 import AdminLoading from "../loading";
 
@@ -19,5 +20,6 @@ async function Content() {
   await connection();
   const session = await requireAdmin();
   if (!isOwnerAdminRole(session.user.role)) redirect("/admin");
-  return <AdminDataCleanUp report={await getDeletionReport()} />;
+  const [report, policyEmailsLeft] = await Promise.all([getDeletionReport(), countPeopleToTell()]);
+  return <AdminDataCleanUp report={report} policyEmailsLeft={policyEmailsLeft} />;
 }

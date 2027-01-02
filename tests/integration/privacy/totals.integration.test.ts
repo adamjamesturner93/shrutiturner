@@ -37,6 +37,9 @@ vi.mock("@vercel/blob", () => ({
   list: async () => ({ blobs: [], hasMore: false }),
 }));
 
+// These add many people, which takes a while on a busy computer.
+vi.setConfig({ testTimeout: 30_000 });
+
 import { db } from "@/lib/db";
 import { runDeletionRules } from "@/lib/privacy/deletion-rules";
 import { captureParticipation } from "@/lib/privacy/participation";

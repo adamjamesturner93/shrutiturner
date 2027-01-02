@@ -30,7 +30,9 @@ test("first-time login completes onboarding and persists account and health deta
   await expect(page.getByRole("heading", { name: "Your Health Profile" })).toBeVisible();
   await page.getByLabel("Back").check();
   await page
-    .getByRole("checkbox", { name: /I agree to Shruti Turner using the health information/i })
+    .getByRole("checkbox", {
+      name: /I explicitly consent to Shruti Turner using the health information/i,
+    })
     .check();
   await page.getByRole("button", { name: "Continue" }).click();
 
@@ -75,7 +77,9 @@ test("partially completed onboarding resumes at the next required step", async (
   await expect(page.getByRole("heading", { name: "Your Health Profile" })).toBeVisible();
   await page.getByLabel("Hip").check();
   await page
-    .getByRole("checkbox", { name: /I agree to Shruti Turner using the health information/i })
+    .getByRole("checkbox", {
+      name: /I explicitly consent to Shruti Turner using the health information/i,
+    })
     .check();
   await page.getByRole("button", { name: "Continue" }).click();
 
@@ -105,7 +109,7 @@ test("first-time login can finish onboarding with nothing relevant to share righ
   await page.getByRole("checkbox", { name: "Nothing relevant to share right now." }).check();
   await page
     .getByRole("checkbox", {
-      name: /I agree to Shruti Turner using the health information/i,
+      name: /I explicitly consent to Shruti Turner using the health information/i,
     })
     .check();
   await page.getByRole("button", { name: "Continue" }).click();
