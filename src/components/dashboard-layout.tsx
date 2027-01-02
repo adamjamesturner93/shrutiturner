@@ -107,7 +107,7 @@ function LegalGuardModal({
                 I confirm I have read and agree to the{" "}
                 <Link href="/health-declaration" className="text-primary underline" target="_blank">
                   Health & Liability Waiver
-                </Link>
+                </Link>{" "}
                 and I understand that I participate in all classes and programmes at my own risk
               </span>
             </label>

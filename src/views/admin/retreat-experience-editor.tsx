@@ -3,7 +3,7 @@ import type { EventImageCrops } from "@/lib/content/types";
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { ExternalLink, Save, Send } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import { AdminLayout } from "@/components/admin-layout";
 import { MarkdownContent } from "@/components/markdown-content";
 import { RetreatImageField } from "@/components/admin/retreat-image-field";
@@ -123,6 +123,9 @@ export function AdminRetreatExperienceEditor({
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const isResidential = experience.eventKind === "residential_retreat";
+  const visibleToPublic = dates.some((date) =>
+    ["open", "sold_out", "closed", "completed"].includes(date.status)
+  );
 
   const submittedContent = useMemo(
     () => ({
@@ -143,7 +146,7 @@ export function AdminRetreatExperienceEditor({
       setError("Add alternative text for the event image before saving.");
       return null;
     }
-    setBusy("save");
+    setBusy(showMessage ? "save" : "publish");
     setError("");
     setMessage("");
     try {
@@ -157,7 +160,7 @@ export function AdminRetreatExperienceEditor({
       setExperience(updated);
       setContent(updated.draftContent);
       setSlug(updated.slug);
-      if (showMessage) setMessage("Draft saved. The public page has not changed yet.");
+      if (showMessage) setMessage("Saved for later. The public page hasn't changed.");
       return updated;
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : "Unable to save the draft.");
@@ -183,7 +186,11 @@ export function AdminRetreatExperienceEditor({
         })
       );
       setExperience(published);
-      setMessage("Event page published.");
+      setMessage(
+        visibleToPublic
+          ? "Your changes are live."
+          : "Published. Visitors will see this page once bookings open for a date."
+      );
     } catch (publishError) {
       setError(
         publishError instanceof Error ? publishError.message : "Unable to publish the page."
@@ -199,6 +206,15 @@ export function AdminRetreatExperienceEditor({
   const dirty =
     slug !== experience.slug ||
     JSON.stringify(submittedContent) !== JSON.stringify(experience.draftContent);
+  const allPublished =
+    Boolean(experience.publishedAt) && !experience.hasUnpublishedChanges && !dirty;
+  const publishStatus = !experience.publishedAt
+    ? "Not published yet"
+    : !allPublished
+      ? "You have changes that aren't live yet"
+      : visibleToPublic
+        ? "Everything here is live"
+        : "Published, and ready for when bookings open";
   function discard() {
     setContent(experience.draftContent);
     setSlug(experience.slug);
@@ -255,12 +271,7 @@ export function AdminRetreatExperienceEditor({
           description="Public copy and photography are shared by every date using this theme. Booking settings are managed on each dated event."
           meta={
             <div className="flex flex-wrap items-center gap-2">
-              <Badge variant={experience.publishedAt ? "default" : "secondary"}>
-                {experience.publishedAt ? "Published" : "Draft"}
-              </Badge>
-              {experience.hasUnpublishedChanges && experience.publishedAt ? (
-                <Badge variant="outline">Unpublished changes</Badge>
-              ) : null}
+              <Badge variant={allPublished ? "outline" : "secondary"}>{publishStatus}</Badge>
               {experience.sourceContentfulEntryId ? <span>Imported from Contentful</span> : null}
             </div>
           }
@@ -269,7 +280,7 @@ export function AdminRetreatExperienceEditor({
               <Button asChild variant="outline">
                 <Link href="/admin/retreats/experiences">All event pages</Link>
               </Button>
-              {experience.publishedAt ? (
+              {experience.publishedAt && visibleToPublic ? (
                 <Button asChild variant="outline">
                   <Link href={`/retreats/${experience.slug}`} target="_blank">
                     View page <ExternalLink className="ml-2 h-4 w-4" />
@@ -279,23 +290,6 @@ export function AdminRetreatExperienceEditor({
             </div>
           }
         />
-
-        {error ? (
-          <div
-            role="alert"
-            className="border-destructive/30 bg-destructive/5 text-destructive rounded-lg border p-4"
-          >
-            {error}
-          </div>
-        ) : null}
-        {message ? (
-          <div
-            role="status"
-            className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-emerald-900"
-          >
-            {message}
-          </div>
-        ) : null}
 
         <fieldset
           disabled={busy !== ""}
@@ -628,11 +622,11 @@ export function AdminRetreatExperienceEditor({
 
             <Card>
               <CardHeader>
-                <CardTitle>Search preview</CardTitle>
+                <CardTitle>Google and shared links</CardTitle>
               </CardHeader>
               <CardContent className="grid gap-5">
                 <div>
-                  <Label htmlFor="experience-seo-title">SEO title</Label>
+                  <Label htmlFor="experience-seo-title">Title in Google</Label>
                   <Input
                     id="experience-seo-title"
                     value={content.seoTitle}
@@ -640,7 +634,9 @@ export function AdminRetreatExperienceEditor({
                   />
                 </div>
                 <div>
-                  <Label htmlFor="experience-seo-description">SEO description</Label>
+                  <Label htmlFor="experience-seo-description">
+                    Description in Google and shared links
+                  </Label>
                   <Textarea
                     id="experience-seo-description"
                     rows={3}
@@ -655,34 +651,7 @@ export function AdminRetreatExperienceEditor({
           <aside className="space-y-4 xl:sticky xl:top-24 xl:self-start">
             <Card>
               <CardHeader>
-                <CardTitle>Publish</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <Button
-                  className="w-full"
-                  variant="outline"
-                  disabled={busy !== ""}
-                  onClick={() => void save()}
-                >
-                  <Save className="mr-2 h-4 w-4" />
-                  {busy === "save" ? "Saving…" : "Save draft"}
-                </Button>
-                <Button className="w-full" disabled={busy !== ""} onClick={() => void publish()}>
-                  <Send className="mr-2 h-4 w-4" />
-                  {busy === "publish"
-                    ? "Publishing…"
-                    : experience.publishedAt
-                      ? "Publish changes"
-                      : "Publish page"}
-                </Button>
-                <p className="text-muted-foreground text-xs">
-                  Publishing copy never opens a dated event for booking.
-                </p>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader>
-                <CardTitle>Markdown preview</CardTitle>
+                <CardTitle>Schedule preview</CardTitle>
               </CardHeader>
               <CardContent>
                 <MarkdownContent className="text-muted-foreground text-sm leading-relaxed">
@@ -697,7 +666,37 @@ export function AdminRetreatExperienceEditor({
           busy={busy !== ""}
           onSave={() => void save()}
           onDiscard={discard}
-          label="Save draft"
+          label="Save for later"
+          savedStatus={message ? "" : publishStatus}
+          publish={{
+            label: experience.publishedAt ? "Publish changes" : "Publish page",
+            busyLabel: "Publishing…",
+            busy: busy === "publish",
+            disabled: allPublished,
+            onClick: () => void publish(),
+          }}
+          feedback={
+            error ? (
+              <p
+                role="alert"
+                className="border-destructive/30 bg-destructive/5 text-destructive rounded-md border p-3 text-sm"
+              >
+                {error}
+              </p>
+            ) : message && !dirty ? (
+              <p
+                role="status"
+                className="rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900"
+              >
+                {message}{" "}
+                {allPublished && visibleToPublic ? (
+                  <Link className="underline" href={`/retreats/${experience.slug}`} target="_blank">
+                    View the page<span className="sr-only"> (opens in a new tab)</span>
+                  </Link>
+                ) : null}
+              </p>
+            ) : null
+          }
         />
       </div>
     </AdminLayout>

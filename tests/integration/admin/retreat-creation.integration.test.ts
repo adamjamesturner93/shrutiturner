@@ -81,6 +81,18 @@ describe("atomic event draft creation", () => {
       "CREATION_REQUEST_CONFLICT"
     );
   });
+  it("counts a typed ticket price as confirmed, but asks about the starting price and £0", async () => {
+    for (const [pricePence, confirmed] of [
+      [4200, true],
+      [0, false],
+      [undefined, false],
+    ] as const) {
+      const { id } = await createEventDraft(actor, { ...payload(), pricePence });
+      const date = await db.retreatDate.findUniqueOrThrow({ where: { id } });
+      expect(date.accommodationConfiguredAt !== null).toBe(confirmed);
+      expect(date.status).toBe("draft");
+    }
+  });
   it("enables, reprices and disables pairs on one draft date", async () => {
     const { id } = await createEventDraft(actor, payload());
     const ticket = await db.retreatRoomOption.findFirstOrThrow({

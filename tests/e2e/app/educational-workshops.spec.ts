@@ -170,7 +170,7 @@ test("an educational workshop is set up, described to buyers and repeated", asyn
 
     // An existing workshop has none of this.
     await page.goto(`/admin/retreats/${ordinary.id}?section=delivery`);
-    await expect(page.getByText("Online room", { exact: true })).toBeVisible();
+    await expect(page.getByText("Live video room", { exact: true })).toBeVisible();
     await expect(page.getByRole("region", { name: "Helpers" })).toHaveCount(0);
     await expect(page.getByRole("region", { name: "Questions", exact: true })).toHaveCount(0);
     expect(
