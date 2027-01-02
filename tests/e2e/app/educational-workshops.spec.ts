@@ -3,10 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { db } from "../helpers/db";
 import { signInAdminFixture } from "../helpers/admin-login";
-import {
-  CURRENT_HEALTH_WAIVER_VERSION,
-  CURRENT_TERMS_VERSION,
-} from "../../../src/data/legal-documents";
+import { CURRENT_TERMS_VERSION } from "../../../src/data/legal-documents";
 import { parseRetreatExperienceContent } from "../../../src/lib/retreats/experience-schema";
 
 const expectAccessible = async (page: Page, selector: string) =>
@@ -31,7 +28,7 @@ test("an educational workshop is set up, described to buyers and repeated", asyn
     shortDescription: "A live talk.",
     fullDescription: "A live talk about sleep and stress.",
     scheduleMarkdown: "- Talk\n- Questions",
-    eventPage: {},
+    included: ["A copy of the slides"],
   });
   const admin = await db.user.create({ data: { email, role: "admin", emailVerified: new Date() } });
   const experience = await db.retreatExperience.create({
@@ -112,12 +109,21 @@ test("an educational workshop is set up, described to buyers and repeated", asyn
       await expect(
         page.getByText("You can watch the replay for 21 days after it is published.").first()
       ).toBeVisible();
+      await expect(page.getByRole("heading", { name: "What you'll get" })).toBeVisible();
+      await expect(page.getByText("offer movement that can adapt")).toHaveCount(0);
+      if (process.env.LIVE_TEACHING_PICTURES)
+        await page.screenshot({
+          path: `${process.env.LIVE_TEACHING_PICTURES}/13-public-${width}.png`,
+          fullPage: true,
+        });
       await page.goto(
         `/retreats/${slug}/checkout?date=${workshop.externalDateId}&room=live-workshop-ticket`
       );
       const summary = page.getByRole("region", { name: title });
       await expect(summary.getByText("your voice will be in the replay")).toBeVisible();
       await expect(summary.getByText("Live captions won't be available.")).toBeVisible();
+      await expect(page.getByText("There's no exercise").first()).toBeVisible();
+      await expect(page.getByText(/date of birth|health profile/)).toHaveCount(0);
       await expectAccessible(page, 'section[aria-labelledby="workshop-booking-summary"]');
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
@@ -253,11 +259,9 @@ test("someone who booked finds their replay and files, and an ordinary workshop 
       firstName: "Asha",
       lastName: "Khan",
       emailVerified: new Date(),
-      // Without these, the agreements dialog covers the page being checked.
+      // Hasn't accepted the exercise waiver, which a talk must never ask for.
       acceptedTermsVersion: CURRENT_TERMS_VERSION,
-      acceptedHealthWaiverVersion: CURRENT_HEALTH_WAIVER_VERSION,
-      healthAgreedAt: new Date(),
-      hasAgreedToHealth: true,
+      hasAgreedToTerms: true,
     },
   });
   const day = 86_400_000;
@@ -371,7 +375,12 @@ test("someone who booked finds their replay and files, and an ordinary workshop 
         });
     }
 
+    await page.goto(`/dashboard/retreats/${workshop.booking.id}/live`);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByRole("heading", { name: "Legal Agreements Required" })).toHaveCount(0);
+
     await page.goto(`/dashboard/retreats/${ordinary.booking.id}`);
+    await expect(page.getByRole("heading", { name: "Legal Agreements Required" })).toBeVisible();
     await expect(page.getByRole("link", { name: /Join workshop/ })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Files" })).toHaveCount(0);
     const status = async (path: string) => (await page.request.get(path)).status();
@@ -387,5 +396,75 @@ test("someone who booked finds their replay and files, and an ordinary workshop 
     await db.mediaFile.delete({ where: { id: media.id } });
     await db.authChallenge.deleteMany({ where: { email } });
     await db.user.delete({ where: { id: user.id } });
+  }
+});
+
+test("a talk's recording, captions and exercise are chosen while creating it", async ({ page }) => {
+  test.setTimeout(240_000);
+  const key = randomUUID();
+  const email = `e2e-create-talk-${key}@example.com`;
+  const title = `Better sleep ${key}`;
+  const formatId = "format_educational_workshop";
+  const admin = await db.user.create({ data: { email, role: "admin", emailVerified: new Date() } });
+  const { active } = await db.retreatFormatPreset.findUniqueOrThrow({ where: { id: formatId } });
+  await db.retreatFormatPreset.update({ where: { id: formatId }, data: { active: true } });
+  try {
+    await signInAdminFixture(page, email, "/admin/retreats/new");
+    const next = page.getByRole("button", { name: "Continue" });
+    await page.getByLabel("Saved format", { exact: true }).selectOption(formatId);
+    await next.click();
+    await page.getByLabel("Event title").fill(title);
+    await page.getByLabel("About you, for this topic").fill("I've taught sleep for ten years.");
+    await next.click();
+    await page.getByLabel("Start / arrival").fill("2099-05-10T18:00");
+    await page.getByLabel("Starting price (£)").fill("25");
+    await page.getByRole("switch", { name: "Live captions" }).press("Space");
+    await page.getByLabel("Replay access (days)").fill("400");
+    await next.click();
+    await expect(page.getByRole("alert").first()).toContainText("between 1 and 365 days");
+    await page.getByLabel("Replay access (days)").fill("60");
+    for (const width of [390, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expectAccessible(page, "main");
+      if (process.env.LIVE_TEACHING_PICTURES)
+        await page.screenshot({
+          path: `${process.env.LIVE_TEACHING_PICTURES}/14-create-${width}.png`,
+          fullPage: true,
+        });
+    }
+    await next.click();
+    await expect(page.getByText("None. Nobody is asked about their health.")).toBeVisible();
+    await expect(page.getByText("watch the replay for 60 days")).toBeVisible();
+    await expect(page.getByText("Live captions won't be available.")).toBeVisible();
+    await expectAccessible(page, "main");
+    if (process.env.LIVE_TEACHING_PICTURES)
+      await page.screenshot({
+        path: `${process.env.LIVE_TEACHING_PICTURES}/15-create-review.png`,
+        fullPage: true,
+      });
+    await page.getByRole("button", { name: "Create draft and continue" }).click();
+    await page.waitForURL(/section=setup/, { timeout: 60_000 });
+    const created = await db.retreatDate.findFirstOrThrow({
+      where: { retreatTitleSnapshot: title },
+      include: { experience: true },
+    });
+    expect(created).toMatchObject({
+      requiresOfferingClearance: false,
+      captionsEnabled: false,
+      isRecorded: true,
+      replayAccessDurationDays: 60,
+      pricePence: 2500,
+    });
+    expect(created.experience?.draftContentJson).toMatchObject({
+      eventPage: { hostDescription: "I've taught sleep for ten years." },
+    });
+  } finally {
+    await db.retreatFormatPreset.update({ where: { id: formatId }, data: { active } });
+    await db.adminEventCreation.deleteMany({ where: { actorUserId: admin.id } });
+    await db.retreatDate.deleteMany({ where: { retreatTitleSnapshot: title } });
+    await db.retreatExperience.deleteMany({ where: { title } });
+    await db.authChallenge.deleteMany({ where: { email } });
+    await db.adminActionLog.deleteMany({ where: { actorUserId: admin.id } });
+    await db.user.delete({ where: { id: admin.id } });
   }
 });

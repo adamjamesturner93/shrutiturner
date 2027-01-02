@@ -12,7 +12,12 @@ import {
   getRetreatEventCapabilities,
 } from "@/lib/retreats/event-capabilities";
 import { retreatExperienceContentSchema } from "@/lib/retreats/experience-schema";
-import { getCapacityLimit, MAX_ROOM_SIZE } from "@/lib/retreats/educational-settings";
+import {
+  getCapacityLimit,
+  MAX_ROOM_SIZE,
+  newWorkshopSettingsSchema,
+  type NewWorkshopSettings,
+} from "@/lib/retreats/educational-settings";
 import { getVerifiedRoomSize } from "@/lib/admin/platform-settings-service";
 
 export const createEventDraftSchema = z.object({
@@ -26,6 +31,7 @@ export const createEventDraftSchema = z.object({
   capacity: z.number().int().min(1).max(MAX_ROOM_SIZE).optional(),
   pricePence: z.number().int().min(0).optional(),
   paymentPolicy: z.enum(["deposit", "full_payment"]).optional(),
+  workshopSettings: newWorkshopSettingsSchema.optional(),
 });
 
 export async function createEventDraft(actorUserId: string, raw: unknown) {
@@ -102,6 +108,7 @@ export async function createEventDraft(actorUserId: string, raw: unknown) {
               capabilities.paymentPolicy === "full_payment"
                 ? "full_payment"
                 : (input.paymentPolicy ?? defaults.paymentPolicy),
+            workshopSettings: input.workshopSettings as NewWorkshopSettings | undefined,
           },
           tx
         );

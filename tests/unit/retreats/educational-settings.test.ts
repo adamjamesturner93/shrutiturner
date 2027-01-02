@@ -31,12 +31,20 @@ describe("educational workshop settings", () => {
   });
 
   it("says plainly whether there is a recording, replay and captions", () => {
-    expect(getEducationalBookingNotes({ replayAccessDays: 30, captions: true })).toEqual([
+    expect(
+      getEducationalBookingNotes({ includesExercise: false, replayAccessDays: 30, captions: true })
+    ).toEqual([
       VOICE_RECORDING_NOTICE,
       "You can watch the replay for 30 days after it is published.",
       "Live captions will be available during the workshop.",
     ]);
-    expect(getEducationalBookingNotes({ replayAccessDays: null, captions: false })).toEqual([
+    expect(
+      getEducationalBookingNotes({
+        includesExercise: false,
+        replayAccessDays: null,
+        captions: false,
+      })
+    ).toEqual([
       "This workshop won't be recorded, so there is no replay.",
       "Live captions won't be available.",
     ]);

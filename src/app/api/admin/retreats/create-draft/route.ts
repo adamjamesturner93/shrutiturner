@@ -55,6 +55,7 @@ export const POST = handleApiRoute(
           "INVALID_CAPACITY",
           "INVALID_PRICE",
           "RETREAT_TYPE_MISMATCH",
+          "NOT_EDUCATIONAL_WORKSHOP",
         ].includes(error.message)
       )
         throw badRequest(error.message.replaceAll("_", " ").toLowerCase());

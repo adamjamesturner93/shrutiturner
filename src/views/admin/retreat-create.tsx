@@ -13,12 +13,21 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { RetreatImageField } from "@/components/admin/retreat-image-field";
 import { UnsavedChangesGuard } from "@/components/unsaved-changes-guard";
-import { getCapacityLimit, type EducationalDefaults } from "@/lib/retreats/educational-settings";
+import { EducationalSettingsFields } from "@/components/admin/educational-settings";
+import {
+  getCapacityLimit,
+  getEducationalBookingNotes,
+  RECORDING_RETENTION_DAYS,
+  type EducationalDefaults,
+  type NewWorkshopSettings,
+} from "@/lib/retreats/educational-settings";
+import type { EventPageContent } from "@/lib/retreats/experience-schema";
 import { eventWallTimeToIso, eventIsoToWallTime } from "@/lib/retreats/event-time";
 
 type EventKind = "residential_retreat" | "day_retreat" | "in_person_workshop" | "online_workshop";
 
 type ExperienceContent = {
+  eventPage?: EventPageContent;
   schemaVersion: 1;
   title: string;
   subtitle: string;
@@ -65,6 +74,9 @@ type FormatOption = {
     durationMinutes?: number;
     timezone?: string;
     venueProfileId?: string;
+    isRecorded?: boolean;
+    replayAccessDurationDays?: number;
+    chatEnabled?: boolean;
     educational?: EducationalDefaults;
   };
 };
@@ -122,6 +134,18 @@ const EMPTY_CONTENT: ExperienceContent = {
   seoTitle: "",
   seoDescription: "",
 };
+
+/** A format's own choices, which Shruti can change for this workshop. Null for other events. */
+function getWorkshopSettings(format: FormatOption | null | undefined): NewWorkshopSettings | null {
+  const defaults = format?.operationalDefaults;
+  if (!defaults?.educational) return null;
+  return {
+    ...defaults.educational,
+    isRecorded: defaults.isRecorded ?? true,
+    replayAccessDurationDays: defaults.replayAccessDurationDays ?? RECORDING_RETENTION_DAYS,
+    chatEnabled: defaults.chatEnabled ?? true,
+  };
+}
 
 function lines(value: string) {
   return value
@@ -222,6 +246,7 @@ export function AdminRetreatCreate({
   const [price, setPrice] = useState(
     ((selectedFormat?.operationalDefaults.pricePence || 0) / 100).toString()
   );
+  const [workshopSettings, setWorkshopSettings] = useState(getWorkshopSettings(selectedFormat));
   const publishContent = false;
   const [busy, setBusy] = useState(false);
   const [leaving, setLeaving] = useState(false);
@@ -236,13 +261,13 @@ export function AdminRetreatCreate({
     venueId,
     capacity,
     price,
+    workshopSettings,
   });
   const [initialFingerprint] = useState(draftFingerprint);
-  const educational = selectedFormat?.operationalDefaults.educational;
   const capacityLimit = getCapacityLimit(
     {
-      educationalFeatures: Boolean(educational),
-      reservedPlaces: educational?.reservedPlaces ?? 0,
+      educationalFeatures: Boolean(workshopSettings),
+      reservedPlaces: workshopSettings?.reservedPlaces ?? 0,
     },
     verifiedRoomSize
   );
@@ -271,6 +296,7 @@ export function AdminRetreatCreate({
       included: format.starterContent.included.join("\n"),
       whatToBring: format.starterContent.whatToBring.join("\n"),
     });
+    setWorkshopSettings(getWorkshopSettings(format));
     setCapacity(format.operationalDefaults.capacity);
     setPrice((format.operationalDefaults.pricePence / 100).toString());
   }
@@ -281,6 +307,7 @@ export function AdminRetreatCreate({
     const format = formats.find((candidate) => candidate.id === experience?.formatPresetId);
     if (!format) return;
     setFormatId(format.id);
+    setWorkshopSettings(getWorkshopSettings(format));
     setCapacity(format.operationalDefaults.capacity);
     setPrice((format.operationalDefaults.pricePence / 100).toString());
   }
@@ -312,6 +339,16 @@ export function AdminRetreatCreate({
       if (!Number.isInteger(capacity) || capacity < 1 || capacity > capacityLimit)
         return `Capacity must be between 1 and ${capacityLimit}.`;
       if (!Number.isFinite(Number(price)) || Number(price) < 0) return "Enter a valid price.";
+      if (workshopSettings) {
+        const { isRecorded, replayAccessDurationDays: days, reservedPlaces } = workshopSettings;
+        if (isRecorded && (!Number.isInteger(days) || days < 1 || days > RECORDING_RETENTION_DAYS))
+          return `Replay access must be between 1 and ${RECORDING_RETENTION_DAYS} days.`;
+        if (!Number.isInteger(reservedPlaces) || reservedPlaces < 1 || reservedPlaces > 50)
+          return "Keep between 1 and 50 places for you and helpers.";
+        const perPage = workshopSettings.peoplePerPage;
+        if (perPage !== null && (!Number.isInteger(perPage) || perPage < 2 || perPage > 49))
+          return "Show between 2 and 49 people on each page, or leave it empty.";
+      }
       if (requiresVenue && !selectedVenue) return "Choose a venue.";
       if (requiresRooms && !selectedVenue?.configured)
         return "Configure this venue's rooms before creating a residential retreat.";
@@ -353,6 +390,7 @@ export function AdminRetreatCreate({
             endsAt: eventWallTimeToIso(endsAt, eventTimezone),
             capacity,
             pricePence: Math.round(Number(price) * 100),
+            workshopSettings: workshopSettings ?? undefined,
           }),
         })
       );
@@ -582,6 +620,28 @@ export function AdminRetreatCreate({
                       />
                     </div>
                   </div>
+                  {workshopSettings ? (
+                    <div>
+                      <Label htmlFor="theme-host">About you, for this topic</Label>
+                      <p id="theme-host-help" className="text-muted-foreground mb-2 text-sm">
+                        A few sentences on why you&apos;re the right person to talk about this. If
+                        it&apos;s empty, the page shows only your name and a link to your About
+                        page.
+                      </p>
+                      <Textarea
+                        id="theme-host"
+                        aria-describedby="theme-host-help"
+                        value={content.eventPage?.hostDescription ?? ""}
+                        onChange={(event) =>
+                          setContent((value) => ({
+                            ...value,
+                            eventPage: { ...value.eventPage, hostDescription: event.target.value },
+                          }))
+                        }
+                        rows={4}
+                      />
+                    </div>
+                  ) : null}
                   <RetreatImageField
                     placementControls
                     id="theme-image"
@@ -666,10 +726,10 @@ export function AdminRetreatCreate({
                       value={capacity}
                       onChange={(event) => setCapacity(Number(event.target.value))}
                     />
-                    {educational ? (
+                    {workshopSettings ? (
                       <p className="text-muted-foreground mt-1 text-xs">
                         Up to {capacityLimit}. The live room holds {verifiedRoomSize}, less{" "}
-                        {educational.reservedPlaces} kept for you and any helpers.
+                        {workshopSettings.reservedPlaces} kept for you and any helpers.
                       </p>
                     ) : null}
                   </div>
@@ -690,6 +750,25 @@ export function AdminRetreatCreate({
                     </p>
                   </div>
                 </div>
+                {workshopSettings ? (
+                  <section
+                    className="rounded-lg border p-4"
+                    aria-labelledby="new-workshop-settings"
+                  >
+                    <h2 id="new-workshop-settings" className="text-xl">
+                      Workshop settings
+                    </h2>
+                    <p className="text-muted-foreground mt-1 mb-4 text-sm">
+                      Buyers see what you choose about recording and captions. Once someone books,
+                      you can&apos;t turn recording on, or take their replay away.
+                    </p>
+                    <EducationalSettingsFields
+                      idPrefix="new-workshop"
+                      value={workshopSettings}
+                      onChange={setWorkshopSettings}
+                    />
+                  </section>
+                ) : null}
               </div>
             ) : null}
 
@@ -723,6 +802,34 @@ export function AdminRetreatCreate({
                       <dt className="text-muted-foreground text-sm">Venue</dt>
                       <dd>{selectedVenue?.name}</dd>
                     </div>
+                  ) : null}
+                  {workshopSettings ? (
+                    <>
+                      <div>
+                        <dt className="text-muted-foreground text-sm">Exercise</dt>
+                        <dd>
+                          {workshopSettings.includesExercise
+                            ? "Included. People share health information, and you clear them before they join."
+                            : "None. Nobody is asked about their health."}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-muted-foreground text-sm">What buyers are told</dt>
+                        <dd>
+                          <ul className="list-disc space-y-1 pl-5">
+                            {getEducationalBookingNotes({
+                              includesExercise: workshopSettings.includesExercise,
+                              replayAccessDays: workshopSettings.isRecorded
+                                ? workshopSettings.replayAccessDurationDays
+                                : null,
+                              captions: workshopSettings.captionsEnabled,
+                            }).map((note) => (
+                              <li key={note}>{note}</li>
+                            ))}
+                          </ul>
+                        </dd>
+                      </div>
+                    </>
                   ) : null}
                   <div>
                     <dt className="text-muted-foreground text-sm">Visibility</dt>

@@ -26,6 +26,10 @@ export const educationalSettingsSchema = educationalDefaultsSchema.required().ex
 export type EducationalDefaults = Required<z.infer<typeof educationalDefaultsSchema>>;
 export type EducationalSettings = Required<z.infer<typeof educationalSettingsSchema>>;
 
+/** What Shruti chooses while creating a workshop. Places are set beside the price. */
+export const newWorkshopSettingsSchema = educationalSettingsSchema.omit({ capacity: true });
+export type NewWorkshopSettings = Omit<EducationalSettings, "capacity">;
+
 type EducationalEvent = {
   educationalFeatures: boolean;
   requiresOfferingClearance: boolean;
@@ -87,6 +91,8 @@ export const VOICE_RECORDING_NOTICE =
   "This workshop will be recorded, including discussion. If you speak, your voice will be in the replay, which other people who booked can watch. Your camera and name won't be shown.";
 
 export type EducationalPublicDetails = {
+  /** False for a talk, where nobody is asked about their health. */
+  includesExercise: boolean;
   replayAccessDays: number | null;
   captions: boolean;
 };

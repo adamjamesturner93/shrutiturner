@@ -81,14 +81,17 @@ function durationLabel(start: string, end: string) {
 function StateCard({
   title,
   body,
+  exerciseChecks,
   children,
 }: {
   title: string;
   body: string;
+  /** False for a talk, which needs no exercise waiver. */
+  exerciseChecks?: boolean;
   children?: React.ReactNode;
 }) {
   return (
-    <DashboardLayout title="Online retreat">
+    <DashboardLayout title="Online retreat" handlesLegalAgreements={exerciseChecks === false}>
       <main className="mx-auto max-w-2xl py-12">
         <div className="marketing-panel rounded-[1.75rem] p-7 text-center md:p-10">
           <div className="bg-brand-accent/10 text-brand-accent mx-auto flex h-14 w-14 items-center justify-center rounded-full">
@@ -105,7 +108,15 @@ function StateCard({
   );
 }
 
-function RetreatReplay({ assetId, title }: { assetId: string; title: string }) {
+function RetreatReplay({
+  assetId,
+  title,
+  exerciseChecks,
+}: {
+  assetId: string;
+  title: string;
+  exerciseChecks?: boolean;
+}) {
   const [playbackUrl, setPlaybackUrl] = useState("");
   const [error, setError] = useState("");
   const load = async () => {
@@ -123,6 +134,7 @@ function RetreatReplay({ assetId, title }: { assetId: string; title: string }) {
   };
   return (
     <StateCard
+      exerciseChecks={exerciseChecks}
       title={`${title} replay`}
       body="Your replay is ready and available until the expiry shown in your retreat details."
     >
@@ -199,6 +211,7 @@ export function DashboardRetreatLive({
     const incomplete = initialData.exerciseClearance.status === "pending_confirmation";
     return (
       <StateCard
+        exerciseChecks={initialData.exerciseChecks}
         title={
           incomplete
             ? "Complete your health check before training."
@@ -217,6 +230,7 @@ export function DashboardRetreatLive({
   if (state === "registration_incomplete") {
     return (
       <StateCard
+        exerciseChecks={initialData.exerciseChecks}
         title="Finish your retreat registration"
         body={
           initialData.exerciseChecks === false
@@ -235,6 +249,7 @@ export function DashboardRetreatLive({
   if (state === "cancelled") {
     return (
       <StateCard
+        exerciseChecks={initialData.exerciseChecks}
         title="This workshop has been cancelled"
         body="The room and replay are no longer available. The purchaser will receive refund updates by email."
       >
@@ -245,11 +260,18 @@ export function DashboardRetreatLive({
     );
   }
   if (state === "replay_available" && initialData.replayAssetId) {
-    return <RetreatReplay assetId={initialData.replayAssetId} title={initialData.title} />;
+    return (
+      <RetreatReplay
+        exerciseChecks={initialData.exerciseChecks}
+        assetId={initialData.replayAssetId}
+        title={initialData.title}
+      />
+    );
   }
   if (state === "ended") {
     return (
       <StateCard
+        exerciseChecks={initialData.exerciseChecks}
         title={`${initialData.title} has ended`}
         body={
           initialData.teaching
@@ -279,6 +301,7 @@ export function DashboardRetreatLive({
   if (state === "scheduled") {
     return (
       <StateCard
+        exerciseChecks={initialData.exerciseChecks}
         title={initialData.title}
         body={`Your secure room opens closer to ${formatDateTime(initialData.startsAt, initialData.timezone)}.`}
       >
@@ -294,6 +317,7 @@ export function DashboardRetreatLive({
   if (entered && initialData.roomState !== "started") {
     return (
       <StateCard
+        exerciseChecks={initialData.exerciseChecks}
         title="Waiting for the workshop to start"
         body="You’re in the right place. Your host will welcome you shortly. This page will update automatically when the workshop begins."
       >
