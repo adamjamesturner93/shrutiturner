@@ -2055,13 +2055,41 @@ model ParticipationPerson {
   /// True when this might be the same person as another record. Never joined automatically.
   needsReview  Boolean   @default(false)
   reviewReason String?
+  /// Set when Shruti confirms this is the same person as another record. Both are kept as copied.
+  joinedToId   String?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
-  records ParticipationRecord[]
+  records  ParticipationRecord[]
+  joinedTo ParticipationPerson?  @relation("SamePerson", fields: [joinedToId], references: [id], onDelete: SetNull)
+  joined   ParticipationPerson[] @relation("SamePerson")
 
   @@index([email])
   @@index([needsReview])
+  @@index([joinedToId])
+}
+
+/// Stops all deletion for someone until it is lifted. It never ends by itself.
+/// Matched by account or email, so it also covers people without an account.
+model LegalHold {
+  id              String    @id @default(cuid())
+  userId          String?
+  email           String
+  name            String?
+  reason          String
+  /// False when there's a legal reason not to tell them that their deletion request is paused.
+  tellPerson      Boolean   @default(true)
+  reviewOn        DateTime
+  createdByUserId String
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  liftedAt        DateTime?
+  liftedByUserId  String?
+  liftReason      String?
+
+  @@index([userId])
+  @@index([email])
+  @@index([liftedAt])
 }
 
 /// A copy made at the time, so later changes to an account or event don't alter it.

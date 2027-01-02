@@ -1,6 +1,7 @@
 import "server-only";
 
 import { db } from "@/lib/db";
+import { isMaintenanceOn } from "@/lib/maintenance.mjs";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_REMEMBERED = 5000;
@@ -9,6 +10,8 @@ const remembered = new Map<string, number>();
 
 /** Records that someone logged in or used the site. Writes at most once a day per person. */
 export async function recordLastActive(userId: string, now = new Date()) {
+  // The database may be in the middle of being restored.
+  if (isMaintenanceOn(process.env)) return;
   const last = remembered.get(userId);
   if (last && now.getTime() - last < DAY_MS) return;
   try {

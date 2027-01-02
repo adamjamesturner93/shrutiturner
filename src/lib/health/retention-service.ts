@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { getHeldPeople } from "@/lib/privacy/holds";
 import { recordUserLifecycleEvent } from "@/lib/user-lifecycle";
 
 const DEFAULT_RETENTION_MONTHS = 6;
@@ -11,10 +12,15 @@ function subtractMonths(date: Date, months: number) {
 
 export async function processHealthDataRetention(now = new Date()) {
   const cutoff = subtractMonths(now, DEFAULT_RETENTION_MONTHS);
+  const held = await getHeldPeople(now);
+  const heldRows = {
+    userId: { in: held.userIds },
+    email: { in: held.emails, mode: "insensitive" as const },
+  };
   const profiles = await db.healthProfile.findMany({
     include: {
       user: {
-        select: { id: true, legalHoldUntil: true, deletedAt: true },
+        select: { id: true, email: true, deletedAt: true },
       },
       revisions: {
         select: { id: true },
@@ -29,7 +35,7 @@ export async function processHealthDataRetention(now = new Date()) {
   let purgedAcceptanceEvents = 0;
 
   for (const profile of profiles) {
-    if (profile.user.legalHoldUntil && profile.user.legalHoldUntil > now) {
+    if (held.includes({ userId: profile.user.id, email: profile.user.email })) {
       continue;
     }
     if (profile.user.deletedAt) {
@@ -54,6 +60,32 @@ export async function processHealthDataRetention(now = new Date()) {
     });
   }
 
+  // Found first, because a "not in" test would also leave out people without an account.
+  const [heldBookings, heldAttendees, heldEnquiries] = await Promise.all([
+    db.retreatBooking.findMany({
+      where: {
+        OR: [
+          { purchaserUserId: heldRows.userId },
+          { attendeeUserId: heldRows.userId },
+          { purchaserEmail: heldRows.email },
+          { attendeeEmail: heldRows.email },
+          { guestTwoEmail: heldRows.email },
+          { attendees: { some: { OR: [{ userId: heldRows.userId }, { email: heldRows.email }] } } },
+        ],
+      },
+      select: { id: true },
+    }),
+    db.retreatAttendee.findMany({
+      where: { OR: [{ userId: heldRows.userId }, { email: heldRows.email }] },
+      select: { id: true },
+    }),
+    db.coachingApplication.findMany({
+      where: { OR: [{ userId: heldRows.userId }, { applicantEmail: heldRows.email }] },
+      select: { id: true },
+    }),
+  ]);
+  const ids = (rows: Array<{ id: string }>) => rows.map(({ id }) => id);
+
   const retreatDates = await db.retreatDate.findMany({
     where: {
       endsAt: {
@@ -66,6 +98,7 @@ export async function processHealthDataRetention(now = new Date()) {
     const updated = await db.retreatBooking.updateMany({
       where: {
         retreatDateId: retreatDate.id,
+        id: { notIn: ids(heldBookings) },
       },
       data: {
         dietaryRequirements: null,
@@ -76,7 +109,10 @@ export async function processHealthDataRetention(now = new Date()) {
     });
     clearedRetreatBookings += updated.count;
     await db.retreatAttendee.updateMany({
-      where: { booking: { retreatDateId: retreatDate.id } },
+      where: {
+        booking: { retreatDateId: retreatDate.id },
+        id: { notIn: ids(heldAttendees) },
+      },
       data: {
         dietaryRequirements: null,
         mobilityNeeds: null,
@@ -92,11 +128,7 @@ export async function processHealthDataRetention(now = new Date()) {
     where: {
       status: { in: ["declined", "withdrawn"] },
       updatedAt: { lte: cutoff },
-      OR: [
-        { user: null },
-        { user: { legalHoldUntil: null } },
-        { user: { legalHoldUntil: { lte: now } } },
-      ],
+      id: { notIn: ids(heldEnquiries) },
     },
     data: {
       answersJson: {},
@@ -112,7 +144,7 @@ export async function processHealthDataRetention(now = new Date()) {
       deletedAt: {
         lte: cutoff,
       },
-      OR: [{ legalHoldUntil: null }, { legalHoldUntil: { lte: now } }],
+      id: { notIn: held.userIds },
     },
     select: {
       id: true,

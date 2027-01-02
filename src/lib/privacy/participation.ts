@@ -110,6 +110,18 @@ async function resolvePerson(tx: Tx, contact: Contact) {
           where: { personId: guest.id },
           data: { personId: known.id },
         });
+        // Carry over anything Shruti confirmed about the guest record.
+        await tx.participationPerson.updateMany({
+          where: { joinedToId: guest.id, id: { not: known.id } },
+          data: { joinedToId: known.id },
+        });
+        if (guest.joinedToId && guest.joinedToId !== known.id && !known.joinedToId) {
+          known.joinedToId = guest.joinedToId;
+          await tx.participationPerson.update({
+            where: { id: known.id },
+            data: { joinedToId: guest.joinedToId },
+          });
+        }
         await tx.participationPerson.delete({ where: { id: guest.id } });
       }
     }
